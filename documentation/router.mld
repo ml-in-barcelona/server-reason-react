@@ -703,6 +703,44 @@ the status became [Failed] or [DocumentLoad] when the client loaded the target a
 a document. A canceled navigation is not an error. The handler
 is for development tools; the router behaves the same without it.
 
+{3 Request headers}
+
+[~requestHeaders] on [Router.React.Provider] adds headers to every request the
+router sends: content navigations, including search updates that ask the
+server, revalidations, Back and Forward, and followed redirects, and
+prefetches. The router calls it when each request starts, so the headers
+describe the browser at that moment, for example which queries it already
+has:
+
+{@reason[
+<Router.React.Provider requestHeaders={() => [("Query-Cache", hashes())]}>
+  <App />
+</Router.React.Provider>
+]}
+
+Loaders read them through the request context:
+
+{@reason[
+DreamRouter.routes(
+  ~context=request => Dream.header(request, "Query-Cache"),
+  ...
+)
+]}
+
+Headers the router sends itself, [Accept] and any [Router-*] header, keep the
+router's values, in any letter case. When [requestHeaders] raises, or returns
+a header the browser rejects, the request fails: a navigation fails as when
+the network fails, with [StayOnPage], and a prefetch is dropped.
+Server function calls do not go through the router and do not carry these
+headers.
+
+The headers are hints: they must not change what a response shows. They are
+not part of any cache's identity. The navigation cache replays a response
+made with the headers of an earlier request, a navigation reuses the response
+of a prefetch, and a patch keeps the layouts rendered with an earlier
+request's headers. A response that does depend on them must not be stored by
+a shared cache: send [Cache-Control: private] or [Vary] with the header name.
+
 {3 Navigation cache}
 
 The router keeps the navigation responses of up to [?pageCacheCapacity]

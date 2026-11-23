@@ -68,14 +68,20 @@ type invalidation =
 
 /** Router settings that only the browser uses. Wrap the element given to
     [hydrateRoot] or [createRoot] with it. [onNavigationError] receives every
-    failed client navigation. It holds no router state: router hooks work in
-    the pages, not next to [App] in the client entry. On the server it
-    returns [children]. */
+    failed client navigation. [requestHeaders] is called when each navigation
+    or prefetch request starts, and the request adds the headers it returns,
+    so loaders can see client state, such as which queries the browser
+    already has; [Accept] and [Router-*] headers keep the router's values.
+    When it raises, the request fails. The headers are hints, not part of
+    any cache's identity (see the router guide). It
+    holds no router state: router hooks work in the pages, not next to [App]
+    in the client entry. On the server it returns [children]. */
 module Provider: {
   [@react.component]
   let make:
     (
       ~onNavigationError: navigationError => unit=?,
+      ~requestHeaders: unit => list((string, string))=?,
       ~children: React.element,
       unit
     ) =>

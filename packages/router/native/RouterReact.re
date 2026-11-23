@@ -81,7 +81,11 @@ let provider = React.Context.provider(context);
 module Provider = {
   [@react.component]
   let make =
-      (~onNavigationError as _: option(navigationError => unit)=?, ~children) => children;
+      (
+        ~onNavigationError as _: option(navigationError => unit)=?,
+        ~requestHeaders as _: option(unit => list((string, string)))=?,
+        ~children,
+      ) => children;
 };
 
 module Root = {

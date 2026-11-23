@@ -151,6 +151,7 @@ type options = {
   interceptLinks: bool,
   viewTransitions: bool,
   onNavigationError: option(navigationError => unit),
+  requestHeaders: unit => list((string, string)),
 };
 
 [@mel.send]
@@ -177,17 +178,28 @@ let context: React.Context.t(option(contextValue)) =
   React.createContext(None);
 let provider = React.Context.provider(context);
 
-let navigationErrorContext: React.Context.t(option(navigationError => unit)) =
-  React.createContext(None);
-let navigationErrorProvider = React.Context.provider(navigationErrorContext);
+type settings = {
+  onNavigationError: option(navigationError => unit),
+  requestHeaders: unit => list((string, string)),
+};
+
+let settingsContext: React.Context.t(settings) =
+  React.createContext({
+    onNavigationError: None,
+    requestHeaders: () => [],
+  });
+let settingsProvider = React.Context.provider(settingsContext);
 
 module Provider = {
   [@react.component]
-  let make = (~onNavigationError=?, ~children) =>
+  let make = (~onNavigationError=?, ~requestHeaders=() => [], ~children) =>
     React.createElement(
-      navigationErrorProvider,
+      settingsProvider,
       {
-        "value": onNavigationError,
+        "value": {
+          onNavigationError,
+          requestHeaders,
+        },
         "children": children,
       },
     );
@@ -334,7 +346,8 @@ module Root = {
         ~metadata,
         ~children,
       ) => {
-    let onNavigationError = React.useContext(navigationErrorContext);
+    let { onNavigationError, requestHeaders } =
+      React.useContext(settingsContext);
     let initialModel = {
       navigationState: Navigation.make(initial),
       metadata,
@@ -379,11 +392,13 @@ module Root = {
         interceptLinks,
         viewTransitions,
         onNavigationError,
+        requestHeaders,
       });
     options.current = {
       interceptLinks,
       viewTransitions,
       onNavigationError,
+      requestHeaders,
     };
     let (contentIdentityPrefix, _) =
       React.useState(History.freshContentIdentity);
@@ -816,6 +831,7 @@ module Root = {
             ~registryFingerprint,
             ~requestId,
             ~baseRevision=committed.revision,
+            ~requestHeaders=options.current.requestHeaders,
             ~from=
               Cache.sendsPatchBase(
                 cache,
@@ -1319,6 +1335,7 @@ module Root = {
           ~registryFingerprint,
           ~requestId,
           ~baseRevision=committed.revision,
+          ~requestHeaders=options.current.requestHeaders,
           ~from=None,
           ~prefetch=request.trigger,
           ~target=request.url,
