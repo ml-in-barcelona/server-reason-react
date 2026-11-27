@@ -1814,3 +1814,110 @@ expect(
   RouterPolicy.popKind(~search="?text=a+b", RouterEngine.Navigation.Shallow)
   == RouterEngine.Navigation.Shallow,
 );
+
+let searchUpdate =
+    (
+      ~committed="?view=v1",
+      ~pending=None,
+      ~pushedThisTick=false,
+      ~shallowKeys=["panel"],
+      ~history=RouterRuntime.Navigation.Push,
+      next,
+    ) =>
+  RouterPolicy.searchUpdate(
+    ~committed,
+    ~pending,
+    ~pushedThisTick,
+    ~shallowKeys,
+    ~history,
+    next,
+  );
+expect(
+  "a search update that changes only shallow keys asked the server",
+  searchUpdate([("panel", ["p1"]), ("view", ["v1"])])
+  == RouterPolicy.SearchShallow(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update that changes a key without shallow did not ask the server",
+  searchUpdate([("view", ["v2"])])
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update that changes shallow and other keys did not ask the server",
+  searchUpdate([("panel", ["p1"]), ("view", ["v2"])])
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update without shallow keys stayed on the client",
+  searchUpdate(~shallowKeys=[], [("panel", ["p1"]), ("view", ["v1"])])
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update that removes a key without shallow stayed on the client",
+  searchUpdate([])
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update to the committed values was not unchanged",
+  searchUpdate(~committed="?view=a+b", [("view", ["a b"])])
+  == RouterPolicy.SearchUnchanged,
+);
+expect(
+  "a replace search update became a push",
+  searchUpdate(
+    ~history=RouterRuntime.Navigation.Replace,
+    [("view", ["v2"])],
+  )
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Replace),
+);
+expect(
+  "a second push in a task did not replace the entry the first pushed",
+  searchUpdate(~pushedThisTick=true, [("view", ["v2"])])
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Replace)
+  && searchUpdate(
+       ~pushedThisTick=true,
+       [("panel", ["p1"]), ("view", ["v1"])],
+     )
+  == RouterPolicy.SearchShallow(RouterRuntime.Navigation.Replace),
+);
+expect(
+  "an update during a pushing search navigation did not push",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    ~history=RouterRuntime.Navigation.Replace,
+    [("view", ["v3"])],
+  )
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a shallow change on top of a pending search navigation stayed on the client",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    [("panel", ["p1"]), ("view", ["v2"])],
+  )
+  == RouterPolicy.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "an update to the pending search did not keep the pending navigation",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    [("view", ["v2"])],
+  )
+  == RouterPolicy.SearchPending,
+);
+expect(
+  "an update back to the committed search did not cancel the pending navigation",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    [("view", ["v1"])],
+  )
+  == RouterPolicy.SearchCancel,
+);
+expect(
+  "a shallow update back from a pending search navigation asked the server",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Replace)),
+    [("panel", ["p1"]), ("view", ["v1"])],
+  )
+  == RouterPolicy.SearchShallow(RouterRuntime.Navigation.Push),
+);

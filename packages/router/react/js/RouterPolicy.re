@@ -364,6 +364,43 @@ let shallowSearchTarget =
       ? Some((RouterSearch.toString(next), hashOf(href))) : None;
   };
 
+type searchUpdate =
+  | SearchUnchanged
+  | SearchPending
+  | SearchCancel
+  | SearchShallow(RouterTypes.Navigation.historyAction)
+  | SearchServer(RouterTypes.Navigation.historyAction);
+
+let searchUpdate =
+    (
+      ~committed,
+      ~pending,
+      ~pushedThisTick,
+      ~shallowKeys,
+      ~history: RouterTypes.Navigation.historyAction,
+      next,
+    ) => {
+  let action =
+    switch (pending, history) {
+    | (Some((_, RouterTypes.Navigation.Push)), _) => RouterTypes.Navigation.Push
+    | (_, RouterTypes.Navigation.Push) when pushedThisTick => RouterTypes.Navigation.Replace
+    | _ => history
+    };
+  switch (pending) {
+  | Some((search, _)) when RouterSearch.unchanged(~current=search, ~next) =>
+    SearchPending
+  | _ when RouterSearch.unchanged(~current=committed, ~next) =>
+    Option.is_some(pending) ? SearchCancel : SearchUnchanged
+  | _ =>
+    changedSearchKeys(
+      ~current=RouterSearch.valuesFromString(committed),
+      ~next,
+    )
+    |> List.for_all(key => List.mem(key, shallowKeys))
+      ? SearchShallow(action) : SearchServer(action)
+  };
+};
+
 type scroll =
   | ScrollTo(float, float)
   | Fragment(string)
