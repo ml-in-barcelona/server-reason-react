@@ -1223,10 +1223,30 @@ expect(
   == Stay,
 );
 expect(
-  "a content navigation that keeps its scroll ignored the fragment",
+  "a content navigation that keeps its scroll followed the fragment",
   RouterPolicy.scrollFor(
     ~resetScroll=false,
     ~kind=RouterEngine.Navigation.Content,
+    ~saved=None,
+    "#details",
+  )
+  == Stay,
+);
+expect(
+  "a saved position did not win over keeping the scroll",
+  RouterPolicy.scrollFor(
+    ~resetScroll=false,
+    ~kind=RouterEngine.Navigation.Content,
+    ~saved=Some((0.0, 9.0)),
+    "#details",
+  )
+  == ScrollTo(0.0, 9.0),
+);
+expect(
+  "a hash-only navigation did not scroll to the fragment",
+  RouterPolicy.scrollFor(
+    ~resetScroll=true,
+    ~kind=RouterEngine.Navigation.HashOnly,
     ~saved=None,
     "#details",
   )

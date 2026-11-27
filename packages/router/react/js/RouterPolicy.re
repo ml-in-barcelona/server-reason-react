@@ -426,9 +426,10 @@ let scrollFor = (~kind, ~resetScroll, ~saved, hash) =>
         };
       };
     switch (fragment, kind) {
+    | _ when !resetScroll => Stay
     | (Some(id), _) => Fragment(id)
     | (None, RouterTypes.Navigation.Shallow) => Stay
     | (None, RouterTypes.Navigation.Content)
-    | (None, RouterTypes.Navigation.HashOnly) => resetScroll ? Top : Stay
+    | (None, RouterTypes.Navigation.HashOnly) => Top
     };
   };

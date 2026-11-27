@@ -350,6 +350,30 @@ check("navigate with resetScroll=false keeps the scroll position", async ({ page
   return `resetScroll=false ${kept}, default ${reset}`;
 });
 
+check("a search update that asks the server keeps the scroll with a hash in the URL", async ({ page, net, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e#section`);
+  await ready(page, "#search-update");
+  await scrollTo(page, 500);
+  const mark = net.mark();
+  await page.evaluate(() => document.querySelector("#search-update").click());
+  await page.waitForURL(`${origin}/demo/router/e2e?text=identity#section`);
+  await absenceWindow(page);
+  const kept = Math.round(await scrollY(page));
+  const asked = navigations(net.since(mark), "/demo/router/e2e?text=identity").length;
+  await page.evaluate(() => document.querySelector("#navigate-hash").click());
+  await page.waitForURL(`${origin}/demo/router/e2e#section`);
+  await page
+    .waitForFunction(() => Math.abs(document.querySelector("#section").getBoundingClientRect().top) <= 2, null, {
+      timeout: 5_000,
+    })
+    .catch(() => null);
+  const sectionTop = await page.evaluate(() => Math.round(document.querySelector("#section").getBoundingClientRect().top));
+  assert.equal(asked, 1, "the search update did not ask the server");
+  assert.equal(kept, 500, "the search update scrolled to the fragment");
+  assert.ok(Math.abs(sectionTop) <= 2, `a navigate with a hash did not scroll to the fragment (top ${sectionTop})`);
+  return `search update kept ${kept}, navigate with a hash put the section at ${sectionTop}`;
+});
+
 check("redirect is followed on the client", async ({ page, net, origin }) => {
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, "#navigate-redirect");
