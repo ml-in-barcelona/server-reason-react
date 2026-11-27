@@ -11,17 +11,19 @@ type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
+    ~shallow: list(string)=?,
     ~history: RouterTypes.Navigation.historyAction=?,
     unit
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateSearchWith =
   (
     ~owned: list(string),
+    ~shallow: list(string)=?,
     ~history: RouterTypes.Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateHash =
   (~hash: string, ~history: RouterTypes.Navigation.historyAction=?, unit) =>
   navigationResult;
@@ -105,10 +107,10 @@ let navigate: navigate =
     (~history as _=?, ~revalidate as _=?, ~resetScroll as _=?, _destination) =>
   unavailable();
 let updateSearch: updateSearch =
-    (~owned as _, ~values as _, ~history as _=?, ()) =>
+    (~owned as _, ~values as _, ~shallow as _=?, ~history as _=?, ()) =>
   unavailable();
 let updateSearchWith: updateSearchWith =
-    (~owned as _, ~history as _=?, _update) =>
+    (~owned as _, ~shallow as _=?, ~history as _=?, _update) =>
   unavailable();
 let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>
   unavailable();

@@ -102,10 +102,19 @@ switch (supportSearch^) {
     );
   | _ => failwith("expected one search update")
   };
+  expect(
+    "useSearch passes the shallow keys",
+    "z",
+    switch (RouterReact.searchShallow^) {
+    | [shallow] => String.concat(",", shallow)
+    | _ => "expected one search update"
+    },
+  );
 };
 
 RouterReact.searchValues := [("info-page", ["x"]), ("other", ["kept"])];
 RouterReact.searchUpdates := [];
+RouterReact.searchShallow := [];
 let supportUpdate = ref(None);
 SearchJsx.renderSupportUpdate(update => supportUpdate := Some(update))
 |> ignore;
@@ -144,6 +153,11 @@ switch (supportUpdate^) {
     | [(owned, _), _] => String.concat(" ", owned)
     | _ => "expected two updates"
     },
+  );
+  expect(
+    "useUpdateSearch passes the shallow keys",
+    "z z",
+    String.concat(" ", List.concat(RouterReact.searchShallow^)),
   );
 };
 

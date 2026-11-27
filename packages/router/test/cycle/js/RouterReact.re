@@ -11,17 +11,19 @@ type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
+    ~shallow: list(string)=?,
     ~history: RouterRuntime.Navigation.historyAction=?,
     unit
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateSearchWith =
   (
     ~owned: list(string),
+    ~shallow: list(string)=?,
     ~history: RouterRuntime.Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateHash =
   (~hash: string, ~history: RouterRuntime.Navigation.historyAction=?, unit) =>
   navigationResult;
@@ -64,16 +66,21 @@ let searchValues: ref(list((string, list(string)))) = ref([]);
 let searchUpdates:
   ref(list((list(string), list((string, list(string)))))) =
   ref([]);
-let updateSearch: updateSearch = (~owned, ~values, ~history as _=?, ()) => {
+let searchShallow: ref(list(list(string))) = ref([]);
+let updateSearch: updateSearch =
+    (~owned, ~values, ~shallow=[], ~history as _=?, ()) => {
   searchUpdates := [(owned, values), ...searchUpdates^];
-  RouterRuntime.Navigation.Result.Canceled;
+  searchShallow := [shallow, ...searchShallow^];
+  Js.Promise.resolve(RouterRuntime.Navigation.Result.Canceled);
 };
-let updateSearchWith: updateSearchWith = (~owned, ~history as _=?, update) => {
+let updateSearchWith: updateSearchWith =
+    (~owned, ~shallow=[], ~history as _=?, update) => {
   let values = update(searchValues^);
   searchUpdates := [(owned, values), ...searchUpdates^];
+  searchShallow := [shallow, ...searchShallow^];
   searchValues :=
     RouterEngine.SearchValues.update(~owned, ~values, searchValues^);
-  RouterRuntime.Navigation.Result.Canceled;
+  Js.Promise.resolve(RouterRuntime.Navigation.Result.Canceled);
 };
 let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>
   assert(false);

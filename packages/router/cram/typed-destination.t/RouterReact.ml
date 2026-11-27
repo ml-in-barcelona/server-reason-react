@@ -25,8 +25,11 @@ let updateHash ~hash:_ ?history:_ () = failwith "not used"
 let useNavigation () = (navigate, RouterRuntime.Navigation.Idle)
 let useCurrentRoute () = None
 let useUpdateHash () = updateHash
-let useSearch () = ([], fun ~owned:_ ~values:_ ?history:_ () -> ())
-let useUpdateSearchWith () ~owned:_ ?history:_ _update = failwith "not used"
+let useSearch () =
+  ([], fun ~owned:_ ~values:_ ?shallow:(_ : string list option) ?history:_ () : unit Js.Promise.t -> failwith "not used")
+
+let useUpdateSearchWith () ~owned:_ ?shallow:(_ : string list option) ?history:_ _update : unit Js.Promise.t =
+  failwith "not used"
 let useMatches () : RouterRuntime.Navigation.matched list = []
 let useLocation () = RouterRuntime.Navigation.{ pathname = "/"; search = ""; hash = ""; key = "" }
 let useIsCurrent _destination = false

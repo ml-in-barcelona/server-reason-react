@@ -7,24 +7,32 @@ type navigate =
     RouterRuntime.destination
   ) =>
   Js.Promise.t(navigationResult);
+/** Sets the values of the [owned] names. When every changed name is in
+    [shallow] (default [[]]), it commits the URL without a request;
+    otherwise it navigates to the new URL like [navigate], keeping the scroll
+    position. An update while an earlier one waits for the server starts from
+    the waiting values and replaces that navigation. */
 type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
+    ~shallow: list(string)=?,
     ~history: RouterRuntime.Navigation.historyAction=?,
     unit
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 /** Updates the search from its latest value: the function receives every
     current name with its values, including updates made earlier in the same
-    task, and returns the values of the [owned] names. */
+    task, and returns the values of the [owned] names. [shallow] as for
+    [updateSearch]. */
 type updateSearchWith =
   (
     ~owned: list(string),
+    ~shallow: list(string)=?,
     ~history: RouterRuntime.Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateHash =
   (~hash: string, ~history: RouterRuntime.Navigation.historyAction=?, unit) =>
   navigationResult;

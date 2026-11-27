@@ -16,17 +16,19 @@ type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
+    ~shallow: list(string)=?,
     ~history: Navigation.historyAction=?,
     unit
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateSearchWith =
   (
     ~owned: list(string),
+    ~shallow: list(string)=?,
     ~history: Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateHash =
   (~hash: string, ~history: Navigation.historyAction=?, unit) =>
   navigationResult;
@@ -113,6 +115,17 @@ type pendingCommit = {
 type activeRequest = {
   requestId: int,
   abort: unit => unit,
+};
+
+type searchRequest =
+  | Started(int)
+  | Held(int);
+
+type searchNavigation = {
+  search: string,
+  action: Navigation.historyAction,
+  mutable request: searchRequest,
+  result: Js.Promise.t(navigationResult),
 };
 
 type options = {
@@ -547,40 +560,6 @@ module Provider = {
         | action => action
         };
       commitLocation(~kind=Navigation.Shallow, ~action, location);
-    };
-    let updateSearch = (~owned, ~values, ~history=Navigation.Replace, ()) => {
-      let current = Navigation.committed(modelRef.current.navigationState);
-      let nextValues =
-        RouterTypes.Search.update(
-          ~owned,
-          ~values,
-          RouterSearch.valuesFromString(current.location.search),
-        );
-      let search = RouterSearch.toString(nextValues);
-      if (RouterSearch.unchanged(
-            ~current=current.location.search,
-            ~next=nextValues,
-          )) {
-        Navigation.Result.Committed(current);
-      } else {
-        commitSearch(
-          ~action=history,
-          {
-            ...current.location,
-            search,
-          },
-        );
-      };
-    };
-    let updateSearchWith = (~owned, ~history=Navigation.Replace, update) => {
-      let current = Navigation.committed(modelRef.current.navigationState);
-      updateSearch(
-        ~owned,
-        ~values=
-          update(RouterSearch.valuesFromString(current.location.search)),
-        ~history,
-        (),
-      );
     };
     let updateHash = (~hash, ~history=Navigation.Replace, ()) => {
       let current = Navigation.committed(modelRef.current.navigationState);
@@ -1057,6 +1036,153 @@ module Provider = {
     let guardedNavigate = (~action, ~revalidate, ~resetScroll=true, target) =>
       guarded(~action, ~target, () =>
         navigateTarget(~action, ~revalidate, ~resetScroll, target)
+      );
+    let searchNavigation = React.useRef(None);
+    let pendingSearch = () =>
+      switch (searchNavigation.current) {
+      | Some({ request: Started(requestId), _ } as pending)
+          when
+            Navigation.isActive(modelRef.current.navigationState, ~requestId) =>
+        Some(pending)
+      | Some({ request: Held(id), _ } as pending)
+          when
+            Option.fold(
+              ~none=false,
+              ~some=(held: RouterBlocker.request) => held.id == id,
+              blockers.pending,
+            ) =>
+        Some(pending)
+      | Some(_)
+      | None => None
+      };
+    let searchBase = () =>
+      switch (pendingSearch()) {
+      | Some(pending) => pending.search
+      | None =>
+        Navigation.committed(modelRef.current.navigationState).location.search
+      };
+    let updateSearch =
+        (~owned, ~values, ~shallow=[], ~history=Navigation.Replace, ()) => {
+      let current = Navigation.committed(modelRef.current.navigationState);
+      let pending = pendingSearch();
+      let next =
+        RouterTypes.Search.update(
+          ~owned,
+          ~values,
+          RouterSearch.valuesFromString(searchBase()),
+        );
+      let search = RouterSearch.toString(next);
+      switch (
+        RouterPolicy.searchUpdate(
+          ~committed=current.location.search,
+          ~pending=
+            Option.map(
+              (pending: searchNavigation) =>
+                (pending.search, pending.action),
+              pending,
+            ),
+          ~pushedThisTick=searchPushedThisTick.current,
+          ~shallowKeys=shallow,
+          ~history,
+          next,
+        ),
+        pending,
+      ) {
+      | (RouterPolicy.SearchPending, Some(pending)) => pending.result
+      | (RouterPolicy.SearchCancel, Some(pending)) =>
+        searchNavigation.current = None;
+        switch (pending.request) {
+        | Held(id) => RouterBlocker.cancel(blockers, id)
+        | Started(_) =>
+          let _ =
+            commitLocation(
+              ~kind=Navigation.Shallow,
+              ~action=Navigation.Replace,
+              current.location,
+            );
+          ();
+        };
+        Js.Promise.resolve(Navigation.Result.Committed(current));
+      | (RouterPolicy.SearchPending | RouterPolicy.SearchCancel, None)
+      | (RouterPolicy.SearchUnchanged, _) =>
+        Js.Promise.resolve(Navigation.Result.Committed(current))
+      | (RouterPolicy.SearchShallow(action), pending) =>
+        searchNavigation.current = None;
+        switch (pending) {
+        | Some({ request: Held(id), _ }) =>
+          RouterBlocker.cancel(blockers, id)
+        | Some({ request: Started(_), _ })
+        | None => ()
+        };
+        Js.Promise.resolve(
+          commitSearch(
+            ~action,
+            {
+              ...current.location,
+              search,
+            },
+          ),
+        );
+      | (RouterPolicy.SearchServer(action), _) =>
+        let target =
+          current.location.pathname ++ search ++ current.location.hash;
+        let started = ref(None);
+        let navigation = ref(None);
+        let result =
+          guarded(
+            ~action,
+            ~target,
+            () => {
+              let result =
+                navigateTarget(
+                  ~action,
+                  ~revalidate=false,
+                  ~resetScroll=false,
+                  target,
+                );
+              switch (Navigation.status(modelRef.current.navigationState)) {
+              | Navigation.Loading(active) =>
+                started := Some(active.requestId);
+                Option.iter(
+                  (navigation: searchNavigation) =>
+                    navigation.request = Started(active.requestId),
+                  navigation^,
+                );
+              | Navigation.Idle
+              | Navigation.Failed(_) => ()
+              };
+              result;
+            },
+          );
+        let request =
+          switch (started^, blockers.pending) {
+          | (Some(requestId), _) => Some(Started(requestId))
+          | (None, Some(held)) => Some(Held(held.id))
+          | (None, None) => None
+          };
+        navigation :=
+          Option.map(
+            request =>
+              {
+                search,
+                action,
+                request,
+                result,
+              },
+            request,
+          );
+        searchNavigation.current = navigation^;
+        result;
+      };
+    };
+    let updateSearchWith =
+        (~owned, ~shallow=[], ~history=Navigation.Replace, update) =>
+      updateSearch(
+        ~owned,
+        ~values=update(RouterSearch.valuesFromString(searchBase())),
+        ~shallow,
+        ~history,
+        (),
       );
     let navigateUrl =
         (~action, ~revalidate, ~resetScroll=true, ~shallowKeys=[], target) => {
@@ -1631,10 +1757,21 @@ module Provider = {
               destination,
             ),
           invalidate: invalidation => latest.current.invalidate(invalidation),
-          updateSearch: (~owned, ~values, ~history=?, ()) =>
-            latest.current.updateSearch(~owned, ~values, ~history?, ()),
-          updateSearchWith: (~owned, ~history=?, update) =>
-            latest.current.updateSearchWith(~owned, ~history?, update),
+          updateSearch: (~owned, ~values, ~shallow=?, ~history=?, ()) =>
+            latest.current.updateSearch(
+              ~owned,
+              ~values,
+              ~shallow?,
+              ~history?,
+              (),
+            ),
+          updateSearchWith: (~owned, ~shallow=?, ~history=?, update) =>
+            latest.current.updateSearchWith(
+              ~owned,
+              ~shallow?,
+              ~history?,
+              update,
+            ),
           updateHash: (~hash, ~history=?, ()) =>
             latest.current.updateHash(~hash, ~history?, ()),
         }

@@ -41,10 +41,11 @@ let destination_declaration ~loc ~manifest ~private_ =
   B.type_declaration ~loc ~name:{ txt = "destination"; loc } ~params:[] ~cstrs:[] ~kind:Ptype_abstract ~private_
     ~manifest
 
+let navigation_promise_type ~loc =
+  B.ptyp_constr ~loc { txt = Longident.parse "Js.Promise.t"; loc } [ result_type ~loc "Navigation.Result.t" ]
+
 let navigate_type ~loc =
-  let result =
-    B.ptyp_constr ~loc { txt = Longident.parse "Js.Promise.t"; loc } [ result_type ~loc "Navigation.Result.t" ]
-  in
+  let result = navigation_promise_type ~loc in
   B.ptyp_arrow ~loc (Optional "history")
     (result_type ~loc "Navigation.historyAction")
     (B.ptyp_arrow ~loc (Optional "revalidate") (bool_type ~loc)
@@ -130,14 +131,14 @@ let link_component_type ~loc parameters search =
 let update_search_function_type ~loc =
   B.ptyp_arrow ~loc (Optional "history")
     (result_type ~loc "Navigation.historyAction")
-    (B.ptyp_arrow ~loc Nolabel (result_type ~loc "search") (result_type ~loc "Navigation.Result.t"))
+    (B.ptyp_arrow ~loc Nolabel (result_type ~loc "search") (navigation_promise_type ~loc))
 
 let update_search_with_function_type ~loc search =
   B.ptyp_arrow ~loc (Optional "history")
     (result_type ~loc "Navigation.historyAction")
     (B.ptyp_arrow ~loc Nolabel
        (B.ptyp_arrow ~loc Nolabel (decoded_search_type ~loc search) (result_type ~loc "search"))
-       (result_type ~loc "Navigation.Result.t"))
+       (navigation_promise_type ~loc))
 
 let search_constructor_type ~loc search =
   List.fold_right
@@ -778,6 +779,10 @@ let search_codec_structure ~loc ~values search =
   ]
 
 let use_search_structure ~loc ~values search =
+  let keys search =
+    B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search)
+  in
+  let shallow = keys (List.filter (fun (item : Router_declaration.search) -> item.shallow) search) in
   let update =
     B.pexp_fun ~loc (Optional "history") None
       (pvar ~loc (g "history"))
@@ -786,9 +791,9 @@ let use_search_structure ~loc ~values search =
          (B.pexp_apply ~loc
             (var ~loc (g "updateSearch"))
             [
-              ( Labelled "owned",
-                B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search) );
+              (Labelled "owned", keys search);
               (Labelled "values", values);
+              (Labelled "shallow", shallow);
               (Optional "history", var ~loc (g "history"));
               (Nolabel, unit_expression ~loc);
             ]))
@@ -834,8 +839,8 @@ let use_search_structure ~loc ~values search =
            (B.pexp_apply ~loc
               (var ~loc (g "updateSearchWith"))
               [
-                ( Labelled "owned",
-                  B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search) );
+                (Labelled "owned", keys search);
+                (Labelled "shallow", shallow);
                 (Optional "history", var ~loc (g "history"));
                 (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "values")) next);
               ]))
