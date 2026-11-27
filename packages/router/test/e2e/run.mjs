@@ -769,7 +769,7 @@ check("layout links move aria-current after a patch and a search update", async 
   await page.waitForFunction(() => location.search.includes("text=x"));
   await expectCurrent({ e2e: null, long: null });
   const afterSearch = await current();
-  assert.deepEqual(kinds, ["full", "patch", "patch"], "the navigations were not patches");
+  assert.deepEqual(kinds, ["full", "patch", "patch", "full"], "the navigations were not patches, or the search update did not ask the server");
   assert.deepEqual(afterPatchBack, { e2e: "page", long: null });
   assert.deepEqual(afterPatch, { e2e: null, long: "page" });
   assert.deepEqual(afterSearch, { e2e: null, long: null });
@@ -1035,6 +1035,131 @@ check("two functional search updates in one handler compose into one entry", asy
   assert.deepEqual(requests, [], "a search update asked the server");
   assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
   return `URL ${url.search}, history +${after - before}`;
+});
+
+async function searchUpdateRun(page, net, origin, button) {
+  await page.goto(`${origin}/demo/router/e2e/search?view=v1`);
+  await ready(page, button);
+  const before = await page.evaluate(() => history.length);
+  const mark = net.mark();
+  await page.click(button);
+  await page.waitForFunction(() => document.querySelector("#search-result")?.textContent !== "");
+  await absenceWindow(page);
+  const url = new URL(page.url());
+  const shown = await page.evaluate(() => ({
+    result: document.querySelector("#search-result").textContent,
+    view: document.querySelector("#server-view").textContent,
+    serverPanel: document.querySelector("#server-panel").textContent,
+    clientPanel: document.querySelector("#client-panel").textContent,
+  }));
+  return {
+    search: url.search,
+    shown,
+    entries: (await page.evaluate(() => history.length)) - before,
+    requests: net.since(mark).filter((r) => (r.rsc && !r.prefetch) || r.document),
+  };
+}
+
+check("a search update that changes a key without ~shallow asks the server", async ({ page, net, origin }) => {
+  const run = await searchUpdateRun(page, net, origin, "#update-view");
+  assert.equal(run.search, "?view=v2");
+  assert.deepEqual(run.shown, {
+    result: "committed /demo/router/e2e/search?view=v2",
+    view: "v2",
+    serverPanel: "none",
+    clientPanel: "none",
+  });
+  assert.equal(run.entries, 1, "a Push search update did not add one entry");
+  assert.deepEqual(
+    run.requests.map((r) => r.url),
+    ["/demo/router/e2e/search?view=v2"],
+    "the search update did not ask the server once",
+  );
+  assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+  return `URL ${run.search}, history +${run.entries}, requests ${run.requests.length}`;
+});
+
+check("a Replace search update that asks the server keeps the history entry", async ({ page, net, origin }) => {
+  const run = await searchUpdateRun(page, net, origin, "#replace-view");
+  assert.equal(run.search, "?view=v4");
+  assert.equal(run.shown.view, "v4");
+  assert.equal(run.entries, 0, "a Replace search update added an entry");
+  assert.equal(run.requests.length, 1, "the search update did not ask the server once");
+  return `URL ${run.search}, history +${run.entries}`;
+});
+
+for (const [button, order] of [
+  ["#batch-mixed", "shallow first"],
+  ["#batch-mixed-reverse", "server first"],
+]) {
+  check(`two search updates in one handler, ${order}, ask the server for both and push one entry`, async ({ page, net, origin }) => {
+    const run = await searchUpdateRun(page, net, origin, button);
+    assert.equal(run.search, "?panel=x&view=v3");
+    assert.deepEqual(run.shown, {
+      result: "committed /demo/router/e2e/search?panel=x&view=v3",
+      view: "v3",
+      serverPanel: "x",
+      clientPanel: "x",
+    });
+    assert.equal(run.entries, 1, "two Push updates in one handler did not make one entry");
+    assert.equal(run.requests.at(-1)?.url, "/demo/router/e2e/search?panel=x&view=v3", "the last request was not for both updates");
+    assert.ok(run.requests.every((r) => !r.document), "a search update loaded a document");
+    assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+    return `URL ${run.search}, history +${run.entries}, requests ${JSON.stringify(run.requests.map((r) => r.url))}`;
+  });
+}
+
+check("a blocker holds a search update that asks the server, a shallow update cancels it, proceed runs it", async ({ page, net, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e/search?view=v1`);
+  await ready(page, "#search-block");
+  const before = await page.evaluate(() => history.length);
+  const blockerText = () => page.textContent("#search-blocker");
+  await page.click("#search-block");
+  const mark = net.mark();
+  await page.click("#update-view");
+  await page.waitForFunction(() => document.querySelector("#search-blocker").textContent.startsWith("blocked"));
+  const held = await blockerText();
+  const heldSearch = new URL(page.url()).search;
+  await page.click("#set-panel");
+  await page.waitForFunction(() => document.querySelector("#client-panel").textContent === "s");
+  await absenceWindow(page);
+  const afterShallow = {
+    search: new URL(page.url()).search,
+    blocker: await blockerText(),
+    result: await page.textContent("#search-result"),
+  };
+  await page.click("#update-view");
+  await page.waitForFunction(() => document.querySelector("#search-blocker").textContent.startsWith("blocked"));
+  await page.click("#search-proceed");
+  await page.waitForFunction(() => document.querySelector("#server-view")?.textContent === "v2");
+  await absenceWindow(page);
+  const final = {
+    search: new URL(page.url()).search,
+    result: await page.textContent("#search-result"),
+    serverPanel: await page.textContent("#server-panel"),
+  };
+  const entries = (await page.evaluate(() => history.length)) - before;
+  const requests = net.since(mark).filter((r) => (r.rsc && !r.prefetch) || r.document);
+  assert.equal(held, "blocked /demo/router/e2e/search?view=v2Leave");
+  assert.equal(heldSearch, "?view=v1", "the held search update changed the URL");
+  assert.deepEqual(afterShallow, {
+    search: "?panel=s&view=v1",
+    blocker: "unblocked",
+    result: "committed /demo/router/e2e/search?panel=s&view=v1",
+  });
+  assert.deepEqual(final, {
+    search: "?panel=s&view=v2",
+    result: "committed /demo/router/e2e/search?panel=s&view=v2",
+    serverPanel: "s",
+  });
+  assert.equal(entries, 2, "expected one entry for the shallow updates and one for the proceeded update");
+  assert.deepEqual(
+    requests.map((r) => r.url),
+    ["/demo/router/e2e/search?panel=s&view=v2"],
+    "only the proceeded update should ask the server",
+  );
+  assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+  return `held ${JSON.stringify(held)}, after the shallow update ${JSON.stringify(afterShallow)}, after proceed ${JSON.stringify(final)}, history +${entries}`;
 });
 
 async function withReducedMotion(browser, run) {
