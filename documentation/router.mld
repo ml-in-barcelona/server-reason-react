@@ -835,6 +835,13 @@ components as props. The update function takes [~history] (default
 Unlike [navigate], it keeps the scroll position. A [useBlocker] holds it, and a
 later navigation or search update replaces it while it is in flight.
 
+A search input whose value the server uses, such as a filter that a server
+component reads from [~search], would ask the server on every keystroke.
+Keep the typed text in local state, for example with [useOptimistic], and
+call the update function after a pause in typing (300 ms in the demo's
+[SearchField]) or when the form is submitted. [~shallow] does not fit this
+case: it is only for values the server never reads.
+
 The update function takes a whole record built from the record of the last
 render. Two updates in one event handler then both start from the same record,
 and the second drops the first one's change. [Router.useUpdateSearch] and

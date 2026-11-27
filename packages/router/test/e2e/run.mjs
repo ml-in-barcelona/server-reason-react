@@ -1208,6 +1208,46 @@ check("a blocker holds a search update that asks the server, a shallow update ca
   return `held ${JSON.stringify(held)}, after the shallow update ${JSON.stringify(afterShallow)}, after proceed ${JSON.stringify(final)}, history +${entries}`;
 });
 
+check("the sidebar search asks the server once after typing stops, and at once on Enter", async ({ page, net, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e`);
+  await ready(page, "#sidebar-search-input");
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  const before = await page.evaluate(() => history.length);
+  const mark = net.mark();
+  const searches = () => net.since(mark).filter((r) => (r.rsc && !r.prefetch) || r.document).map((r) => r.url);
+  await page.type("#sidebar-search-input", "abc");
+  const typed = await page.inputValue("#sidebar-search-input");
+  await page.clock.runFor(299);
+  const beforeDelay = searches();
+  const waiting = await page.inputValue("#sidebar-search-input");
+  const debounced = page.waitForRequest((r) => r.url().endsWith("/demo/router/e2e?text=abc"));
+  await page.clock.runFor(1);
+  await debounced;
+  const submitted = page.waitForRequest((r) => r.url().endsWith("/demo/router/e2e?text=abcd"));
+  await page.type("#sidebar-search-input", "d");
+  await page.press("#sidebar-search-input", "Enter");
+  await submitted;
+  await page.clock.resume();
+  await page.waitForFunction(() => location.search === "?text=abcd");
+  await absenceWindow(page);
+  const after = {
+    requests: searches(),
+    input: await page.inputValue("#sidebar-search-input"),
+    entries: (await page.evaluate(() => history.length)) - before,
+  };
+  assert.equal(typed, "abc", "the input did not show the typed text at once");
+  assert.deepEqual(beforeDelay, [], "the search asked the server before 300 ms without typing");
+  assert.equal(waiting, "abc", "the input lost the typed text while the update waited");
+  assert.deepEqual(
+    after,
+    { requests: ["/demo/router/e2e?text=abc", "/demo/router/e2e?text=abcd"], input: "abcd", entries: 0 },
+    "expected one request after typing stopped and one on Enter",
+  );
+  assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+  return `requests ${JSON.stringify(after.requests)}, input ${after.input}, history +${after.entries}`;
+});
+
 async function withReducedMotion(browser, run) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" });
   const page = await context.newPage();
