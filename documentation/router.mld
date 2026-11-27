@@ -778,8 +778,10 @@ content. Back and Forward are
 undone at once with [history.go], so the address bar keeps the current URL
 while the navigation is held, and [proceed] repeats the move. When the history
 entry does not record its position, Back and Forward are not blocked.
-[updateSearch], [updateHash], and Back or Forward between search-only and
-hash-only entries do not leave the page and are not blocked. A full page load,
+A search update that asks the server is held like [navigate] (see "Search
+updates"). [updateHash], a search update that changes only shallow
+parameters, and Back or Forward between search-only and hash-only entries do
+not leave the page and are not blocked. A full page load,
 reload or tab close while a blocker is true shows the browser's
 [beforeunload] prompt.
 
@@ -817,10 +819,15 @@ When the record has a [required] parameter, the hook returns
 parse, for example while another route is active. The update function is the
 same.
 
-Search updates are {e shallow}. They update the URL and client state
-synchronously and never contact the server. When server-rendered content
-depends on a search value, navigate to a destination carrying the new value
-instead of calling [updateSearch].
+A search update follows the rule of [navigate] (see "Shallow search
+parameters" below). When every parameter it changes is shallow, it updates
+the URL and client state synchronously and sends no request. Otherwise it
+navigates to the new URL: the server renders the page with the new values, so
+server components can read them from [~search] and pass them to client
+components as props. The update function takes [~history] (default
+[Replace]) and returns a promise of the navigation result, like [navigate].
+Unlike [navigate], it keeps the scroll position. A [useBlocker] holds it, and a
+later navigation or search update replaces it while it is in flight.
 
 The update function takes a whole record built from the record of the last
 render. Two updates in one event handler then both start from the same record,
@@ -838,19 +845,25 @@ let onClear = () => {
 };
 ]}
 
-Both updates apply. When the record has a [required] parameter, the update
-function takes [option(search)], as [useSearch] returns it, and returns a
-whole record. A second [Push] search update in the same task, from any
-of these functions or from a shallow [navigate] (see below), replaces the entry
-the first one pushed, so one handler adds one history entry.
-[RouterReact.useUpdateSearchWith] is the untyped form: it takes [~owned]
-names and a function from every current name and its values to the values of
-the owned names.
+Both updates apply, also when the first one asks the server: the second
+starts from the values the first one is waiting for and replaces its
+navigation, so the server is asked for both changes at once. When the record
+has a [required] parameter, the update function takes [option(search)], as
+[useSearch] returns it, and returns a whole record. A second [Push] search
+update in the same task, from any of these functions or from a shallow
+[navigate] (see below), replaces the entry the first one pushed, so one
+handler adds one history entry. [RouterReact.useUpdateSearchWith] is the
+untyped form: it takes [~owned] names, a function from every current name and
+its values to the values of the owned names, and [~shallow], the URL keys
+that do not need the server. Without [~shallow] every change asks the server.
 
 {3 Shallow search parameters}
 
 [~shallow=true] on a search parameter says that no server output depends on
-it: client components read it with [useSearch].
+it: client components read it with [useSearch]. Search updates and
+navigations that change only shallow parameters send no request; any other
+change asks the server, so a server component can rely on every search value
+it reads being current.
 
 {[
 ~search={
@@ -862,9 +875,10 @@ it: client components read it with [useSearch].
 A [navigate], or a [Link] click, to a destination with the committed path
 whose search differs from the committed search only in shallow parameters of
 the destination's route, without [~revalidate=true], sends no request. It
-commits the URL like [updateSearch], with the destination's search and hash,
-and its [~history]. It is not held by [useBlocker]. Any other difference still
-asks the server. The server still receives shallow parameters on every
+commits the URL like a shallow search update, with the destination's search
+and hash, and its [~history]. It is not held by [useBlocker]. Any other
+difference still asks the server. A generated [useSearch] or [useUpdateSearch]
+update applies the same rule with the shallow parameters of its record. The server still receives shallow parameters on every
 request and passes them to loaders and pages, so a document load renders
 them. [RouterEngine.shallowSearch destination] lists the URL keys of a
 destination's shallow parameters. A plain anchor carries no destination, so
