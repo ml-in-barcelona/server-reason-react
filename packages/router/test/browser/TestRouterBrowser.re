@@ -1676,9 +1676,14 @@ let removeViewTransitions: unit => unit = [%mel.raw
 let transitions = installViewTransitions();
 let viewTransition = RouterViewTransition.make();
 let applied = ref([]);
+let updated = ref([]);
 let apply = (~direction, name) =>
-  RouterViewTransition.run(viewTransition, ~enabled=true, ~direction, () =>
-    applied := [name, ...applied^]
+  RouterViewTransition.run(
+    viewTransition,
+    ~enabled=true,
+    ~direction,
+    ~updated=() => updated := [name, ...updated^],
+    () => applied := [name, ...applied^],
   );
 apply(~direction=Push, "first");
 expect(
@@ -1691,15 +1696,29 @@ expect(
   "the newer direction was not set",
   navAttribute() == Js.Nullable.return("back"),
 );
+expect(
+  "a transition reported its update before the browser ran it",
+  updated^ == [],
+);
 runUpdate(transitions, 0);
 runUpdate(transitions, 1);
 expect("a stale transition applied its update", applied^ == ["second"]);
-RouterViewTransition.run(viewTransition, ~enabled=false, ~direction=Push, () =>
-  applied := ["disabled", ...applied^]
+expect(
+  "a transition did not report its update once the browser ran it",
+  updated^ == ["second", "first"],
+);
+RouterViewTransition.run(
+  viewTransition,
+  ~enabled=false,
+  ~direction=Push,
+  ~updated=() => updated := ["disabled", ...updated^],
+  () => applied := ["disabled", ...applied^],
 );
 expect(
   "a disabled transition did not apply its update at once",
-  applied^ == ["disabled", "second"] && Array.length(transitions) == 2,
+  applied^ == ["disabled", "second"]
+  && updated^ == ["disabled", "second", "first"]
+  && Array.length(transitions) == 2,
 );
 apply(~direction=Forward, "third");
 finishTransition(transitions, 1);

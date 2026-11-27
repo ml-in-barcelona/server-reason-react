@@ -751,12 +751,19 @@ module Provider = {
               && RouterViewTransition.supported()
               && !RouterViewTransition.reducedMotion()) {
             finish();
-            RouterViewTransition.run(
-              viewTransition, ~enabled=true, ~direction, () =>
-              ReactDOM.flushSync(() => setModel(_ => modelRef.current))
-            );
-            Js.Promise.resolve(
-              Navigation.Result.Committed(prepared.committed),
+            Js.Promise.make((~resolve, ~reject as _) =>
+              RouterViewTransition.run(
+                viewTransition,
+                ~enabled=true,
+                ~direction,
+                ~updated=
+                  () =>
+                    resolve(.
+                      Navigation.Result.Committed(prepared.committed),
+                    ),
+                () =>
+                  ReactDOM.flushSync(() => setModel(_ => modelRef.current)),
+              )
             );
           } else {
             Js.Promise.make((~resolve, ~reject as _) => {

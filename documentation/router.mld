@@ -531,7 +531,9 @@ applies to the page on screen, and the canceled [navigate] resolves to
 With [~viewTransitions=true] the provider still commits each navigation at
 once inside the view transition, because the browser takes its snapshot of
 the old page when the transition starts. A boundary of the old page that the
-new content suspends then shows its fallback. When the user prefers reduced
+new content suspends then shows its fallback. The [navigate] promise resolves
+once the browser has run the transition's update, so the new page has
+rendered by then. When the user prefers reduced
 motion ([prefers-reduced-motion: reduce]), the provider runs no view
 transition and renders the new page in a transition.
 

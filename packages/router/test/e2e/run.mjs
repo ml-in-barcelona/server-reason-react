@@ -467,6 +467,28 @@ check("view transitions set data-router-nav", async ({ page, origin }) => {
   return `seen ${JSON.stringify(seen)}, removed after each transition`;
 });
 
+check("with view transitions navigate resolves after the new page renders", async ({ page, origin }) => {
+  await page.addInitScript(() => {
+    window.__heldUpdates = [];
+    const start = Document.prototype.startViewTransition;
+    Document.prototype.startViewTransition = function (update) {
+      return start.call(this, () => new Promise((resolve) => window.__heldUpdates.push(() => resolve(update()))));
+    };
+  });
+  await page.goto(`${origin}/demo/router/e2e`);
+  await ready(page, "#navigate-current-revalidate");
+  await page.click("#navigate-current-revalidate");
+  await page.waitForFunction(() => window.__heldUpdates.length === 1);
+  await page.waitForTimeout(300);
+  const held = await page.textContent("#navigate-result");
+  await page.evaluate(() => window.__heldUpdates.shift()());
+  await page.waitForFunction(() => document.querySelector("#navigate-result").textContent.startsWith("committed"));
+  const released = await page.textContent("#navigate-result");
+  assert.equal(held, "pending", "navigate resolved before the view transition rendered the page");
+  assert.equal(released, "committed /demo/router/e2e");
+  return `while the update was held ${JSON.stringify(held)}, after ${JSON.stringify(released)}`;
+});
+
 check("blocker holds Back and proceed resumes it", async ({ page, origin }) => {
   await page.goto(`${origin}/demo/router/e2e/long`);
   await ready(page, ".long-back");
