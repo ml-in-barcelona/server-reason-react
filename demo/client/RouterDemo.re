@@ -20,11 +20,38 @@ let initialRSCModel =
     readable_stream,
   );
 
+let pushNavigationError:
+  {
+    .
+    "target": string,
+    "message": string,
+    "recovery": string,
+  } =>
+  unit = [%mel.raw
+  {|function (error) {
+    (window.__routerNavigationErrors ||= []).push(error);
+  }|}
+];
+
+let recordNavigationError =
+    ({ target, message, recovery }: RouterReact.navigationError) =>
+  pushNavigationError({
+    "target": target,
+    "message": message,
+    "recovery":
+      switch (recovery) {
+      | StayOnPage => "stay-on-page"
+      | FullLoad => "full-load"
+      },
+  });
+
 module ClientApp = {
   [@react.component]
   let make = () => {
     let initialElement = React.Experimental.usePromise(initialRSCModel);
-    initialElement;
+    <RouterReact.ClientOptions onNavigationError=recordNavigationError>
+      initialElement
+    </RouterReact.ClientOptions>;
   };
 };
 

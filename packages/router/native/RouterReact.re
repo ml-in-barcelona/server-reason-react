@@ -69,6 +69,12 @@ let context: React.Context.t(option(contextValue)) =
   React.createContext(None);
 let provider = React.Context.provider(context);
 
+module ClientOptions = {
+  [@react.component]
+  let make =
+      (~onNavigationError as _: option(navigationError => unit)=?, ~children) => children;
+};
+
 module Provider = {
   [@react.component]
   let make =
@@ -82,7 +88,6 @@ module Provider = {
         ~routes as _: array(string)=[||],
         ~interceptLinks as _=true,
         ~viewTransitions as _=false,
-        ~onNavigationError as _: option(navigationError => unit)=?,
         ~metadata as _,
         ~children,
       ) =>

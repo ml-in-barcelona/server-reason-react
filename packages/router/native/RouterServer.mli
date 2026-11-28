@@ -248,40 +248,6 @@ val actionRedirectHeader : RouterRuntime.destination -> (string * string) option
 
 val basePath : ('view, 'error, 'context) t -> string
 
-val clientRoot :
-  ?pageCacheCapacity:int ->
-  (React.element, 'error, 'context) t ->
-  initial:RouterRuntime.Navigation.committed ->
-  metadata:React.element ->
-  children:React.element ->
-  React.element
-(** The default client root. Without [pageCacheCapacity] the client's default page cache (30 pages) applies; [0] turns
-    it off. *)
-
-val clientRootWith :
-  ?pageCacheCapacity:int ->
-  (React.element, 'error, 'context) t ->
-  make:
-    (initial:RouterRuntime.Navigation.committed ->
-    protocolVersion:int ->
-    registryFingerprint:string ->
-    basePath:string ->
-    routes:string array ->
-    interceptLinks:bool ->
-    viewTransitions:bool ->
-    pageCacheCapacity:int option ->
-    pageCacheMaxAge:float option ->
-    metadata:React.element ->
-    children:React.element ->
-    React.element) ->
-  initial:RouterRuntime.Navigation.committed ->
-  metadata:React.element ->
-  children:React.element ->
-  React.element
-(** Builds the client root with a custom [make], for example a client component that renders [RouterReact.Provider] with
-    [~onNavigationError]. [make] receives every setting the default client root passes to the [Provider]; [None] means
-    the [Provider]'s default, so pass the option on with [?pageCacheCapacity]. *)
-
 val metadataElement : RouterRuntime.Metadata.t -> React.element
 (** Renders resolved metadata as head elements: [<title>], [<meta name="description">], then each entry as a [<meta>] or
     [<link>] in order. Every element has the stable React key ["router:" ^ key]. For a [Link], attributes named [rel] or

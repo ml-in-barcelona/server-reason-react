@@ -954,30 +954,12 @@ module Server = struct
   let protocolVersion server = server.protocol_version
   let fingerprint server = EndpointRegistry.fingerprint server.registry
 
-  let clientRootWith ?pageCacheCapacity server ~make ~initial ~metadata ~children =
-    make ~initial ~protocolVersion:server.protocol_version ~registryFingerprint:(fingerprint server)
-      ~basePath:server.base_path ~routes:(routes server) ~interceptLinks:server.intercept_links
-      ~viewTransitions:server.view_transitions ~pageCacheCapacity ~pageCacheMaxAge:server.page_cache_max_age ~metadata
-      ~children
-
-  let clientRoot ?pageCacheCapacity server =
-    clientRootWith server ?pageCacheCapacity
-      ~make:(fun
-          ~initial
-          ~protocolVersion
-          ~registryFingerprint
-          ~basePath
-          ~routes
-          ~interceptLinks
-          ~viewTransitions
-          ~pageCacheCapacity
-          ~pageCacheMaxAge
-          ~metadata
-          ~children
-        ->
-        RouterClientRoot.make
-          (RouterClientRoot.makeProps ~initial ~protocolVersion ~registryFingerprint ~basePath ?pageCacheCapacity
-             ?pageCacheMaxAge ~routes ~interceptLinks ~viewTransitions ~metadata ~children ()))
+  let clientRoot ?pageCacheCapacity server ~initial ~metadata ~children =
+    RouterClientRoot.make
+      (RouterClientRoot.makeProps ~initial ~protocolVersion:server.protocol_version
+         ~registryFingerprint:(fingerprint server) ~basePath:server.base_path ?pageCacheCapacity
+         ?pageCacheMaxAge:server.page_cache_max_age ~routes:(routes server) ~interceptLinks:server.intercept_links
+         ~viewTransitions:server.view_transitions ~metadata ~children ())
 
   let run server ~diagnosticId ?revision ?prefetch ?actionError ~context request =
     ServerEngine.run ~registry:server.registry ~basePath:server.base_path ~trailingSlash:server.trailing_slash

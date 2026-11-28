@@ -146,6 +146,23 @@ external removeWindowListener:
 let context: React.Context.t(option(contextValue)) =
   React.createContext(None);
 let provider = React.Context.provider(context);
+
+let navigationErrorContext: React.Context.t(option(navigationError => unit)) =
+  React.createContext(None);
+let navigationErrorProvider = React.Context.provider(navigationErrorContext);
+
+module ClientOptions = {
+  [@react.component]
+  let make = (~onNavigationError=?, ~children) =>
+    React.createElement(
+      navigationErrorProvider,
+      {
+        "value": onNavigationError,
+        "children": children,
+      },
+    );
+};
+
 let outlet = (~owner, ~children, ()) =>
   <RouterOutlet key=owner owner> children </RouterOutlet>;
 
@@ -285,10 +302,10 @@ module Provider = {
         ~routes=[||],
         ~interceptLinks=true,
         ~viewTransitions=false,
-        ~onNavigationError=?,
         ~metadata,
         ~children,
       ) => {
+    let onNavigationError = React.useContext(navigationErrorContext);
     let initialModel = {
       navigationState: Navigation.make(initial),
       metadata,

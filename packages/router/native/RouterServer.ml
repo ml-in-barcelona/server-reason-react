@@ -510,7 +510,5 @@ type ('view, 'error, 'context) t = ('view, 'error, 'context) Server.t
 type ('view, 'error) outcome = ('view, 'error) ServerEngine.outcome
 
 let basePath = Server.basePath
-let clientRoot = Server.clientRoot
-let clientRootWith = Server.clientRootWith
 let statusOfError = statusOfError
 let redirectLocation = redirectLocation

@@ -603,12 +603,19 @@ redirects adds one entry. After five redirects in a row, or for any other
 [http:] or [https:] location, the client loads the location as a document. A
 location with another scheme, such as [javascript:], fails the navigation.
 
-The default client root passes the router's settings to the provider (see
-Server integration). To set [~onNavigationError], render
-[RouterReact.Provider] from your own client component and give it to
-[RouterServer.clientRootWith ~make].
+[RouterReact.ClientOptions] holds the settings that only the browser uses.
+Wrap the element your client entry hydrates with it:
 
-[RouterReact.Provider] takes [~onNavigationError], which receives every failed
+{@reason[
+ReactDOM.Client.hydrateRoot(
+  root,
+  <RouterReact.ClientOptions onNavigationError=report>
+    <App />
+  </RouterReact.ClientOptions>,
+);
+]}
+
+[~onNavigationError] receives every failed
 navigation: its [target], a [message], and its [recovery], [StayOnPage] when
 the status became [Failed] or [FullLoad] when the client loaded the target as
 a document. A canceled or superseded navigation is not an error. The handler
@@ -631,8 +638,8 @@ its request. Every other [Push] and [Replace] still asks the server.
 - [Push] and [Replace] use a cached page only when it is younger than
   [~pageCacheMaxAge] seconds. The default [0.0] means never, except for a
   prefetched page (see Prefetching). Set it on the manifest with
-  [Router.make(~pageCacheMaxAge=30.0, ...)], a float literal; the default
-  client root passes it to the provider.
+  [Router.make(~pageCacheMaxAge=30.0, ...)], a float literal; the server
+  passes it to the provider.
 - [~revalidate=true] does not read the cache. Its response is stored.
 - Only successful pages are stored: the HTTP status and the page status are
   both 2xx. An error page, a not-found page, or a page with another status
@@ -1409,20 +1416,18 @@ The parts below are what [handle] and [response] use:
 Bootstrap modules and the skip-root choice are not part of the reply. The
 adapter picks them for each request when it writes [Html].
 
-The client root receives the router's settings as props. [~interceptLinks]
-(default [true]), [~viewTransitions] (default [false]) and
-[~pageCacheMaxAge] on [Router.make] reach the client [Provider], with the
-[?pageCacheCapacity] given to [RouterServer.reply]. The [make] given to
-[RouterServer.clientRootWith]
-receives all of them: [~interceptLinks] and [~viewTransitions] as [bool], and
-[~pageCacheCapacity] and [~pageCacheMaxAge] as options, [None] for the
-provider's default. The client root also receives [routes]: every concrete route path
-without the base path. The client matches plain links
-against them with [RouterPattern.matchesPath(~basePath)], which strips the
-percent-encoded base path segment by segment. [onNavigationError] is a function, so it cannot
-travel from the server in the RSC payload. To set it, render your own client
-component through [RouterServer.clientRootWith] and give the [Provider]
-[~onNavigationError] there.
+Inside [document], the reply places the router's root: a client component
+that renders [RouterReact.Provider] around the page, with the router's
+settings as props. [~interceptLinks] (default [true]), [~viewTransitions]
+(default [false]) and [~pageCacheMaxAge] on [Router.make] reach the
+[Provider], with the [?pageCacheCapacity] given to [RouterServer.reply]. The
+root also receives [routes]: every concrete route path without the base path.
+The client matches plain links against them with
+[RouterPattern.matchesPath(~basePath)], which strips the percent-encoded base
+path segment by segment. Settings that are functions, such as
+[~onNavigationError], cannot travel in the RSC payload; the client entry sets
+them with [RouterReact.ClientOptions] (see Navigation). The
+application does not build the root.
 
 The library [server-reason-react.dream] holds [DreamRouter], a Dream adapter
 over these functions. It is optional: dune builds it only when Dream is

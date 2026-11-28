@@ -428,7 +428,7 @@ module Server : sig
     ('view, 'error, 'context) t
   (** [trailingSlash] defaults to {!TrailingSlash.Redirect}. [interceptLinks] (default [true]), [viewTransitions]
       (default [false]) and [pageCacheMaxAge] (seconds, the client's default [0.0] when absent) are passed to the client
-      [Provider] by {!clientRoot} and the [make] given to {!clientRootWith}. *)
+      [Provider] by {!clientRoot}. *)
 
   val basePath : ('view, 'error, 'context) t -> string
   val protocolVersion : ('view, 'error, 'context) t -> int
@@ -446,32 +446,9 @@ module Server : sig
     metadata:React.element ->
     children:React.element ->
     React.element
-  (** The default client root. Without [pageCacheCapacity] the client's default page cache (30 pages) applies. *)
-
-  val clientRootWith :
-    ?pageCacheCapacity:int ->
-    (React.element, 'error, 'context) t ->
-    make:
-      (initial:RouterRuntime.Navigation.committed ->
-      protocolVersion:int ->
-      registryFingerprint:string ->
-      basePath:string ->
-      routes:string array ->
-      interceptLinks:bool ->
-      viewTransitions:bool ->
-      pageCacheCapacity:int option ->
-      pageCacheMaxAge:float option ->
-      metadata:React.element ->
-      children:React.element ->
-      React.element) ->
-    initial:RouterRuntime.Navigation.committed ->
-    metadata:React.element ->
-    children:React.element ->
-    React.element
-  (** Builds the client root with a custom [make], for example a client component that renders [RouterReact.Provider]
-      with [~onNavigationError]. [make] receives every setting the default client root passes to the [Provider]:
-      [interceptLinks] and [viewTransitions] from {!make}, [pageCacheCapacity] as given here, and [pageCacheMaxAge] from
-      {!make}. [None] means the [Provider]'s default; pass the option on with [?pageCacheCapacity]. *)
+  (** The root that {!RouterServer.reply} places in each document: a client component that renders
+      [RouterReact.Provider] with the server's settings. Without [pageCacheCapacity] the client's default page cache (30
+      pages) applies. *)
 
   val run :
     ('view, 'error, 'context) t ->

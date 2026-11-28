@@ -1482,36 +1482,6 @@ let adapter_response () =
   Alcotest.(check bool) "no body" true (Option.is_none empty.body)
 
 let client_root_settings () =
-  let initial : RouterRuntime.Navigation.committed =
-    { location = { pathname = "/app"; search = ""; hash = ""; key = "k" }; matches = []; layouts = []; revision = "r" }
-  in
-  let seen server ?pageCacheCapacity () =
-    let seen = ref None in
-    ignore
-      (RouterServer.clientRootWith ?pageCacheCapacity server
-         ~make:(fun
-             ~initial:_
-             ~protocolVersion:_
-             ~registryFingerprint:_
-             ~basePath:_
-             ~routes:_
-             ~interceptLinks
-             ~viewTransitions
-             ~pageCacheCapacity
-             ~pageCacheMaxAge
-             ~metadata:_
-             ~children
-           ->
-           seen := Some (interceptLinks, viewTransitions, pageCacheCapacity, pageCacheMaxAge);
-           children)
-         ~initial ~metadata:React.null ~children:React.null);
-    Option.get !seen
-  in
-  Alcotest.(check bool) "defaults" true (seen (adapter_server ()) () = (true, false, None, None));
-  Alcotest.(check bool)
-    "given" true
-    (seen (adapter_server ~interceptLinks:false ~viewTransitions:true ~pageCacheMaxAge:30.0 ()) ~pageCacheCapacity:5 ()
-    = (false, true, Some 5, Some 30.0));
   let html server =
     let reply =
       Lwt_main.run
@@ -1523,6 +1493,13 @@ let client_root_settings () =
     in
     Option.get (collect (RouterServer.response reply))
   in
+  let defaults = html (adapter_server ()) in
+  Alcotest.(check bool) "default intercept links" true (contains ~needle:{|"interceptLinks":true|} defaults);
+  Alcotest.(check bool) "default view transitions" true (contains ~needle:{|"viewTransitions":false|} defaults);
+  Alcotest.(check bool) "routes without the base path" true (contains ~needle:{|"routes":["/item","/go"]|} defaults);
+  let given = html (adapter_server ~interceptLinks:false ~viewTransitions:true ()) in
+  Alcotest.(check bool) "given intercept links" true (contains ~needle:{|"interceptLinks":false|} given);
+  Alcotest.(check bool) "given view transitions" true (contains ~needle:{|"viewTransitions":true|} given);
   let with_max_age = html (adapter_server ~pageCacheMaxAge:30.0 ()) in
   Alcotest.(check bool) "max age prop" true (contains ~needle:{|"pageCacheMaxAge":30,|} with_max_age);
   Alcotest.(check bool) "capacity prop" true (contains ~needle:{|"pageCacheCapacity":5|} with_max_age);
@@ -1876,35 +1853,7 @@ let client_routes_exclude_base_path () =
   let expected = [| "/"; "/notes/:id<int>"; "/assets/:parts<string...>"; "/docs" |] in
   List.iter
     (fun basePath -> Alcotest.(check (array string)) basePath expected (RouterEngine.Server.routes (server basePath)))
-    [ "/"; "/app"; "/m%C3%BCnchen" ];
-  let passed = ref [||] in
-  ignore
-    (RouterServer.clientRootWith (server "/app")
-       ~make:(fun
-           ~initial:_
-           ~protocolVersion:_
-           ~registryFingerprint:_
-           ~basePath:_
-           ~routes
-           ~interceptLinks:_
-           ~viewTransitions:_
-           ~pageCacheCapacity:_
-           ~pageCacheMaxAge:_
-           ~metadata:_
-           ~children
-         ->
-         passed := routes;
-         children)
-       ~initial:
-         RouterRuntime.Navigation.
-           {
-             location = { pathname = "/app"; search = ""; hash = ""; key = "k" };
-             matches = [];
-             layouts = [];
-             revision = "r";
-           }
-       ~metadata:React.null ~children:React.null);
-  Alcotest.(check (array string)) "clientRootWith" expected !passed
+    [ "/"; "/app"; "/m%C3%BCnchen" ]
 
 let action_error_renders_after_loaders () =
   let run ?(redirect = false) ?(withFailure = true) () =
