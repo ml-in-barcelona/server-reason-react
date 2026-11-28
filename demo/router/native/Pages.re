@@ -30,20 +30,7 @@ module AppLayout = {
               </Text>
             </p>
           </section>
-          <nav className="flex flex-row gap-2" key="e2e-links">
-            <Router.E2e className="layout-e2e">
-              {React.string("Checks")}
-            </Router.E2e>
-            <Router.E2eLong className="layout-long">
-              {React.string("Long page")}
-            </Router.E2eLong>
-            <RouterReact.Link
-              destination={Router.E2e.destination()}
-              activeWhen=RouterReact.Subtree
-              className="layout-e2e-subtree">
-              {React.string("All checks")}
-            </RouterReact.Link>
-          </nav>
+          <E2eLayoutLinks key="e2e-links" />
           <section className="mt-4 mb-4 flex flex-row gap-2" key="search">
             <SearchField />
           </section>
@@ -195,12 +182,6 @@ module E2e = {
       <Router.E2eLong className="link-long">
         {React.string("Long page")}
       </Router.E2eLong>
-      <Router.E2e className="link-self">
-        {React.string("This page")}
-      </Router.E2e>
-      <Router.E2eSlow className="link-slow">
-        {React.string("Slow page")}
-      </Router.E2eSlow>
       <Router.E2eGroupSlow className="link-group-slow">
         {React.string("Slow page in a group")}
       </Router.E2eGroupSlow>

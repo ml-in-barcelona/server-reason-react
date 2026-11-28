@@ -1,10 +1,9 @@
 [@react.client.component]
 let make = (~id: NoteId.t) => {
   let (isDeleting, setIsDeleting) = RR.useStateValue(false);
-  let (navigate, navigation) = Router.useNavigation();
-  let (search, _) = Router.useSearch();
+  let { Router.navigate, status, search, _ } = Router.useRoute();
   let isNavigating =
-    switch (navigation) {
+    switch (status) {
     | Router.Navigation.Loading(_) => true
     | Router.Navigation.Idle
     | Router.Navigation.Failed(_) => false

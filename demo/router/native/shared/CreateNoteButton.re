@@ -1,5 +1,5 @@
 [@react.client.component]
 let make = (~children: React.element) => {
-  let (search, _) = Router.useSearch();
+  let { Router.search, _ } = Router.useRoute();
   <Router.NewNote search className=Theme.button> children </Router.NewNote>;
 };

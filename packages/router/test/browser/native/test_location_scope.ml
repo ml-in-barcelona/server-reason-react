@@ -6,11 +6,18 @@ let committed : RouterRuntime.Navigation.committed =
     revision = "r1";
   }
 
-let link () =
-  RouterReact.Link.make
-    (RouterReact.Link.makeProps
-       ~destination:(RouterRuntime.destination ~path:"/app/notes")
-       ~children:(React.string "Notes") ())
+let destination = RouterRuntime.destination ~path:"/app/notes"
+let link () = RouterReact.Link.make (RouterReact.Link.makeProps ~destination ~children:(React.string "Notes") ())
+
+let routed () =
+  React.Upper_case_component
+    ( "Routed",
+      fun () ->
+        let { RouterReact.location; _ } = RouterReact.useRoute () in
+        RouterReact.Link.make
+          (RouterReact.Link.makeProps ~destination
+             ~isActive:(RouterReact.sameUrl location destination)
+             ~children:(React.string "Notes") ()) )
 
 let model element =
   let rows = Buffer.create 256 in
@@ -30,9 +37,10 @@ let contains text needle =
   loop 0
 
 let () =
-  let scoped = RouterReact.locationScope ~committed ~children:(link ()) () in
+  let scoped = RouterReact.locationScope ~committed ~children:(routed ()) () in
   if not (contains (model scoped) "aria-current") then
-    failwith "a scoped Link had no aria-current in the Flight payload";
+    failwith "a server Link from useRoute had no aria-current in the Flight payload";
   if not (contains (ReactDOM.renderToString scoped) "aria-current=\"page\"") then
-    failwith "a scoped Link had no aria-current in the HTML";
-  if contains (model (link ())) "aria-current" then failwith "a Link outside any scope claimed to be current"
+    failwith "a server Link from useRoute had no aria-current in the HTML";
+  if contains (model (RouterReact.locationScope ~committed ~children:(link ()) ())) "aria-current" then
+    failwith "a Link without isActive claimed to be current"

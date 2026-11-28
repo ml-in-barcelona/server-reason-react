@@ -1000,51 +1000,6 @@ expect(
   searchKey("?flag", "/app/notes?flag="),
 );
 
-let mutableAnchor: (string, Js.Nullable.t(string)) => RouterPolicy.anchor = [%mel.raw
-  {|(href, current) => {
-  const attributes = { href };
-  if (current !== null) attributes["aria-current"] = current;
-  return {
-    getAttribute: (name) => (name in attributes ? attributes[name] : null),
-    hasAttribute: (name) => name in attributes,
-    setAttribute: (name, value) => { attributes[name] = value; },
-    removeAttribute: (name) => { delete attributes[name]; },
-  };
-}|}
-];
-let ariaCurrentOf: RouterPolicy.anchor => Js.Nullable.t(string) = [%mel.raw
-  {|(anchor) => anchor.getAttribute("aria-current")|}
-];
-let layoutNotes =
-  mutableAnchor("/app/notes?q=a%20b&b=1", Js.Nullable.return("page"));
-let layoutTeams = mutableAnchor("/app/teams", Js.Nullable.null);
-let markAt = (pathname, search) =>
-  RouterPolicy.markCurrentLinks(
-    ~location={
-      pathname,
-      search,
-      hash: "",
-      key: "k",
-    },
-    [|layoutNotes, layoutTeams|],
-  );
-markAt("/app/teams", "");
-expect(
-  "a layout link kept aria-current after a navigation away",
-  ariaCurrentOf(layoutNotes) == Js.Nullable.null,
-);
-expect(
-  "a layout link did not get aria-current after a navigation to it",
-  ariaCurrentOf(layoutTeams) == Js.Nullable.return("page"),
-);
-markAt("/app/notes", "?b=1&q=a+b");
-markAt("/app/notes", "?b=2");
-expect(
-  "a layout link kept aria-current after a search update",
-  ariaCurrentOf(layoutNotes) == Js.Nullable.null
-  && ariaCurrentOf(layoutTeams) == Js.Nullable.null,
-);
-
 let hashOnly =
     (~action=RouterRuntime.Navigation.Push, ~revalidate=false, href) =>
   RouterPolicy.hashOnlyTarget(
@@ -1783,20 +1738,7 @@ switch (
   failwith("JS isCurrent answers differ: " ++ String.concat(", ", names))
 };
 
-switch (
-  SearchKeyCases.activeFailures((~prefix, ~pathname, href) =>
-    RouterPolicy.linkMatches(
-      ~rule=prefix ? "subtree" : "route",
-      ~location={
-        pathname,
-        search: "",
-        hash: "",
-        key: "k",
-      },
-      href,
-    )
-  )
-) {
+switch (SearchKeyCases.activeFailures(RouterSearchKey.isActive)) {
 | [] => ()
 | names =>
   failwith("JS isActive answers differ: " ++ String.concat(", ", names))

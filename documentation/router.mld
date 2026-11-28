@@ -151,7 +151,7 @@ the generated helpers and of the page, layout, loader and boundary functions.
 Within one branch they must be unique, and none can be [_] or a keyword. A
 name conflicts only with a label that the router passes in the same call: a
 path parameter cannot be called [search], [hash], [attributes], [className],
-[target], [download], [ariaCurrent], [history], [revalidate], [resetScroll]
+[target], [download], [isActive], [history], [revalidate], [resetScroll]
 or [children],
 the labels of the generated route component, and a path parameter or loader
 result cannot be called [search], [children] or [error] where the router
@@ -336,7 +336,7 @@ value. [optional] and [default] read only the first value of a name. Only a
 The field name is the query key. When the key is not a valid record label,
 or a different name reads better in code, give it with [~key]. The record
 field, the constructor argument and the code keep the label. URLs, decoders
-and [useSearch] updates use the key:
+and search updates use the key:
 
 {[
 ~search={
@@ -360,8 +360,8 @@ values: [required(t)] is [t], [optional(t)] is [option(t)], [default(t, d)]
 is [t] and [many(t)] is [list(t)]. [Router.search] holds the root parameters.
 Each route with search parameters has [Router.Route.search], with the root
 parameters followed by the route's own. A route without its own parameters
-re-exports [Router.search], so a [Router.useSearch] record passes to it as
-is. A route that adds parameters has its own type: build it with the
+re-exports [Router.search], so the [search] field of [Router.useRoute] passes
+to it as is. A route that adds parameters has its own type: build it with the
 generated constructor, which takes each parameter as a labelled argument,
 with optional ones as [?name]:
 
@@ -430,29 +430,49 @@ Each route is a component and owns its typed helpers:
 let destination = Router.Note.destination(~id, ())
 let href = Router.Note.href(~id, ())
 
-switch Router.useRoute() {
+switch (Router.useRoute().route) {
 | Some(Router.Note({id})) => React.string(NoteId.to_string(id))
 | _ => React.null
 }
 ]}
 
-[Router.useRoute] returns the active route as a generated variant with decoded
-path parameters. It returns [None] when no route matched, and when the route id
-or its parameters do not decode, which happens only when the client and the
-server disagree on the manifest. It never raises.
+[Router.useRoute] returns the router state as one [Router.state] record:
 
-[Router.useMatches] returns every active route, outermost first, decoded the
-same way: the matched route and each route whose path is a prefix of it. A
-match that does not decode is left out. [RouterReact.useMatches] returns them
-undecoded, as route ids and string parameters.
+- [route]: the active route as a generated variant with decoded path
+  parameters. It is [None] when no route matched, and when the route id or
+  its parameters do not decode, which happens only when the client and the
+  server disagree on the manifest.
+- [matches]: every active route, outermost first, decoded the same way: the
+  matched route and each route whose path is a prefix of it. A match that
+  does not decode is left out.
+- [location]: the committed location: [pathname], [search] (with its leading
+  [?]), [hash] and [key].
+- [status]: the navigation status (see Navigation).
+- [pending]: the location of the content navigation in flight, until its page
+  is on screen (see Pending navigations).
+- [activeSearch]: the active route with its search record (see below).
+- [navigate] and [updateHash] (see Navigation and Search updates).
+- [search] and [updateSearch], when the manifest declares root search
+  parameters (see Search updates).
 
-[Router.useActiveSearch] returns the active route with its search record,
-without naming the route. [Router.ActiveSearch.t] has one constructor per
-route, with the route's search record when the route has search parameters:
+On the server, [useRoute] reads the location the page renders for, [status]
+is [Idle], [pending] is [None], and the functions raise. Like the other hooks
+it needs an ancestor provider.
+
+[useRoute] also works in a server component. There it returns the location of
+the request that rendered the component. A layout that a patch keeps is not
+rendered again, so this value does not follow client navigation, and neither
+does an [isActive] computed from it. A component whose output must follow
+navigation, such as a nav menu, must be a client component that reads
+[useRoute].
+
+[activeSearch] names the active route with its search record, without
+matching on [route]. [Router.ActiveSearch.t] has one constructor per route,
+with the route's search record when the route has search parameters:
 
 {[
 let scrollKey =
-  switch (Router.useActiveSearch()) {
+  switch (Router.useRoute().activeSearch) {
   | Some(Router.ActiveSearch.Results(search)) => string_of_int(search.page)
   | Some(Router.ActiveSearch.Note(_)) => "note"
   | Some(_)
@@ -460,12 +480,13 @@ let scrollKey =
   };
 ]}
 
-It returns [None] when no route matched, and when the route's record has a
+It is [None] when no route matched, and when the route's record has a
 [required] parameter that the URL lacks.
 
-The generated module also re-exports [useLocation], [useIsCurrent],
-[useBlocker] and [useInvalidate] from [RouterReact], so an application can use
-[Router] for every hook.
+[RouterReact.useRoute] returns the same state undecoded: [matches] as route
+ids and string parameters, and [search] as every name of the committed search
+with its values. The generated module also re-exports [useBlocker] and
+[useInvalidate] from [RouterReact].
 
 Every generated [destination], [href], and route component also takes
 [?hash: string]. The router percent-encodes the value like a search value and
@@ -480,15 +501,15 @@ server does not include it.
 
 {2 Navigation}
 
-[Router.useNavigation] returns the imperative navigate function and the
-current navigation status. The navigate function is the same value for the
-provider's lifetime, so it is safe in [React.useCallback] or [React.useEffect]
-dependencies. So are the update functions of [useSearch], [useUpdateHash] and
-[useInvalidate]; a generated [useSearch] update function keeps its identity
-while its component stays mounted:
+The [navigate] field of [Router.useRoute] navigates to a destination, and
+[status] is the current navigation status. [navigate] and [updateHash] keep
+their identity for the provider's lifetime, so they are safe in
+[React.useCallback] or [React.useEffect] dependencies. So is the function from
+[useInvalidate]. [updateSearch] and the update function of a generated
+[Router.Route.useSearch] keep theirs while the component stays mounted:
 
 {[
-let (navigate, status) = Router.useNavigation();
+let {Router.navigate, status, _} = Router.useRoute();
 
 let onSelect = id =>
   navigate(Router.Note.destination(~id, ())) |> ignore;
@@ -522,7 +543,7 @@ own are still streaming, the old page stays on screen and keeps working:
 clicks, typing and state updates still apply to it. A [~loading] boundary
 that the new page mounts shows its fallback at once, as before. The status
 stays [Loading] until the new page is on screen, so a global indicator can
-read it from [useNavigation]. The URL, the history entry and the [navigate]
+read it from [status]. The URL, the history entry and the [navigate]
 result change when the new page is on screen too. A navigation, search update
 or hash update that starts while the new page is still waiting cancels it: it
 applies to the page on screen, and the canceled [navigate] resolves to
@@ -537,22 +558,25 @@ rendered by then. When the user prefers reduced
 motion ([prefers-reduced-motion: reduce]), the provider runs no view
 transition and renders the new page in a transition.
 
-[RouterReact.useIsPending destination] is true while a navigation to that
-destination is in flight, until its page is on screen. It takes the same
-[~activeWhen] as [useIsActive] (see Links), [Route] by default:
+The [pending] field of [useRoute] is the target of the navigation in
+flight, until its page is on screen. On the server it is [None]. To ask
+whether a destination is pending, apply [RouterReact.samePath] or one of the
+other matching functions (see Links) to it:
 
 {[
-let pending = RouterReact.useIsPending(Router.Results.destination());
-<span> {pending ? React.string("Loading results") : React.null} </span>
+let {Router.pending, _} = Router.useRoute();
+let loadingResults =
+  Option.fold(
+    ~none=false,
+    ~some=
+      location =>
+        RouterReact.samePath(location, Router.Results.destination()),
+    pending,
+  );
 ]}
 
-While a navigation is in flight, the provider also sets [data-router-pending]
-on every [Link] whose destination matches its target by the link's own
-[~activeWhen] rule, and removes it when the navigation ends. Style pending
-links with [a[data-router-pending]]. Like [aria-current], this also reaches
-links in layouts that a patch does not render again, and links in server
-components. A [Link] with an explicit [~ariaCurrent] is not marked. On the
-server [useIsPending] is false.
+The router does not mark pending links. A link that shows a pending state
+computes it like this, for example as a class name.
 
 A [Push] or [Replace] to the committed URL (path, search in any order, and
 hash), without [~revalidate=true] and with no navigation in flight, does
@@ -793,37 +817,40 @@ reload or tab close while a blocker is true shows the browser's
 
 {2 Search updates}
 
-[Router.useSearch] returns the decoded root search record and its update
-function, which takes a whole record:
+The [search] field of [Router.useRoute] is the decoded root search record.
+[updateSearch] takes the update as a function of the latest record, including
+updates made earlier in the same task:
 
 {[
-let (search, updateSearch) = Router.useSearch();
+let {Router.search, updateSearch, _} = Router.useRoute();
 
-let onChange = value => updateSearch({...search, text: Some(value)}) |> ignore;
+let onChange = value =>
+  updateSearch(search => {...search, text: Some(value)}) |> ignore;
 ]}
 
 A route that adds its own search parameters also has
 [Router.Route.useSearch]. It returns the route's record, with the root fields
 and the route's own, decoded from the current URL with the same rules as the
 server: a value that its parser rejects reads as [None] for an [optional]
-parameter and as the default for a [default] one. Its update function owns
-both sets of names:
+parameter and as the default for a [default] one. Its update function takes
+the same form as [updateSearch] and owns both sets of names:
 
 {[
 let (search, updateSearch) = Router.Results.useSearch();
 
-let next = () => updateSearch({...search, page: search.page + 1}) |> ignore;
+let next = () =>
+  updateSearch(search => {...search, page: search.page + 1}) |> ignore;
 ]}
 
 It reads the current URL whichever route is active, so call it from the
 route's own components. A route without its own parameters shares
-[Router.search] and [Router.useSearch]. On the server, both hooks read the
-location the page renders for.
+[Router.search] and the [updateSearch] of [useRoute]. On the server, both
+read the location the page renders for.
 
-When the record has a [required] parameter, the hook returns
+When the record has a [required] parameter, [search] and [useSearch] give
 [option(search)]: [None] when the current URL lacks the value or it does not
-parse, for example while another route is active. The update function is the
-same.
+parse, for example while another route is active. The update function then
+takes [option(search)] and returns a whole record.
 
 A search update follows the rule of [navigate] (see "Shallow search
 parameters" below). When every parameter it changes is shallow, it updates
@@ -842,38 +869,29 @@ call the update function after a pause in typing (300 ms in the demo's
 [SearchField]) or when the form is submitted. [~shallow] does not fit this
 case: it is only for values the server never reads.
 
-The update function takes a whole record built from the record of the last
-render. Two updates in one event handler then both start from the same record,
-and the second drops the first one's change. [Router.useUpdateSearch] and
-[Router.Route.useUpdateSearch] return a function that takes the update as a
-function of the latest record instead, including updates made earlier in the
-same task:
+Two updates in one event handler both apply, also when the first one asks
+the server: the second starts from the values the first one is waiting for and
+replaces its navigation, so the server is asked for both changes at once:
 
 {[
-let updateSearch = Router.Results.useUpdateSearch();
-
 let onClear = () => {
   updateSearch(search => {...search, page: 1}) |> ignore;
   updateSearch(search => {...search, filter: None}) |> ignore;
 };
 ]}
 
-Both updates apply, also when the first one asks the server: the second
-starts from the values the first one is waiting for and replaces its
-navigation, so the server is asked for both changes at once. When the record
-has a [required] parameter, the update function takes [option(search)], as
-[useSearch] returns it, and returns a whole record. A second [Push] search
-update in the same task, from any of these functions or from a shallow
-[navigate] (see below), replaces the entry the first one pushed, so one
-handler adds one history entry. [RouterReact.useUpdateSearchWith] is the
-untyped form: it takes [~owned] names, a function from every current name and
-its values to the values of the owned names, and [~shallow], the URL keys
-that do not need the server. Without [~shallow] every change asks the server.
+A second [Push] search update in the same task, from any of these functions or
+from a shallow [navigate] (see below), replaces the entry the first one
+pushed, so one handler adds one history entry. The [updateSearchWith] field of
+[RouterReact.useRoute] is the untyped form: it takes [~owned] names, a
+function from every current name and its values to the values of the owned
+names, and [~shallow], the URL keys that do not need the server. Without
+[~shallow] every change asks the server.
 
 {3 Shallow search parameters}
 
 [~shallow=true] on a search parameter says that no server output depends on
-it: client components read it with [useSearch]. Search updates and
+it: client components read it from [useRoute] or [useSearch]. Search updates and
 navigations that change only shallow parameters send no request; any other
 change asks the server, so a server component can rely on every search value
 it reads being current.
@@ -890,18 +908,15 @@ whose search differs from the committed search only in shallow parameters of
 the destination's route, without [~revalidate=true], sends no request. It
 commits the URL like a shallow search update, with the destination's search
 and hash, and its [~history]. It is not held by [useBlocker]. Any other
-difference still asks the server. A generated [useSearch] or [useUpdateSearch]
+difference still asks the server. A generated [updateSearch] or [useSearch]
 update applies the same rule with the shallow parameters of its record. The server still receives shallow parameters on every
 request and passes them to loaders and pages, so a document load renders
 them. [RouterEngine.shallowSearch destination] lists the URL keys of a
 destination's shallow parameters. A plain anchor carries no destination, so
 its clicks always ask the server.
 
-[Router.useUpdateHash] commits hash-only changes without a request.
-
-[RouterReact.useLocation] returns the committed location: [pathname], [search]
-(with its leading [?]), [hash] and [key]. On the server it reads the location
-the page renders for. Like the other hooks it needs an ancestor provider.
+The [updateHash] field of [useRoute] commits hash-only changes without a
+request.
 
 Search values are percent-encoded the same way in destinations and in
 [updateSearch]: a space is [%20], never [+], and names are sorted. One logical
@@ -910,7 +925,7 @@ query has one spelling.
 {2 Links}
 
 [RouterReact.Link] renders an [a] element that navigates on the client. Besides
-[~destination], [~className], [~target], [~download] and [~ariaCurrent] it
+[~destination], [~className], [~target], [~download] and [~isActive] it
 accepts [~id], [~title], [~rel], [~ariaLabel], [~style], [~data],
 [~anchorRef], [~onClick] and [~onMouseEnter]. [~data] is a list of name and
 value pairs that render as [data-<name>] attributes. A name must be made of
@@ -947,48 +962,44 @@ Both kinds of [Link] take [~history], [~revalidate] and [~resetScroll] like
 [navigate]. A [Link] in a server component ignores them, because a click on it
 is handled like a plain anchor.
 
-A [Link] whose destination is the current location renders
-[aria-current="page"], unless [~ariaCurrent] is given. The destination is
-current when its path equals the committed path and its search has the same
-names and values as the committed search, in any order and with either
-spelling of a space. The hash is ignored, and a parent path is not current
-for its children. Style current links with [a[aria-current="page"]].
-[RouterReact.useIsCurrent destination] applies the same rule for other
-elements. The comparison uses the URL: a destination does not carry its route
-id.
+A [Link] renders [aria-current="page"] when [~isActive] is [true]. It is
+[false] by default. The router never decides whether a link is current, and
+never sets [aria-current] itself. Style current links with
+[a[aria-current="page"]].
 
-For navigation menus, [~activeWhen] on [RouterReact.Link] changes the rule:
+Three pure functions compare a location with a destination. Apply them to the
+[location] or the [pending] field of [useRoute]:
 
-- [Url], the default, is the rule above: same path and same search.
-- [Route]: same path, any search. A generated destination has one path for
-  each route and set of path parameters, so this is the same route with the
-  same path parameters. A link to a list stays current while the user changes
-  its filters.
-- [Subtree]: the destination's path or any path below it, by whole decoded
-  segments. [/notes] is current on [/notes] and [/notes/42/edit], not on
-  [/notes-archive].
+- [RouterReact.sameUrl(location, destination)]: same path and same search.
+  The search may be in any order, and a space may be [+] or [%20].
+- [RouterReact.samePath(location, destination)]: same path, any search. A
+  generated destination has one path for each route and set of path
+  parameters, so this is the same route with the same path parameters. A link
+  to a list stays current while the user changes its filters.
+- [RouterReact.underPath(location, destination)]: the destination's path or
+  any path below it, by whole decoded segments. [/notes] matches [/notes] and
+  [/notes/42/edit], not [/notes-archive].
 
-The hash is always ignored.
+All three ignore the hash. They compare URLs: a destination does not carry
+its route id. To ask which route is active, match on [route] or [matches]
+instead.
 
 {[
-<RouterReact.Link destination={Router.Notes.destination()} activeWhen=RouterReact.Subtree>
-  {React.string("Notes")}
-</RouterReact.Link>
+[@react.client.component]
+let make = () => {
+  let {Router.location, _} = Router.useRoute();
+  let notes = Router.Notes.destination();
+  <RouterReact.Link
+    destination=notes isActive={RouterReact.underPath(location, notes)}>
+    {React.string("Notes")}
+  </RouterReact.Link>;
+};
 ]}
 
-[RouterReact.useIsActive(~activeWhen=?, destination)] applies a rule for other
-elements, with [Route] as its default.
-
-Every [Link] without [~ariaCurrent] renders [data-router-link], with the
-value [route] or [subtree] for those rules and empty for [Url]. After each
-committed navigation, including a patch and a search update, the provider sets
-or removes [aria-current="page"] on these anchors, so links in layouts that a
-patch does not render again stay correct.
-
-A [Link] in a server component reads the location from
-[RouterReact.locationScope], which the server wraps around each routed
-element. The Flight payload and the HTML then carry the same
-[aria-current], also after a client navigation.
+A link that must follow client navigation must be rendered by a client
+component that reads [useRoute], like the one above. A link in a server
+component keeps the [~isActive] of the request that rendered it (see the
+router state above).
 
 {3 Plain anchors}
 

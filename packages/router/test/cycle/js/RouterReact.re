@@ -50,7 +50,7 @@ module Link = {
         ~className as _=?,
         ~target as _=?,
         ~download as _=?,
-        ~ariaCurrent as _=?,
+        ~isActive as _=?,
         ~history as _=?,
         ~revalidate as _=?,
         ~resetScroll as _=?,
@@ -84,22 +84,33 @@ let updateSearchWith: updateSearchWith =
 };
 let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>
   assert(false);
-let useNavigation = () => (navigate, RouterRuntime.Navigation.Idle);
-let currentRoute: ref(option((string, list((string, string))))) =
-  ref(None);
+type route = {
+  location: RouterRuntime.Navigation.location,
+  matches: list(RouterRuntime.Navigation.matched),
+  status: RouterRuntime.Navigation.status,
+  pending: option(RouterRuntime.Navigation.location),
+  search: list((string, list(string))),
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 let matches: ref(list(RouterRuntime.Navigation.matched)) = ref([]);
-let useCurrentRoute = () => currentRoute^;
-let useMatches = () => matches^;
-let useLocation = () =>
-  RouterRuntime.Navigation.{
+let useRoute = () => {
+  location: {
     pathname: "/",
     search: "",
     hash: "",
     key: "test",
-  };
-let useIsCurrent = _destination => false;
+  },
+  matches: matches^,
+  status: RouterRuntime.Navigation.Idle,
+  pending: None,
+  search: searchValues^,
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 let useBlocker = _shouldBlock => Unblocked;
 let useInvalidate = ((), _invalidation) => ();
-let useSearch = () => (searchValues^, updateSearch);
-let useUpdateSearchWith = () => updateSearchWith;
-let useUpdateHash = () => updateHash;

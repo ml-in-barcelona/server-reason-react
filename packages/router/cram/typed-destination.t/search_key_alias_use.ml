@@ -5,4 +5,4 @@ let _ : string =
 
 let update (search : SearchKeyAlias.Inspector.search) =
   let _, updateSearch = SearchKeyAlias.Inspector.useSearch () in
-  updateSearch { search with siteTarget = Some "example.org" }
+  updateSearch (fun _ -> { search with siteTarget = Some "example.org" })

@@ -1,12 +1,11 @@
 [@react.client.component]
 let make =
     (~id: option(NoteId.t), ~initialTitle: string, ~initialBody: string) => {
-  let (navigate, navigation) = Router.useNavigation();
-  let (search, _) = Router.useSearch();
+  let { Router.navigate, status, search, _ } = Router.useRoute();
   let (title, setTitle) = RR.useStateValue(initialTitle);
   let (body, setBody) = RR.useStateValue(initialBody);
   let isNavigating =
-    switch (navigation) {
+    switch (status) {
     | Router.Navigation.Loading(_) => true
     | Router.Navigation.Idle
     | Router.Navigation.Failed(_) => false

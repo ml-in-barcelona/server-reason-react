@@ -119,19 +119,14 @@ let link_component_type ~loc parameters search =
   let with_history =
     B.ptyp_arrow ~loc (Optional "history") (result_type ~loc "Navigation.historyAction") with_revalidate
   in
-  let with_aria_current = B.ptyp_arrow ~loc (Optional "ariaCurrent") (result_type ~loc "string") with_history in
-  let with_download = B.ptyp_arrow ~loc (Optional "download") (result_type ~loc "string") with_aria_current in
+  let with_is_active = B.ptyp_arrow ~loc (Optional "isActive") (bool_type ~loc) with_history in
+  let with_download = B.ptyp_arrow ~loc (Optional "download") (result_type ~loc "string") with_is_active in
   let with_target = B.ptyp_arrow ~loc (Optional "target") (result_type ~loc "string") with_download in
   let with_class_name = B.ptyp_arrow ~loc (Optional "className") (result_type ~loc "string") with_target in
   let with_attributes =
     B.ptyp_arrow ~loc (Optional "attributes") (result_type ~loc "RouterReact.Link.attributes") with_class_name
   in
   route_input_type ~loc parameters search with_attributes
-
-let update_search_function_type ~loc =
-  B.ptyp_arrow ~loc (Optional "history")
-    (result_type ~loc "Navigation.historyAction")
-    (B.ptyp_arrow ~loc Nolabel (result_type ~loc "search") (navigation_promise_type ~loc))
 
 let update_search_with_function_type ~loc search =
   B.ptyp_arrow ~loc (Optional "history")
@@ -315,50 +310,15 @@ let decode_route_function ~loc routes =
     (pvar ~loc (g "routeId"))
     (B.pexp_fun ~loc Nolabel None (if has_parameters then pvar ~loc (g "parameters") else B.ppat_any ~loc) body)
 
-let use_route_expression ~loc =
-  let current_route =
-    B.pexp_apply ~loc (qualified ~loc "RouterReact.useCurrentRoute") [ (Nolabel, unit_expression ~loc) ]
-  in
-  let body =
-    B.pexp_match ~loc current_route
-      [
-        B.case
-          ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "None"; loc } None)
-          ~guard:None
-          ~rhs:(B.pexp_construct ~loc { txt = Longident.Lident "None"; loc } None);
-        B.case
-          ~lhs:
-            (B.ppat_construct ~loc { txt = Longident.Lident "Some"; loc }
-               (Some (B.ppat_tuple ~loc [ pvar ~loc (g "routeId"); pvar ~loc (g "parameters") ])))
-          ~guard:None
-          ~rhs:
-            (B.pexp_apply ~loc
-               (var ~loc (g "decodeRoute"))
-               [ (Nolabel, var ~loc (g "routeId")); (Nolabel, var ~loc (g "parameters")) ]);
-      ]
-  in
-  B.pexp_fun ~loc Nolabel None (B.punit ~loc) body
+let router_field ~loc record name = B.pexp_field ~loc record { txt = Longident.parse ("RouterReact." ^ name); loc }
 
-let use_matches_expression ~loc =
-  let matched =
-    B.pexp_fun ~loc Nolabel None
-      (B.ppat_record ~loc
-         [
-           ({ txt = Longident.parse "RouterRuntime.Navigation.routeId"; loc }, pvar ~loc (g "routeId"));
-           ({ txt = Longident.parse "parameters"; loc }, pvar ~loc (g "parameters"));
-         ]
-         Closed)
-      (B.pexp_apply ~loc
-         (var ~loc (g "decodeRoute"))
-         [ (Nolabel, var ~loc (g "routeId")); (Nolabel, var ~loc (g "parameters")) ])
-  in
-  B.pexp_fun ~loc Nolabel None (B.punit ~loc)
-    (B.pexp_apply ~loc
-       (qualified ~loc "Stdlib.List.filter_map")
-       [
-         (Nolabel, matched);
-         (Nolabel, B.pexp_apply ~loc (qualified ~loc "RouterReact.useMatches") [ (Nolabel, unit_expression ~loc) ]);
-       ])
+let decode_matched ~loc matched =
+  B.pexp_apply ~loc
+    (var ~loc (g "decodeRoute"))
+    [
+      (Nolabel, B.pexp_field ~loc matched { txt = Longident.parse "RouterRuntime.Navigation.routeId"; loc });
+      (Nolabel, B.pexp_field ~loc matched { txt = Longident.parse "RouterRuntime.Navigation.parameters"; loc });
+    ]
 
 let typed_function ~loc label name typ body =
   let typ = match label with Optional _ -> option_type ~loc typ | Labelled _ | Nolabel -> typ in
@@ -412,13 +372,7 @@ let use_search_signature ~loc search =
     (B.value_description ~loc ~name:{ txt = "useSearch"; loc }
        ~type_:
          (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-            (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_function_type ~loc ]))
-       ~prim:[])
-
-let use_update_search_signature ~loc search =
-  B.psig_value ~loc
-    (B.value_description ~loc ~name:{ txt = "useUpdateSearch"; loc }
-       ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_search_with_function_type ~loc search))
+            (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_with_function_type ~loc search ]))
        ~prim:[])
 
 let route_search_signature ~loc ~root_search search =
@@ -432,10 +386,7 @@ let route_search_signature ~loc ~root_search search =
           (B.value_description ~loc ~name:{ txt = "search"; loc } ~type_:(search_constructor_type ~loc search) ~prim:[]);
       ]
       @ search_codec_signature ~loc
-      @
-      if route_owns_search ~root_search search then
-        [ use_search_signature ~loc search; use_update_search_signature ~loc search ]
-      else []
+      @ if route_owns_search ~root_search search then [ use_search_signature ~loc search ] else []
 
 let route_signature ~root_search (route : Router_declaration.route) =
   let loc = route.loc in
@@ -491,15 +442,10 @@ let structure_alias ~loc name =
 
 let search_contract_signature ~loc search =
   if search = [] then []
-  else
-    (B.psig_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_signature ~loc)
-    @ [ use_search_signature ~loc search; use_update_search_signature ~loc search ]
+  else B.psig_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_signature ~loc
 
 let route_hook_types ~loc =
   [
-    ("useMatches", B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (list_type ~loc (result_type ~loc "route")));
-    ("useLocation", B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (result_type ~loc "Navigation.location"));
-    ("useIsCurrent", B.ptyp_arrow ~loc Nolabel (result_type ~loc "destination") (bool_type ~loc));
     ("useBlocker", B.ptyp_arrow ~loc Nolabel (bool_type ~loc) (result_type ~loc "RouterReact.blocker"));
     ( "useInvalidate",
       B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
@@ -521,15 +467,40 @@ let active_search_declaration ~loc routes =
 
 let active_search_type ~loc = option_type ~loc (result_type ~loc "ActiveSearch.t")
 
-let active_search_signature ~loc routes =
+let state_declaration ~loc root_search =
+  let field name type_ = B.label_declaration ~loc ~name:{ txt = name; loc } ~mutable_:Immutable ~type_ in
+  let fields =
+    [
+      field "route" (option_type ~loc (result_type ~loc "route"));
+      field "matches" (list_type ~loc (result_type ~loc "route"));
+      field "location" (result_type ~loc "Navigation.location");
+      field "status" (result_type ~loc "Navigation.status");
+      field "pending" (option_type ~loc (result_type ~loc "Navigation.location"));
+      field "activeSearch" (active_search_type ~loc);
+      field "navigate" (navigate_type ~loc);
+      field "updateHash" (update_hash_type ~loc);
+    ]
+    @
+    match root_search with
+    | [] -> []
+    | search ->
+        [
+          field "search" (decoded_search_type ~loc search);
+          field "updateSearch" (update_search_with_function_type ~loc search);
+        ]
+  in
+  B.type_declaration ~loc ~name:{ txt = "state"; loc } ~params:[] ~cstrs:[] ~kind:(Ptype_record fields) ~private_:Public
+    ~manifest:None
+
+let use_route_type ~loc = B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (result_type ~loc "state")
+
+let state_signature ~loc ~root_search routes =
   [
     B.psig_module ~loc
       (B.module_declaration ~loc ~name:{ txt = Some "ActiveSearch"; loc }
          ~type_:(B.pmty_signature ~loc [ B.psig_type ~loc Recursive [ active_search_declaration ~loc routes ] ]));
-    B.psig_value ~loc
-      (B.value_description ~loc ~name:{ txt = "useActiveSearch"; loc }
-         ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (active_search_type ~loc))
-         ~prim:[]);
+    B.psig_type ~loc Recursive [ state_declaration ~loc root_search ];
+    B.psig_value ~loc (B.value_description ~loc ~name:{ txt = "useRoute"; loc } ~type_:(use_route_type ~loc) ~prim:[]);
   ]
 
 let raw_signature (declaration : Router_declaration.t) =
@@ -542,28 +513,12 @@ let raw_signature (declaration : Router_declaration.t) =
        (B.value_description ~loc ~name:{ txt = "unsafeDestination"; loc } ~type_:(unsafe_destination_type ~loc) ~prim:[])
   :: List.map (signature_alias ~loc) public_modules
   @ [ B.psig_type ~loc Recursive [ route_type_declaration ~loc routes ] ]
-  @ [
-      B.psig_value ~loc
-        (B.value_description ~loc ~name:{ txt = "useNavigation"; loc }
-           ~type_:
-             (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-                (B.ptyp_tuple ~loc [ navigate_type ~loc; result_type ~loc "Navigation.status" ]))
-           ~prim:[]);
-      B.psig_value ~loc
-        (B.value_description ~loc ~name:{ txt = "useUpdateHash"; loc }
-           ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_hash_type ~loc))
-           ~prim:[]);
-      B.psig_value ~loc
-        (B.value_description ~loc ~name:{ txt = "useRoute"; loc }
-           ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (option_type ~loc (result_type ~loc "route")))
-           ~prim:[]);
-    ]
   @ List.map
       (fun (name, typ) -> B.psig_value ~loc (B.value_description ~loc ~name:{ txt = name; loc } ~type_:typ ~prim:[]))
       (route_hook_types ~loc)
   @ search_contract_signature ~loc root_search
   @ List.map (route_signature ~root_search) routes
-  @ active_search_signature ~loc routes
+  @ state_signature ~loc ~root_search routes
 
 let parameter_entries ~loc (parameter : Router_declaration.parameter) =
   let pair value =
@@ -778,96 +733,74 @@ let search_codec_structure ~loc ~values search =
     B.pstr_value ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (p "search_of_rsc")) ~expr:of_rsc ];
   ]
 
-let use_search_structure ~loc ~values search =
-  let keys search =
-    B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search)
+let search_keys ~loc search =
+  B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search)
+
+let update_search_with_expression ~loc ~values search =
+  let shallow = search_keys ~loc (List.filter (fun (item : Router_declaration.search) -> item.shallow) search) in
+  let next =
+    B.pexp_let ~loc Nonrecursive
+      [
+        B.value_binding ~loc
+          ~pat:(B.ppat_constraint ~loc (pvar ~loc (g "search")) (result_type ~loc "search"))
+          ~expr:(B.pexp_apply ~loc (var ~loc (g "update")) [ (Nolabel, search_of_values ~loc search) ]);
+      ]
+      values
   in
-  let shallow = keys (List.filter (fun (item : Router_declaration.search) -> item.shallow) search) in
   let update =
     B.pexp_fun ~loc (Optional "history") None
       (pvar ~loc (g "history"))
       (B.pexp_fun ~loc Nolabel None
-         (B.ppat_constraint ~loc (pvar ~loc (g "search")) (result_type ~loc "search"))
+         (pvar ~loc (g "update"))
          (B.pexp_apply ~loc
-            (var ~loc (g "updateSearch"))
+            (var ~loc (g "updateSearchWith"))
             [
-              (Labelled "owned", keys search);
-              (Labelled "values", values);
+              (Labelled "owned", search_keys ~loc search);
               (Labelled "shallow", shallow);
               (Optional "history", var ~loc (g "history"));
-              (Nolabel, unit_expression ~loc);
+              (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "values")) next);
             ]))
   in
+  B.pexp_apply ~loc (qualified ~loc "React.useMemo1")
+    [
+      ( Nolabel,
+        B.pexp_fun ~loc Nolabel None (B.punit ~loc)
+          (B.pexp_constraint ~loc update (update_search_with_function_type ~loc search)) );
+      (Nolabel, B.pexp_array ~loc [ var ~loc (g "updateSearchWith") ]);
+    ]
+
+let bind_router_route ~loc body =
+  B.pexp_let ~loc Nonrecursive
+    [
+      B.value_binding ~loc
+        ~pat:(pvar ~loc (g "router"))
+        ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterReact.useRoute") [ (Nolabel, unit_expression ~loc) ]);
+    ]
+    body
+
+let bind_search_values ~loc body =
+  B.pexp_let ~loc Nonrecursive
+    [
+      B.value_binding ~loc ~pat:(pvar ~loc (g "values")) ~expr:(router_field ~loc (var ~loc (g "router")) "search");
+      B.value_binding ~loc
+        ~pat:(pvar ~loc (g "updateSearchWith"))
+        ~expr:(router_field ~loc (var ~loc (g "router")) "updateSearchWith");
+    ]
+    body
+
+let use_search_structure ~loc ~values search =
+  let body =
+    bind_router_route ~loc
+      (bind_search_values ~loc
+         (B.pexp_tuple ~loc [ search_of_values ~loc search; update_search_with_expression ~loc ~values search ]))
+  in
   let use_search =
-    let body =
-      B.pexp_let ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(B.ppat_tuple ~loc [ pvar ~loc (g "values"); pvar ~loc (g "updateSearch") ])
-            ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterReact.useSearch") [ (Nolabel, unit_expression ~loc) ]);
-        ]
-        (B.pexp_tuple ~loc
-           [
-             search_of_values ~loc search;
-             B.pexp_apply ~loc (qualified ~loc "React.useMemo1")
-               [
-                 (Nolabel, B.pexp_fun ~loc Nolabel None (B.punit ~loc) update);
-                 (Nolabel, B.pexp_array ~loc [ var ~loc (g "updateSearch") ]);
-               ];
-           ])
-    in
     B.pexp_constraint ~loc
       (B.pexp_fun ~loc Nolabel None (B.punit ~loc) body)
       (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-         (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_function_type ~loc ]))
+         (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_with_function_type ~loc search ]))
   in
-  let use_update_search =
-    let next =
-      B.pexp_let ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(B.ppat_constraint ~loc (pvar ~loc (g "search")) (result_type ~loc "search"))
-            ~expr:(B.pexp_apply ~loc (var ~loc (g "update")) [ (Nolabel, search_of_values ~loc search) ]);
-        ]
-        values
-    in
-    let update =
-      B.pexp_fun ~loc (Optional "history") None
-        (pvar ~loc (g "history"))
-        (B.pexp_fun ~loc Nolabel None
-           (pvar ~loc (g "update"))
-           (B.pexp_apply ~loc
-              (var ~loc (g "updateSearchWith"))
-              [
-                (Labelled "owned", keys search);
-                (Labelled "shallow", shallow);
-                (Optional "history", var ~loc (g "history"));
-                (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "values")) next);
-              ]))
-    in
-    let body =
-      B.pexp_let ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(pvar ~loc (g "updateSearchWith"))
-            ~expr:
-              (B.pexp_apply ~loc (qualified ~loc "RouterReact.useUpdateSearchWith") [ (Nolabel, unit_expression ~loc) ]);
-        ]
-        (B.pexp_apply ~loc (qualified ~loc "React.useMemo1")
-           [
-             (Nolabel, B.pexp_fun ~loc Nolabel None (B.punit ~loc) update);
-             (Nolabel, B.pexp_array ~loc [ var ~loc (g "updateSearchWith") ]);
-           ])
-    in
-    B.pexp_constraint ~loc
-      (B.pexp_fun ~loc Nolabel None (B.punit ~loc) body)
-      (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_search_with_function_type ~loc search))
-  in
-  [
-    B.pstr_value ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (p "useSearch")) ~expr:use_search ];
-    B.pstr_value ~loc Nonrecursive
-      [ B.value_binding ~loc ~pat:(pvar ~loc (p "useUpdateSearch")) ~expr:use_update_search ];
-  ]
+  [ B.pstr_value ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (p "useSearch")) ~expr:use_search ] ]
 
 let route_module ~base_path ~root_search (route : Router_declaration.route) =
   let loc = route.loc in
@@ -974,7 +907,7 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
           (Optional "className", var ~loc (g "className"));
           (Optional "target", var ~loc (g "target"));
           (Optional "download", var ~loc (g "download"));
-          (Optional "ariaCurrent", var ~loc (g "ariaCurrent"));
+          (Optional "isActive", var ~loc (g "isActive"));
           (Optional "history", var ~loc (g "history"));
           (Optional "revalidate", var ~loc (g "revalidate"));
           (Optional "resetScroll", var ~loc (g "resetScroll"));
@@ -1001,11 +934,11 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
       (result_type ~loc "Navigation.historyAction")
       link_with_revalidate
   in
-  let link_with_aria_current =
-    typed_function ~loc (Optional "ariaCurrent") (g "ariaCurrent") (result_type ~loc "string") link_with_history
+  let link_with_is_active =
+    typed_function ~loc (Optional "isActive") (g "isActive") (bool_type ~loc) link_with_history
   in
   let link_with_download =
-    typed_function ~loc (Optional "download") (g "download") (result_type ~loc "string") link_with_aria_current
+    typed_function ~loc (Optional "download") (g "download") (result_type ~loc "string") link_with_is_active
   in
   let link_with_target =
     typed_function ~loc (Optional "target") (g "target") (result_type ~loc "string") link_with_download
@@ -1135,11 +1068,9 @@ let search_contract_structure ~loc search =
   if search = [] then []
   else
     let values = search_values_expression ~loc (var ~loc (g "search")) search in
-    (B.pstr_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_structure ~loc ~values search)
-    @ use_search_structure ~loc ~values search
+    B.pstr_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_structure ~loc ~values search
 
-let active_search_structure ~loc routes =
-  let uses_values = List.exists (fun (route : Router_declaration.route) -> route.search <> []) routes in
+let active_search_expression ~loc routes current =
   let constructor (route : Router_declaration.route) payload =
     B.pexp_construct ~loc (Router_hygiene.own ~loc "ActiveSearch" [ route.name ]) payload
   in
@@ -1166,48 +1097,114 @@ let active_search_structure ~loc routes =
       routes
   in
   let none = B.pexp_construct ~loc { txt = Longident.Lident "None"; loc } None in
-  let body =
-    B.pexp_let ~loc Nonrecursive
+  B.pexp_match ~loc current
+    [
+      B.case ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "None"; loc } None) ~guard:None ~rhs:none;
+      B.case
+        ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "Some"; loc } (Some (pvar ~loc (g "matched"))))
+        ~guard:None
+        ~rhs:
+          (B.pexp_match ~loc
+             (B.pexp_field ~loc
+                (var ~loc (g "matched"))
+                { txt = Longident.parse "RouterRuntime.Navigation.routeId"; loc })
+             (cases @ [ B.case ~lhs:(B.ppat_any ~loc) ~guard:None ~rhs:none ]));
+    ]
+
+let use_route_structure ~loc ~root_search routes =
+  let router name = router_field ~loc (var ~loc (g "router")) name in
+  let current =
+    B.pexp_match ~loc
+      (B.pexp_apply ~loc (qualified ~loc "Stdlib.List.rev") [ (Nolabel, router "matches") ])
       [
-        B.value_binding ~loc
-          ~pat:(pvar ~loc (g "route"))
-          ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterReact.useCurrentRoute") [ (Nolabel, unit_expression ~loc) ]);
+        B.case
+          ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "[]"; loc } None)
+          ~guard:None
+          ~rhs:(B.pexp_construct ~loc { txt = Longident.Lident "None"; loc } None);
+        B.case
+          ~lhs:
+            (B.ppat_construct ~loc { txt = Longident.Lident "::"; loc }
+               (Some (B.ppat_tuple ~loc [ pvar ~loc (g "matched"); B.ppat_any ~loc ])))
+          ~guard:None
+          ~rhs:(some_expression ~loc (var ~loc (g "matched")));
       ]
-      (B.pexp_let ~loc Nonrecursive
-         [
-           B.value_binding ~loc
-             ~pat:
-               (B.ppat_tuple ~loc
-                  [ (if uses_values then pvar ~loc (g "values") else B.ppat_any ~loc); B.ppat_any ~loc ])
-             ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterReact.useSearch") [ (Nolabel, unit_expression ~loc) ]);
-         ]
-         (B.pexp_match ~loc
-            (var ~loc (g "route"))
-            [
-              B.case ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "None"; loc } None) ~guard:None ~rhs:none;
-              B.case
-                ~lhs:
-                  (B.ppat_construct ~loc { txt = Longident.Lident "Some"; loc }
-                     (Some (B.ppat_tuple ~loc [ pvar ~loc (g "routeId"); B.ppat_any ~loc ])))
-                ~guard:None
-                ~rhs:
-                  (B.pexp_match ~loc
-                     (var ~loc (g "routeId"))
-                     (cases @ [ B.case ~lhs:(B.ppat_any ~loc) ~guard:None ~rhs:none ]));
-            ]))
+  in
+  let route =
+    B.pexp_apply ~loc (qualified ~loc "Stdlib.Option.bind")
+      [
+        (Nolabel, var ~loc (g "current"));
+        (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "matched")) (decode_matched ~loc (var ~loc (g "matched"))));
+      ]
+  in
+  let matches =
+    B.pexp_apply ~loc
+      (qualified ~loc "Stdlib.List.filter_map")
+      [
+        (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "matched")) (decode_matched ~loc (var ~loc (g "matched"))));
+        (Nolabel, router "matches");
+      ]
+  in
+  let field name expression = ({ txt = Longident.Lident name; loc }, expression) in
+  let search_fields =
+    match root_search with
+    | [] -> []
+    | _ -> [ field "search" (var ~loc (g "search")); field "updateSearch" (var ~loc (g "updateSearch")) ]
+  in
+  let state =
+    B.pexp_constraint ~loc
+      (B.pexp_record ~loc
+         ([
+            field "route" route;
+            field "matches" matches;
+            field "location" (router "location");
+            field "status" (router "status");
+            field "pending" (router "pending");
+            field "activeSearch" (active_search_expression ~loc routes (var ~loc (g "current")));
+            field "navigate" (router "navigate");
+            field "updateHash" (router "updateHash");
+          ]
+         @ search_fields)
+         None)
+      (result_type ~loc "state")
+  in
+  let state =
+    B.pexp_let ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (g "current")) ~expr:current ] state
+  in
+  let body =
+    match root_search with
+    | [] ->
+        if List.exists (fun (route : Router_declaration.route) -> route.search <> []) routes then
+          B.pexp_let ~loc Nonrecursive
+            [ B.value_binding ~loc ~pat:(pvar ~loc (g "values")) ~expr:(router "search") ]
+            state
+        else state
+    | search ->
+        let values = search_values_expression ~loc (var ~loc (g "search")) search in
+        bind_search_values ~loc
+          (B.pexp_let ~loc Nonrecursive
+             [
+               B.value_binding ~loc
+                 ~pat:(pvar ~loc (g "search"))
+                 ~expr:(B.pexp_constraint ~loc (search_of_values ~loc search) (decoded_search_type ~loc search));
+               B.value_binding ~loc
+                 ~pat:(pvar ~loc (g "updateSearch"))
+                 ~expr:(update_search_with_expression ~loc ~values search);
+             ]
+             state)
   in
   [
     B.pstr_module ~loc
       (B.module_binding ~loc ~name:{ txt = Some "ActiveSearch"; loc }
          ~expr:(B.pmod_structure ~loc [ B.pstr_type ~loc Recursive [ active_search_declaration ~loc routes ] ]));
+    B.pstr_type ~loc Recursive [ state_declaration ~loc root_search ];
     B.pstr_value ~loc Nonrecursive
       [
         B.value_binding ~loc
-          ~pat:(pvar ~loc (p "useActiveSearch"))
+          ~pat:(pvar ~loc (p "useRoute"))
           ~expr:
             (B.pexp_constraint ~loc
-               (B.pexp_fun ~loc Nolabel None (B.punit ~loc) body)
-               (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (active_search_type ~loc)));
+               (B.pexp_fun ~loc Nolabel None (B.punit ~loc) (bind_router_route ~loc body))
+               (use_route_type ~loc));
       ];
   ]
 
@@ -1227,25 +1224,6 @@ let raw_handles (declaration : Router_declaration.t) =
   :: List.map (structure_alias ~loc) public_modules
   @ [ B.pstr_type ~loc Recursive [ route_type_declaration ~loc routes ] ]
   @ [
-      B.pstr_value ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(pvar ~loc (p "useNavigation"))
-            ~expr:
-              (B.pexp_constraint ~loc
-                 (qualified ~loc "RouterReact.useNavigation")
-                 (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-                    (B.ptyp_tuple ~loc [ navigate_type ~loc; result_type ~loc "Navigation.status" ])));
-        ];
-      B.pstr_value ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(pvar ~loc (p "useUpdateHash"))
-            ~expr:
-              (B.pexp_constraint ~loc
-                 (qualified ~loc "RouterReact.useUpdateHash")
-                 (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_hash_type ~loc)));
-        ];
       B.pstr_open ~loc
         {
           popen_expr =
@@ -1258,20 +1236,19 @@ let raw_handles (declaration : Router_declaration.t) =
           popen_loc = loc;
           popen_attributes = [];
         };
-      B.pstr_value ~loc Nonrecursive
-        [ B.value_binding ~loc ~pat:(pvar ~loc (p "useRoute")) ~expr:(use_route_expression ~loc) ];
     ]
   @ List.map
       (fun (name, typ) ->
-        let expression =
-          match name with "useMatches" -> use_matches_expression ~loc | name -> qualified ~loc ("RouterReact." ^ name)
-        in
         B.pstr_value ~loc Nonrecursive
-          [ B.value_binding ~loc ~pat:(pvar ~loc (p name)) ~expr:(B.pexp_constraint ~loc expression typ) ])
+          [
+            B.value_binding ~loc
+              ~pat:(pvar ~loc (p name))
+              ~expr:(B.pexp_constraint ~loc (qualified ~loc ("RouterReact." ^ name)) typ);
+          ])
       (route_hook_types ~loc)
   @ search_contract_structure ~loc root_search
   @ List.map (route_module ~base_path ~root_search) routes
-  @ active_search_structure ~loc routes
+  @ use_route_structure ~loc ~root_search routes
 
 type framework_input = Search_input | Children_input | Error_input | Context_input
 

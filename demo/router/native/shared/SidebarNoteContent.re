@@ -23,15 +23,14 @@ let make =
       ~children: React.element,
       ~expandedChildren: React.element,
     ) => {
-  let (search, _) = Router.useSearch();
+  let { Router.route, search, _ } = Router.useRoute();
   let (isExpanded, setIsExpanded) = RR.useStateValue(false);
   let isActive =
-    switch (Router.useRoute()) {
+    switch (route) {
     | Some(Router.Note({ id: activeId }))
     | Some(Router.EditNote({ id: activeId })) => activeId == id
     | _ => false
     };
-  let ariaCurrent = isActive ? Some("page") : None;
   let detailsId = "sidebar-note-details-" ++ NoteId.to_string(id);
 
   <div
@@ -45,7 +44,7 @@ let make =
       id
       search
       className="relative p-4 w-full justify-between items-start flex-wrap transition-[max-height] duration-250 ease-out scale-100 flex flex-col gap-1 cursor-pointer"
-      ?ariaCurrent>
+      isActive>
       children
     </Router.Note>
     <div id=detailsId className="px-4" hidden={!isExpanded}>

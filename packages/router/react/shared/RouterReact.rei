@@ -66,17 +66,6 @@ type invalidation =
   | All
   | Prefix(RouterRuntime.destination);
 
-/** Which locations make a destination active for [useIsActive],
-    [useIsPending] and [Link ~activeWhen]. [Url]: the same path and the same
-    search, in any order (the [useIsCurrent] rule). [Route]: the same path
-    with any search, so the same route with the same path parameters.
-    [Subtree]: the same path or a path below it, by whole decoded segments.
-    The hash is always ignored. */
-type activeWhen =
-  | Url
-  | Route
-  | Subtree;
-
 module Provider: {
   [@react.component]
   let make:
@@ -98,21 +87,46 @@ module Provider: {
     React.element;
 };
 
-let useNavigation: unit => (navigate, RouterRuntime.Navigation.status);
-let useCurrentRoute: unit => option((string, list((string, string))));
-let useSearch: unit => (list((string, list(string))), updateSearch);
-let useUpdateSearchWith: unit => updateSearchWith;
-let useUpdateHash: unit => updateHash;
-let useLocation: unit => RouterRuntime.Navigation.location;
+/** The router state. [location] and [matches] are those of the committed
+    page; [matches] lists every active route, outermost first: the matched
+    route and each route whose path is a prefix of it. [pending] is the
+    target of the content navigation in flight, until its page is on screen,
+    and is always [None] on the server. [search] holds every name of the
+    committed search with its values. The functions keep their identity for
+    the provider's lifetime. */
+type route = {
+  location: RouterRuntime.Navigation.location,
+  matches: list(RouterRuntime.Navigation.matched),
+  status: RouterRuntime.Navigation.status,
+  pending: option(RouterRuntime.Navigation.location),
+  search: list((string, list(string))),
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 
-/** Every route active at the committed location, outermost first: the
-    matched route and each route whose path is a prefix of it. */
-let useMatches: unit => list(RouterRuntime.Navigation.matched);
+let useRoute: unit => route;
 
-/** Gives [Link]s rendered in server components the committed location, so
-    their [aria-current] is the same in the Flight payload and in the HTML.
-    The server wraps each routed element with it. In the browser it returns
-    [children]. */
+/** True when the location has the destination's path and search. The
+    search may be in any order, and a space may be [+] or [%20]. The hash is
+    ignored. Apply it to [location] for the committed page or to [pending]
+    for the navigation in flight. */
+let sameUrl:
+  (RouterRuntime.Navigation.location, RouterRuntime.destination) => bool;
+
+/** True when the location has the destination's path, with any search. */
+let samePath:
+  (RouterRuntime.Navigation.location, RouterRuntime.destination) => bool;
+
+/** True when the location's path is the destination's path or below it, by
+    whole decoded segments. */
+let underPath:
+  (RouterRuntime.Navigation.location, RouterRuntime.destination) => bool;
+
+/** Gives components rendered on the server the committed location, which
+    [useRoute] returns there. The server wraps each routed element with it.
+    In the browser it returns [children]. */
 let locationScope:
   (
     ~committed: RouterRuntime.Navigation.committed,
@@ -124,21 +138,6 @@ let locationScope:
 /** Drops cached navigation responses. Call it after a change on the server
     that cached pages do not show. */
 let useInvalidate: (unit, invalidation) => unit;
-
-/** True when the destination has the path and search of the current location,
-    in any query order. The hash is ignored. */
-let useIsCurrent: RouterRuntime.destination => bool;
-
-/** True when the committed location matches the destination by
-    [~activeWhen], [Route] by default. */
-let useIsActive:
-  (~activeWhen: activeWhen=?, RouterRuntime.destination) => bool;
-
-/** True while a content navigation whose target matches the destination by
-    [~activeWhen] ([Route] by default) is in flight, until its page is on
-    screen. Always false on the server. */
-let useIsPending:
-  (~activeWhen: activeWhen=?, RouterRuntime.destination) => bool;
 
 /** While the argument is true, [navigate], [Link], intercepted clicks, and
     Back or Forward to other content wait for [proceed] or [cancel]. */
@@ -174,6 +173,8 @@ module Link: {
     ) =>
     attributes;
 
+  /** An anchor to [destination]. With [~isActive=true] it renders
+      [aria-current="page"]; the router never sets it. */
   [@react.component]
   let make:
     (
@@ -181,8 +182,7 @@ module Link: {
       ~className: string=?,
       ~target: string=?,
       ~download: string=?,
-      ~ariaCurrent: string=?,
-      ~activeWhen: activeWhen=?,
+      ~isActive: bool=?,
       ~id: string=?,
       ~title: string=?,
       ~rel: string=?,

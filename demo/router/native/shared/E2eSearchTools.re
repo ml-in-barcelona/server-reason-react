@@ -1,8 +1,7 @@
 [@react.client.component]
 let make = () => {
-  let (navigate, _) = Router.useNavigation();
-  let (search, setSearch) = Router.E2eSearch.useSearch();
-  let updateSearch = Router.E2eSearch.useUpdateSearch();
+  let { Router.navigate, _ } = Router.useRoute();
+  let (search, updateSearch) = Router.E2eSearch.useSearch();
   let (result, setResult) = RR.useStateValue("");
   let (blocking, setBlocking) = RR.useStateValue(false);
   let blocker = RouterReact.useBlocker(blocking);
@@ -38,16 +37,18 @@ let make = () => {
     view: Some(value),
   };
   let%melange_only onUpdateView = _ =>
-    show(setSearch(~history=Router.Navigation.Push, view("v2", search)));
-  let%melange_only onReplaceView = _ => show(setSearch(view("v4", search)));
+    show(
+      updateSearch(~history=Router.Navigation.Push, _ => view("v2", search)),
+    );
+  let%melange_only onReplaceView = _ =>
+    show(updateSearch(_ => view("v4", search)));
   let%melange_only onSetPanel = _ =>
     show(
-      setSearch(
-        ~history=Router.Navigation.Push,
+      updateSearch(~history=Router.Navigation.Push, _ =>
         {
           ...search,
           panel: Some("s"),
-        },
+        }
       ),
     );
   let%melange_only onMixed = _ => {

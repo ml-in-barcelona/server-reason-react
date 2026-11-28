@@ -199,12 +199,12 @@ check("a render error in a transition shows the error boundary and ends the pend
       document.querySelector("main")?.innerText.includes("The requested note could not be loaded."),
     );
     await absenceWindow(page);
-    const pending = await page.evaluate(() => document.querySelectorAll("a[data-router-pending]").length);
-    assert.equal(pending, 0, "pending marks stayed after the boundary was shown");
+    const pending = await page.evaluate(() => document.querySelectorAll("a.link-pending").length);
+    assert.equal(pending, 0, "pending classes stayed after the boundary was shown");
     await page.click(".layout-long");
     await page.waitForSelector("#e2e-long");
     assert.equal(pathOf(page), "/demo/router/e2e/long");
-    return `boundary shown, pending marks ${pending}, next navigation renders the page`;
+    return `boundary shown, pending classes ${pending}, next navigation renders the page`;
   }),
 );
 
@@ -408,7 +408,7 @@ check("server function redirect lands on the target", async ({ page, net, origin
   return `action responses ${JSON.stringify(redirects)}, navigation requests ${navigations(after, "/demo/router/e2e/long").length}, history +1`;
 });
 
-check("aria-current on Link after hydration, no hydration warnings", async ({ page, net, origin }) => {
+check("aria-current from useRoute and sameUrl after hydration, no hydration warnings", async ({ page, net, origin }) => {
   const response = await page.goto(`${origin}/demo/router/e2e`);
   const html = await response.text();
   await ready(page, ".link-self");
@@ -780,7 +780,7 @@ check("page form without JavaScript posts once and shows the change", async ({ b
   }
 });
 
-check("layout links move aria-current after a patch and a search update", async ({ page, net, origin }) => {
+check("layout links from useRoute move aria-current after a patch and a search update", async ({ page, net, origin }) => {
   const kinds = [];
   page.on("response", (response) => {
     const kind = response.headers()["router-response"];
@@ -952,7 +952,7 @@ async function slowPage({ page, net, origin }) {
   });
   await closeGate(page);
   await page.click(".link-slow");
-  await page.waitForSelector(".link-slow[data-router-pending]", { timeout: 5_000 });
+  await page.waitForSelector(".link-slow.link-pending", { timeout: 5_000 });
   await renderedInTransition(page, "slow");
   await page.waitForFunction(() => document.querySelector("#slow-pending")?.textContent === "pending");
   await page.click("#pending-click");
@@ -960,12 +960,12 @@ async function slowPage({ page, net, origin }) {
   const duringOld = await page.evaluate(() => ({
     page: document.querySelector("#e2e-page") !== null,
     slow: document.querySelector("#e2e-slow") !== null,
-    pending: Array.from(document.querySelectorAll("a[data-router-pending]"), (a) => a.className).sort(),
+    pending: Array.from(document.querySelectorAll("a.link-pending"), (a) => a.classList[0]).sort(),
   }));
   await releaseGate(page);
   await page.waitForSelector("#e2e-slow", { timeout: 10_000 });
   const after = await page.evaluate(() => ({
-    pending: document.querySelectorAll("a[data-router-pending]").length,
+    pending: document.querySelectorAll("a.link-pending").length,
     page: document.querySelector("#e2e-page") !== null,
   }));
   assert.equal(pathOf(page), "/demo/router/e2e/slow");
@@ -975,12 +975,12 @@ async function slowPage({ page, net, origin }) {
     "the old page was not kept while pending, or the wrong links were pending",
   );
   assert.equal(sawFallback, false, "the root loading fallback replaced the old page");
-  assert.deepEqual(after, { pending: 0, page: false }, "pending marks stayed after the commit");
+  assert.deepEqual(after, { pending: 0, page: false }, "pending classes stayed after the commit");
   assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
   return `while pending ${JSON.stringify(duringOld)}, fallback shown ${sawFallback}, after ${JSON.stringify(after)}`;
 }
 
-check("Link activeWhen=Subtree and useIsActive match the path and the paths below it", async ({ page, net, origin }) => {
+check("links with underPath and sameUrl match the path and the paths below it", async ({ page, net, origin }) => {
   const state = () =>
     page.evaluate(() => ({
       subtree: document.querySelector(".layout-e2e-subtree").getAttribute("aria-current"),

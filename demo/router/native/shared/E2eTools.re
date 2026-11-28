@@ -22,10 +22,9 @@ let%melange_only describe = result =>
 
 [@react.client.component]
 let make = () => {
-  let (navigate, _) = Router.useNavigation();
-  let (_, updateRouteSearch) = Router.useSearch();
-  let (_, updateSearch) = RouterReact.useSearch();
-  let updateHash = Router.useUpdateHash();
+  let { Router.navigate, updateSearch: updateRouteSearch, updateHash, _ } =
+    Router.useRoute();
+  let { RouterReact.updateSearch, _ } = RouterReact.useRoute();
   let invalidate = RouterReact.useInvalidate();
   let (navigateResult, setNavigateResult) = RR.useStateValue("");
   let (identity, setIdentity) = RR.useStateValue("stable");
@@ -49,7 +48,7 @@ let make = () => {
         ("navigate", firstSeen(seenNavigate, navigate)),
         ("updateSearch", firstSeen(seenUpdateSearch, updateSearch)),
         (
-          "Router.useSearch",
+          "Router.updateSearch",
           firstSeen(seenUpdateRouteSearch, updateRouteSearch),
         ),
         ("updateHash", firstSeen(seenUpdateHash, updateHash)),
@@ -73,7 +72,7 @@ let make = () => {
     |> ignore;
   };
   let%melange_only onSearch = _ =>
-    updateRouteSearch({ Router.text: Some("identity") }) |> ignore;
+    updateRouteSearch(_ => { Router.text: Some("identity") }) |> ignore;
   let%melange_only onRerender = _ => setRenders(renders + 1);
   let%melange_only onRedirect = _ =>
     navigate(Router.unsafeDestination("/demo/router/e2e/old")) |> ignore;

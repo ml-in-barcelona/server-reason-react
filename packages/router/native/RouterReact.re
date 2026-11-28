@@ -51,10 +51,17 @@ type invalidation =
   | All
   | Prefix(RouterRuntime.destination);
 
-type activeWhen =
-  | Url
-  | Route
-  | Subtree;
+type route = {
+  location: RouterTypes.Navigation.location,
+  matches: list(RouterTypes.Navigation.matched),
+  status: RouterTypes.Navigation.status,
+  pending: option(RouterTypes.Navigation.location),
+  search: list((string, list(string))),
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 
 type contextValue = {
   committed: RouterTypes.Navigation.committed,
@@ -121,17 +128,20 @@ let useContextValue = () =>
   | None => invalid_arg("router hooks require an ancestor Router.Provider")
   };
 
-let useNavigation = () => (navigate, RouterTypes.Navigation.Idle);
-let useCurrentRoute = () =>
-  switch (List.rev(useContextValue().committed.matches)) {
-  | [{ routeId, parameters }, ..._] => Some((routeId, parameters))
-  | [] => None
+let useRoute = () => {
+  let { committed, search } = useContextValue();
+  {
+    location: committed.location,
+    matches: committed.matches,
+    status: RouterTypes.Navigation.Idle,
+    pending: None,
+    search,
+    navigate,
+    updateSearch,
+    updateSearchWith,
+    updateHash,
   };
-let useSearch = () => (useContextValue().search, updateSearch);
-let useUpdateSearchWith = () => updateSearchWith;
-let useUpdateHash = () => updateHash;
-let useLocation = () => useContextValue().committed.location;
-let useMatches = () => useContextValue().committed.matches;
+};
 let locationScope =
     (~committed: RouterTypes.Navigation.committed, ~children, ()) =>
   provider(
@@ -148,39 +158,27 @@ let locationScope =
 
 let useInvalidate = ((), _invalidation) => ();
 
-let isCurrent = (~location: RouterTypes.Navigation.location, href) =>
+let sameUrl = (location: RouterTypes.Navigation.location, destination) =>
   RouterSearchKey.isCurrent(
     ~pathname=location.pathname,
     ~search=location.search,
-    href,
-  );
-
-let useIsCurrent = destination =>
-  isCurrent(~location=useLocation(), RouterRuntime.href(destination));
-
-let isActive = (~activeWhen, ~location: RouterTypes.Navigation.location, href) =>
-  switch (activeWhen) {
-  | Url => isCurrent(~location, href)
-  | Route =>
-    RouterSearchKey.isActive(~prefix=false, ~pathname=location.pathname, href)
-  | Subtree =>
-    RouterSearchKey.isActive(~prefix=true, ~pathname=location.pathname, href)
-  };
-
-let activeRule =
-  fun
-  | Url => ""
-  | Route => "route"
-  | Subtree => "subtree";
-
-let useIsActive = (~activeWhen=Route, destination) =>
-  isActive(
-    ~activeWhen,
-    ~location=useLocation(),
     RouterRuntime.href(destination),
   );
 
-let useIsPending = (~activeWhen as _=Route, _destination) => false;
+let samePath = (location: RouterTypes.Navigation.location, destination) =>
+  RouterSearchKey.isActive(
+    ~prefix=false,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
+
+let underPath = (location: RouterTypes.Navigation.location, destination) =>
+  RouterSearchKey.isActive(
+    ~prefix=true,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
+
 let useBlocker = _shouldBlock => Unblocked;
 
 let outlet = (~owner, ~children, ()) =>
@@ -237,8 +235,7 @@ module Link = {
         ~className=?,
         ~target=?,
         ~download=?,
-        ~ariaCurrent=?,
-        ~activeWhen=Url,
+        ~isActive=false,
         ~id=?,
         ~title=?,
         ~rel=?,
@@ -270,25 +267,7 @@ module Link = {
       | RouterRuntime.PrefetchLevel.Intent => None
       | level => Some(RouterRuntime.PrefetchLevel.toString(level))
       };
-    let routerContext = React.useContext(context);
-    let dataRouterLink =
-      switch (ariaCurrent, routerContext) {
-      | (None, Some(_)) => Some(activeRule(activeWhen))
-      | (Some(_), _)
-      | (None, None) => None
-      };
-    let ariaCurrent =
-      switch (ariaCurrent) {
-      | Some(_) => ariaCurrent
-      | None =>
-        switch (routerContext) {
-        | Some({ committed, _ })
-            when isActive(~activeWhen, ~location=committed.location, href) =>
-          Some("page")
-        | Some(_)
-        | None => None
-        }
-      };
+    let ariaCurrent = isActive ? Some("page") : None;
     let link =
       <a
         href
@@ -301,8 +280,7 @@ module Link = {
         ?rel
         ?ariaLabel
         ?style
-        ?dataRouterPrefetch
-        ?dataRouterLink>
+        ?dataRouterPrefetch>
         children
       </a>;
     switch (

@@ -76,11 +76,13 @@ switch (supportSearch^) {
     string_of_int(search.resourcesProjectId),
   );
   expect("useSearch reads many key", "w", String.concat(",", search.zone));
-  update({
-    ...search,
-    infoPage: Some("y"),
-    alpha: Some("q"),
-  })
+  update(_ =>
+    {
+      ...search,
+      infoPage: Some("y"),
+      alpha: Some("q"),
+    }
+  )
   |> ignore;
   let describe = values =>
     values
@@ -116,10 +118,10 @@ RouterReact.searchValues := [("info-page", ["x"]), ("other", ["kept"])];
 RouterReact.searchUpdates := [];
 RouterReact.searchShallow := [];
 let supportUpdate = ref(None);
-SearchJsx.renderSupportUpdate(update => supportUpdate := Some(update))
+SearchJsx.renderSupportSearch((_, update) => supportUpdate := Some(update))
 |> ignore;
 switch (supportUpdate^) {
-| None => failwith("Support.useUpdateSearch did not render")
+| None => failwith("Support.useSearch did not render")
 | Some(update) =>
   update(search =>
     {
@@ -137,7 +139,7 @@ switch (supportUpdate^) {
   )
   |> ignore;
   expect(
-    "useUpdateSearch composes updates from the latest value",
+    "useSearch update composes updates from the latest value",
     "info-page=x12&other=kept&z=a",
     RouterReact.searchValues^
     |> List.sort(((left, _), (right, _)) => String.compare(left, right))
@@ -147,7 +149,7 @@ switch (supportUpdate^) {
     |> String.concat("&"),
   );
   expect(
-    "useUpdateSearch owns the route keys",
+    "useSearch update owns the route keys",
     "info-page resources-projectId z a-zone",
     switch (RouterReact.searchUpdates^) {
     | [(owned, _), _] => String.concat(" ", owned)
@@ -155,7 +157,7 @@ switch (supportUpdate^) {
     },
   );
   expect(
-    "useUpdateSearch passes the shallow keys",
+    "useSearch update passes the shallow keys",
     "z z",
     String.concat(" ", List.concat(RouterReact.searchShallow^)),
   );

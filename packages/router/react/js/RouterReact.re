@@ -56,19 +56,26 @@ type invalidation =
   | All
   | Prefix(RouterRuntime.destination);
 
-type activeWhen =
-  | Url
-  | Route
-  | Subtree;
+let sameUrl = (location: Navigation.location, destination) =>
+  RouterSearchKey.isCurrent(
+    ~pathname=location.pathname,
+    ~search=location.search,
+    RouterRuntime.href(destination),
+  );
 
-let activeRule =
-  fun
-  | Url => ""
-  | Route => "route"
-  | Subtree => "subtree";
+let samePath = (location: Navigation.location, destination) =>
+  RouterSearchKey.isActive(
+    ~prefix=false,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
 
-let isActive = (~activeWhen, ~location, href) =>
-  RouterPolicy.linkMatches(~rule=activeRule(activeWhen), ~location, href);
+let underPath = (location: Navigation.location, destination) =>
+  RouterSearchKey.isActive(
+    ~prefix=true,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
 
 let pendingTarget = status =>
   switch (status) {
@@ -76,6 +83,18 @@ let pendingTarget = status =>
   | Navigation.Idle
   | Navigation.Failed(_) => None
   };
+
+type route = {
+  location: Navigation.location,
+  matches: list(Navigation.matched),
+  status: Navigation.status,
+  pending: option(Navigation.location),
+  search: list((string, list(string))),
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 
 type contextValue = {
   navigate,
@@ -1717,26 +1736,6 @@ module Provider = {
       },
       [|model.navigationState|],
     );
-    React.useLayoutEffect1(
-      () => {
-        RouterPolicy.markCurrentLinks(
-          ~location=Navigation.committed(model.navigationState).location,
-          RouterPolicy.routerLinks(),
-        );
-        None;
-      },
-      [|Navigation.committed(model.navigationState)|],
-    );
-    React.useLayoutEffect1(
-      () => {
-        RouterPolicy.markPendingLinks(
-          ~target=pendingTarget(Navigation.status(model.navigationState)),
-          RouterPolicy.routerLinks(),
-        );
-        None;
-      },
-      [|Navigation.status(model.navigationState)|],
-    );
     let latest =
       React.useRef({
         navigate,
@@ -1820,55 +1819,28 @@ let useContextValue = () =>
   | None => invalid_arg("router hooks require an ancestor Router.Provider")
   };
 
-let useNavigation = () => {
+let useRoute = () => {
   let value = useContextValue();
-  (value.navigate, value.navigation);
+  React.useMemo1(
+    () =>
+      {
+        location: value.committed.location,
+        matches: value.committed.matches,
+        status: value.navigation,
+        pending: pendingTarget(value.navigation),
+        search: value.search,
+        navigate: value.navigate,
+        updateSearch: value.updateSearch,
+        updateSearchWith: value.updateSearchWith,
+        updateHash: value.updateHash,
+      },
+    [|value|],
+  );
 };
-
-let useCurrentRoute = () => {
-  let value = useContextValue();
-  switch (List.rev(value.committed.matches)) {
-  | [{ routeId, parameters }, ..._] => Some((routeId, parameters))
-  | [] => None
-  };
-};
-
-let useSearch = () => {
-  let value = useContextValue();
-  (value.search, value.updateSearch);
-};
-
-let useUpdateSearchWith = () => useContextValue().updateSearchWith;
-
-let useUpdateHash = () => useContextValue().updateHash;
-
-let useLocation = () => useContextValue().committed.location;
-
-let useMatches = () => useContextValue().committed.matches;
 
 let locationScope = (~committed as _, ~children, ()) => children;
 
 let useInvalidate = () => useContextValue().invalidate;
-
-let useIsCurrent = destination =>
-  RouterPolicy.isCurrent(
-    ~location=useLocation(),
-    RouterRuntime.href(destination),
-  );
-
-let useIsActive = (~activeWhen=Route, destination) =>
-  isActive(
-    ~activeWhen,
-    ~location=useLocation(),
-    RouterRuntime.href(destination),
-  );
-
-let useIsPending = (~activeWhen=Route, destination) =>
-  switch (pendingTarget(useContextValue().navigation)) {
-  | Some(location) =>
-    isActive(~activeWhen, ~location, RouterRuntime.href(destination))
-  | None => false
-  };
 
 let useBlocker = shouldBlock => {
   let value = useContextValue();
@@ -1939,8 +1911,7 @@ module Link = {
         ~className=?,
         ~target=?,
         ~download=?,
-        ~ariaCurrent=?,
-        ~activeWhen=Url,
+        ~isActive=false,
         ~id=?,
         ~title=?,
         ~rel=?,
@@ -1976,14 +1947,7 @@ module Link = {
       | RouterRuntime.PrefetchLevel.Intent => None
       | level => Some(RouterRuntime.PrefetchLevel.toString(level))
       };
-    let explicitAriaCurrent = ariaCurrent;
-    let ariaCurrent =
-      switch (ariaCurrent) {
-      | Some(_) => ariaCurrent
-      | None =>
-        isActive(~activeWhen, ~location=value.committed.location, href)
-          ? Some("page") : None
-      };
+    let ariaCurrent = isActive ? Some("page") : None;
     let onClick = event => {
       Option.iter(handler => handler(event), userOnClick);
       let plainClick =
@@ -2037,13 +2001,6 @@ module Link = {
       level => Js.Dict.set(extra, "data-router-prefetch", level),
       dataRouterPrefetch,
     );
-    if (Option.is_none(explicitAriaCurrent)) {
-      Js.Dict.set(
-        extra,
-        RouterPolicy.routerLinkAttribute,
-        activeRule(activeWhen),
-      );
-    };
     Js.Array.length(Js.Dict.keys(extra)) == 0
       ? link : React.cloneElement(link, extra);
   };

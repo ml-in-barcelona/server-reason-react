@@ -196,69 +196,6 @@ let isCurrent = (~location: RouterTypes.Navigation.location, href) =>
     href,
   );
 
-[@mel.send]
-external setAttribute: (anchor, string, string) => unit = "setAttribute";
-[@mel.send]
-external removeAttribute: (anchor, string) => unit = "removeAttribute";
-
-let routerLinkAttribute = "data-router-link";
-
-let routerLinks: unit => array(anchor) = [%mel.raw
-  {|() => Array.from(document.querySelectorAll("a[data-router-link]"))|}
-];
-
-let routerPendingAttribute = "data-router-pending";
-
-let linkMatches = (~rule, ~location: RouterTypes.Navigation.location, href) =>
-  switch (rule) {
-  | "route" =>
-    RouterSearchKey.isActive(~prefix=false, ~pathname=location.pathname, href)
-  | "subtree" =>
-    RouterSearchKey.isActive(~prefix=true, ~pathname=location.pathname, href)
-  | _ => isCurrent(~location, href)
-  };
-
-let anchorMatches = (~location, anchor) =>
-  switch (getAttribute(anchor, "href")) {
-  | Some(href) =>
-    Some(
-      linkMatches(
-        ~rule=
-          Option.value(
-            getAttribute(anchor, routerLinkAttribute),
-            ~default="",
-          ),
-        ~location,
-        href,
-      ),
-    )
-  | None => None
-  };
-
-let markCurrentLinks = (~location, anchors) =>
-  Array.iter(
-    anchor =>
-      switch (anchorMatches(~location, anchor)) {
-      | Some(true) => setAttribute(anchor, "aria-current", "page")
-      | Some(false) => removeAttribute(anchor, "aria-current")
-      | None => ()
-      },
-    anchors,
-  );
-
-let markPendingLinks = (~target, anchors) =>
-  Array.iter(
-    anchor =>
-      switch (
-        Option.bind(target, location => anchorMatches(~location, anchor))
-      ) {
-      | Some(true) => setAttribute(anchor, routerPendingAttribute, "")
-      | Some(false)
-      | None => removeAttribute(anchor, routerPendingAttribute)
-      },
-    anchors,
-  );
-
 let popKind = (~search, kind) =>
   switch (kind) {
   | RouterTypes.Navigation.Shallow when !RouterSearch.valid(search) => RouterTypes.Navigation.Content
