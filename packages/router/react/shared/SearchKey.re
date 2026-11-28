@@ -1,10 +1,6 @@
 let pairs = search =>
   switch (
-    RouterSearchParse.parse(
-      ~text=Fun.id,
-      ~slice=RouterUrl.slice,
-      RouterUrl.utf8(search),
-    )
+    SearchParse.parse(~text=Fun.id, ~slice=Url.slice, Url.utf8(search))
   ) {
   | Ok(values) =>
     Some(
@@ -48,7 +44,7 @@ let pathSegments = pathname => {
     | [] => Some(List.rev(decoded))
     | ["", ...segments] => decode(decoded, segments)
     | [segment, ...segments] =>
-      switch (RouterUrl.decodeSegment(RouterUrl.utf8(segment))) {
+      switch (Url.decodeSegment(Url.utf8(segment))) {
       | Ok(segment) => decode([segment, ...decoded], segments)
       | Error(_) => None
       }

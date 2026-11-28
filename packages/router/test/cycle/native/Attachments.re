@@ -12,7 +12,7 @@ let recordLayout = event => layoutEvents := [event, ...layoutEvents^];
 let layouts = () => layoutEvents^;
 
 let headers = values =>
-  switch (RouterRuntime.Headers.make(values)) {
+  switch (Router.Headers.make(values)) {
   | Ok(headers) => headers
   | Error(_) => invalid_arg("invalid fixture headers")
   };
@@ -38,7 +38,7 @@ module RootLoading = {
 module RootMetadata = {
   let make = (~search as _, ()) => {
     record("root-metadata");
-    Lwt.return(RouterRuntime.Metadata.make(~title="Root", ()));
+    Lwt.return(Router.Metadata.make(~title="Root", ()));
   };
 };
 
@@ -65,7 +65,7 @@ module RootBoundary = {
 };
 
 module AppError = {
-  let status = _ => RouterRuntime.Status.Forbidden;
+  let status = _ => Router.Status.Forbidden;
   let makeProps = RootBoundary.makeProps;
   let make = RootBoundary.make;
 };
@@ -109,7 +109,7 @@ module WorkspaceLayout = {
 module WorkspaceMetadata = {
   let make = (~workspaceId as _, ~search as _, ~workspace as _, ()) => {
     record("workspace-metadata");
-    Lwt.return(RouterRuntime.Metadata.make(~description="Workspace", ()));
+    Lwt.return(Router.Metadata.make(~description="Workspace", ()));
   };
 };
 
@@ -145,8 +145,8 @@ module WorkspaceNotFound = {
 module ActiveRouteProbe = {
   [@react.component]
   let make = () =>
-    switch (Router.useRoute()) {
-    | Some(Router.Workspaces) => React.string("workspaces")
+    switch (Routes.useRoute()) {
+    | Some(Routes.Workspaces) => React.string("workspaces")
     | Some(_)
     | None => React.string("unexpected")
     };
@@ -155,7 +155,7 @@ module ActiveRouteProbe = {
 module SearchProbe = {
   [@react.component]
   let make = () => {
-    switch (Router.SearchResults.useSearch()) {
+    switch (Routes.SearchResults.useSearch()) {
     | (Some(search), _updateSearch) =>
       React.string(
         String.concat(
@@ -184,7 +184,7 @@ module NoteMetadata = {
         (),
       ) => {
     record("note-metadata");
-    Lwt.return(RouterRuntime.Metadata.make(~title="Note", ()));
+    Lwt.return(Router.Metadata.make(~title="Note", ()));
   };
 };
 

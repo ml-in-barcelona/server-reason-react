@@ -1,4 +1,4 @@
-module Navigation = RouterTypes.Navigation;
+module Navigation = Types.Navigation;
 
 type content('payload) =
   | Replace('payload)

@@ -1,30 +1,30 @@
 (melange.emit
  (target test_router_browser)
  (modules
-  RouterAnnouncer
-  RouterBlocker
-  RouterHistory
-  RouterOutlet
-  RouterNavigationCache
-  RouterPattern
-  RouterPolicy
-  RouterPrefetch
-  RouterEncoding
-  RouterEngine
-  RouterEngineRuntime
+  Announcer
+  Blocker
+  Cache
+  Encoding
+  Generated
+  History
+  Links
+  Location
+  Outlet
+  Pattern
+  Prefetch
   RouterRuntime
-  RouterScroll
-  RouterSearch
-  RouterSearchKey
-  RouterSearchParse
-  RouterUrl
+  Scroll
+  Search
+  SearchKey
   SearchKeyCases
+  SearchParse
   SearchParseCases
-  RouterTypes
-  RouterViewTransition
   TestRouterBrowser
+  Types
+  Url
   UrlCases
-  UrlPropertiesJs)
+  UrlPropertiesJs
+  ViewTransition)
  (module_systems commonjs)
  (libraries melange-webapi melange.js reason-react server-reason-react.rsc)
  (preprocess
@@ -44,73 +44,15 @@
    (run node %{test}))))
 
 (copy_files
- (files ../../react/shared/RouterOutlet.re))
+ (files ../../react/shared/{Outlet.re,SearchKey.re}))
 
 (copy_files
- (files ../../react/js/RouterHistory.re))
+ (files
+  ../../react/js/{Announcer.re,Blocker.re,Cache.re,Encoding.re,History.re,Links.re,Location.re,Prefetch.re,RouterRuntime.re,Scroll.re,Search.re,ViewTransition.re}))
 
 (copy_files
- (files ../../react/js/RouterRuntime.re))
-
-(copy_files
- (files ../../react/js/RouterEncoding.re))
-
-(copy_files
- (files ../../react/js/RouterEngine.re))
-
-(copy_files
- (files ../../react/js/RouterEngine.rei))
-
-(copy_files
- (files ../../runtime/shared/RouterEngineRuntime.re))
-
-(copy_files
- (files ../../runtime/shared/RouterEngineRuntime.rei))
-
-(copy_files
- (files ../../runtime/shared/RouterRuntime.rei))
-
-(copy_files
- (files ../../runtime/shared/RouterTypes.re))
-
-(copy_files
- (files ../../runtime/shared/RouterPattern.re))
-
-(copy_files
- (files ../../runtime/shared/RouterPattern.rei))
-
-(copy_files
- (files ../../react/js/RouterSearch.re))
-
-(copy_files
- (files ../../react/js/RouterAnnouncer.re))
-
-(copy_files
- (files ../../react/js/RouterBlocker.re))
-
-(copy_files
- (files ../../react/js/RouterPolicy.re))
-
-(copy_files
- (files ../../react/js/RouterScroll.re))
-
-(copy_files
- (files ../../react/js/RouterViewTransition.re))
-
-(copy_files
- (files ../../react/shared/RouterSearchKey.re))
-
-(copy_files
- (files ../../react/js/RouterNavigationCache.re))
-
-(copy_files
- (files ../../react/js/RouterPrefetch.re))
-
-(copy_files
- (files ../../runtime/shared/RouterSearchParse.ml))
-
-(copy_files
- (files ../../runtime/shared/RouterUrl.ml))
+ (files
+  ../../runtime/shared/{Generated.re,Generated.rei,Pattern.re,Pattern.rei,RouterRuntime.rei,SearchParse.ml,Types.re,Url.ml}))
 
 (rule
  (deps

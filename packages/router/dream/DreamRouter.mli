@@ -9,7 +9,7 @@ val request : unit -> Dream.request option
 (** The request being handled. [routes], [createFromRequest] and [streamFunctionResponse] hold it for the whole
     response, including streaming, so route loaders, [~metadata], [~headers], server components and server functions
     read their own request after any [Lwt] wait, also when requests run concurrently. [None] outside a request. [routes]
-    and [createFromRequest] also open {!RouterServer.requestScope} around the response; a server function runs outside
+    and [createFromRequest] also open {!Router.Server.requestScope} around the response; a server function runs outside
     it. *)
 
 val get_header : string -> string option
@@ -87,7 +87,7 @@ val streamFunctionResponse :
 
     Installs an action-phase request context in which [get_header], [get_cookie], and [set_cookie] are available.
     Pending cookies are serialized as [Set-Cookie] response headers. If the action raises, pending cookies are
-    discarded. If it calls {!RouterServer.redirect}, the response keeps its cookies, carries [Router-Redirect: <href>]
+    discarded. If it calls {!Router.Server.redirect}, the response keeps its cookies, carries [Router-Redirect: <href>]
     and the result [null].
 
     @param debug enable action-response logging (default: false)
@@ -96,7 +96,7 @@ val streamFunctionResponse :
     @param request current Dream request *)
 
 val routes :
-  server:(React.element, 'error, 'context) RouterServer.t ->
+  server:(React.element, 'error, 'context) Router.Server.t ->
   context:(Dream.request -> 'context) ->
   actionHandler:(Dream.request -> Dream.response Lwt.t) ->
   ?lookup:(string -> ReactServerDOM.server_function option) ->
@@ -113,7 +113,7 @@ val routes :
     [GET] and [HEAD] run the router; a [HEAD] response has the same status and headers and no body. [POST] goes to
     [actionHandler] behind {!Dream.origin_referrer_check}: a [POST] whose [Origin] (or [Referer]) does not match [Host]
     answers 400. An RSC request with [Router-Prefetch: <level>] is a prefetch at that level (see
-    {!RouterEngine.ServerEngine.run}); a value that is not a level is ignored. [OPTIONS] answers 204 and any other
+    {!Router.Server.ServerEngine.run}); a value that is not a level is ignored. [OPTIONS] answers 204 and any other
     method answers 405, both with [Allow: GET, HEAD, OPTIONS, POST].
 
     @param server generated router server
@@ -124,8 +124,8 @@ val routes :
     @param lookup
       maps an action ID to a registered {!ReactServerDOM.server_function}. With it, a page form posted without
       JavaScript (multipart, no [ACTION_ID] header) runs its server function here and answers 303 to the page, 303 to
-      the destination given to {!RouterServer.redirect}, or the page rendered with its nearest error boundary when the
-      function fails (see {!RouterServer.formActionReply}). Cookies set by a failed function are dropped. Other [POST]s
+      the destination given to {!Router.Server.redirect}, or the page rendered with its nearest error boundary when the
+      function fails (see {!Router.Server.formActionReply}). Cookies set by a failed function are dropped. Other [POST]s
       go to [actionHandler]. Without it, every [POST] goes to [actionHandler]
     @param diagnosticId
       produce a safe identifier for an internal exception (default: 12 random bytes from {!Dream.random}, base64url)

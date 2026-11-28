@@ -80,11 +80,11 @@ Router.make(
     Router.redirect(
       ~path="/legacy/:workspaceId<WorkspaceId.t>/notes/:id<NoteId.t>",
       ~target=(~workspaceId, ~id, ~search, ()) =>
-      Router.Note.destination(
+      Routes.Note.destination(
         ~workspaceId,
         ~id,
         ~search=
-          Router.Note.search(
+          Routes.Note.search(
             ~page=search.page,
             ~searchText=?search.searchText,
             (),

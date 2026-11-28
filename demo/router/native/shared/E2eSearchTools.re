@@ -1,10 +1,10 @@
 [@react.client.component]
 let make = () => {
-  let (navigate, _) = Router.useNavigation();
-  let (search, _) = Router.E2eSearch.useSearch();
-  let updateSearch = Router.E2eSearch.useUpdateSearch();
+  let (navigate, _) = Routes.useNavigation();
+  let (search, _) = Routes.E2eSearch.useSearch();
+  let updateSearch = Routes.E2eSearch.useUpdateSearch();
   let%melange_only go = next =>
-    navigate(Router.E2eSearch.destination(~search=next, ())) |> ignore;
+    navigate(Routes.E2eSearch.destination(~search=next, ())) |> ignore;
   let%melange_only onPanel = _ =>
     go({
       ...search,
@@ -15,13 +15,13 @@ let make = () => {
       ...search,
       view: Some("v2"),
     });
-  let%melange_only append = (current: Router.E2eSearch.search) => {
+  let%melange_only append = (current: Routes.E2eSearch.search) => {
     ...current,
     panel: Some(Option.value(current.panel, ~default="") ++ "x"),
   };
   let%melange_only onBatch = _ => {
-    updateSearch(~history=Router.Navigation.Push, append) |> ignore;
-    updateSearch(~history=Router.Navigation.Push, append) |> ignore;
+    updateSearch(~history=Routes.Navigation.Push, append) |> ignore;
+    updateSearch(~history=Routes.Navigation.Push, append) |> ignore;
   };
   <div className="flex flex-row gap-2">
     <span id="client-panel">

@@ -1,15 +1,15 @@
 [@react.client.component]
 let make = () => {
-  let pending = RouterReact.useIsPending(Router.E2eSlow.destination());
+  let pending = Router.React.useIsPending(Routes.E2eSlow.destination());
   let active =
-    RouterReact.useIsActive(
-      ~activeWhen=RouterReact.Subtree,
-      Router.E2e.destination(),
+    Router.React.useIsActive(
+      ~activeWhen=Router.React.Subtree,
+      Routes.E2e.destination(),
     );
   let (clicks, setClicks) = RR.useStateValue(0);
-  let (_, updateSearch) = Router.useSearch();
+  let (_, updateSearch) = Routes.useSearch();
   let%melange_only onSearch = _ =>
-    updateSearch({ Router.text: Some("pending") }) |> ignore;
+    updateSearch({ Routes.text: Some("pending") }) |> ignore;
   <div className="flex flex-row gap-2">
     <span id="slow-pending">
       {React.string(pending ? "pending" : "idle")}

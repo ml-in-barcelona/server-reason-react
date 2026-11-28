@@ -1,1 +1,1 @@
-Router.make ~basePath:"/" [ Router.redirect ~path:"/old" ~target:(fun () -> Router.Note.destination ()) ~permanent:"yes" ]
+Router.make ~basePath:"/" [ Router.redirect ~path:"/old" ~target:(fun () -> Routes.Note.destination ()) ~permanent:"yes" ]

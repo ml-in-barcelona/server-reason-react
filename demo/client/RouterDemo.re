@@ -34,7 +34,7 @@ let pushNavigationError:
 ];
 
 let recordNavigationError =
-    ({ target, message, recovery }: RouterReact.navigationError) =>
+    ({ target, message, recovery }: Router.React.navigationError) =>
   pushNavigationError({
     "target": target,
     "message": message,
@@ -49,9 +49,9 @@ module ClientApp = {
   [@react.component]
   let make = () => {
     let initialElement = React.Experimental.usePromise(initialRSCModel);
-    <RouterReact.ClientOptions onNavigationError=recordNavigationError>
+    <Router.React.ClientOptions onNavigationError=recordNavigationError>
       initialElement
-    </RouterReact.ClientOptions>;
+    </Router.React.ClientOptions>;
   };
 };
 

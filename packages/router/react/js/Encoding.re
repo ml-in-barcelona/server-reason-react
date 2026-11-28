@@ -1,5 +1,5 @@
 type pattern =
-  | Pattern(RouterPattern.t);
+  | Pattern(Pattern.t);
 
 let encode = value =>
   try(Js.Global.encodeURIComponent(value)) {
@@ -26,7 +26,7 @@ let encodeSegment = value => {
 };
 
 let pattern = path =>
-  switch (RouterPattern.parseTemplate(path)) {
+  switch (Pattern.parseTemplate(path)) {
   | Ok(pattern) => Pattern(pattern)
   | Error(_) => invalid_arg("invalid generated route pattern " ++ path)
   };
@@ -73,7 +73,7 @@ let encodeSearch = search =>
 
 let destinationFromPattern = (~pattern, ~parameters, ~search) => {
   let Pattern(pattern) = pattern;
-  RouterTypes.renderDestination(
+  Types.renderDestination(
     ~pattern,
     ~parameters,
     ~search,
@@ -82,4 +82,4 @@ let destinationFromPattern = (~pattern, ~parameters, ~search) => {
   );
 };
 
-let withHash = RouterTypes.destinationWithHash(~encode);
+let withHash = Types.destinationWithHash(~encode);

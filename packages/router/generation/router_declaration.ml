@@ -137,9 +137,9 @@ let to_string_of_type ~loc name =
 
 let parser_of_type ~loc name =
   match String.split_on_char '.' name with
-  | [ "bool" ] -> Longident.parse "RouterEngine.SearchValues.parseBool"
-  | [ "int" ] -> Longident.parse "RouterEngine.SearchValues.parseInt"
-  | [ "string" ] -> Longident.parse "RouterEngine.SearchValues.parseString"
+  | [ "bool" ] -> Longident.parse "Router.Generated.SearchValues.parseBool"
+  | [ "int" ] -> Longident.parse "Router.Generated.SearchValues.parseInt"
+  | [ "string" ] -> Longident.parse "Router.Generated.SearchValues.parseString"
   | parts -> (
       match List.rev parts with
       | "t" :: module_parts when module_parts <> [] ->
@@ -150,15 +150,15 @@ let type_name_of_expression expression = longident_of_expression expression |> l
 let max_optional_segments = 5
 
 let pattern_of_path ~loc path =
-  match (RouterPattern.validUtf8 path, RouterPattern.parseTemplate path) with
+  match (Pattern.validUtf8 path, Pattern.parseTemplate path) with
   | false, _ | true, Error _ -> error ~loc "invalid route path %s" path
   | true, Ok pattern -> pattern
 
 let parameters_of_path ~loc path =
   let pattern = pattern_of_path ~loc path in
-  let optional = RouterPattern.optional pattern in
-  RouterPattern.parameters pattern
-  |> List.map (fun (parameter : RouterPattern.parameter) ->
+  let optional = Pattern.optional pattern in
+  Pattern.parameters pattern
+  |> List.map (fun (parameter : Pattern.parameter) ->
       let is_optional = List.mem parameter.name optional in
       match parameter.typeName with
       | "string..." ->
@@ -170,8 +170,8 @@ let parameters_of_path ~loc path =
             presence = (if is_optional then OptionalRest else Segment);
             typ;
             argument = typ;
-            parser = Longident.parse "RouterEngine.CatchAll.parse";
-            to_string = Longident.parse "RouterEngine.CatchAll.toString";
+            parser = Longident.parse "Router.Generated.CatchAll.parse";
+            to_string = Longident.parse "Router.Generated.CatchAll.toString";
             loc;
           }
       | type_name ->
@@ -264,8 +264,7 @@ let search_kind ~name expression =
           | _ -> error ~loc:key_expression.pexp_loc "~key takes a string literal, for example ~key:\"info-page\""
         in
         if String.equal key "" then error ~loc:key_expression.pexp_loc "search key must not be empty";
-        if not (RouterPattern.validUtf8 key) then
-          error ~loc:key_expression.pexp_loc "search key %S is not valid UTF-8" key;
+        if not (Pattern.validUtf8 key) then error ~loc:key_expression.pexp_loc "search key %S is not valid UTF-8" key;
         key
   in
   let type_name = type_name_of_expression type_expression in
@@ -299,8 +298,8 @@ let rec list_of_expression expression =
   | _ -> error ~loc:expression.pexp_loc "expected a route list"
 
 let join_path parent child =
-  match (RouterPattern.parseTemplate parent, RouterPattern.parseTemplate child) with
-  | Ok parent, Ok child -> RouterPattern.append parent child |> RouterPattern.toString
+  match (Pattern.parseTemplate parent, Pattern.parseTemplate child) with
+  | Ok parent, Ok child -> Pattern.append parent child |> Pattern.toString
   | _ -> invalid_arg "validated router paths failed to compose"
 
 let loader_attachment expression =
@@ -429,7 +428,7 @@ let rec node_of_expression ~address expression =
       | Some path -> string_of_expression path
       | None -> error ~loc:expression.pexp_loc "route requires ~path"
     in
-    let optional = List.length (RouterPattern.optional (pattern_of_path ~loc:expression.pexp_loc path)) in
+    let optional = List.length (Pattern.optional (pattern_of_path ~loc:expression.pexp_loc path)) in
     if optional > max_optional_segments then
       error ~loc:expression.pexp_loc
         "route path %s has %d optional segments, and a route can have at most %d because each one doubles the patterns \
@@ -453,13 +452,13 @@ let rec node_of_expression ~address expression =
       match argument (Labelled "path") arguments with Some path -> string_of_expression path | None -> "/"
     in
     let () =
-      match RouterPattern.parseTemplate local_path with
+      match Pattern.parseTemplate local_path with
       | Ok pattern
         when List.exists
-               (function RouterPattern.CatchAll _ -> true | Static _ | Parameter _ -> false)
-               (RouterPattern.segments pattern) ->
+               (function Pattern.CatchAll _ -> true | Static _ | Parameter _ -> false)
+               (Pattern.segments pattern) ->
           error ~loc:expression.pexp_loc "group path %s cannot contain a catch-all segment" local_path
-      | Ok pattern when RouterPattern.optional pattern <> [] ->
+      | Ok pattern when Pattern.optional pattern <> [] ->
           error ~loc:expression.pexp_loc "group path %s cannot contain an optional segment" local_path
       | Ok _ | Error _ -> ()
     in
@@ -485,7 +484,7 @@ let rec node_of_expression ~address expression =
       | Some path -> string_of_expression path
       | None -> error ~loc:expression.pexp_loc "redirect requires ~path"
     in
-    if RouterPattern.optional (pattern_of_path ~loc:expression.pexp_loc path) <> [] then
+    if Pattern.optional (pattern_of_path ~loc:expression.pexp_loc path) <> [] then
       error ~loc:expression.pexp_loc "redirect path %s cannot contain an optional segment" path;
     let target =
       match argument (Labelled "target") arguments with
@@ -512,8 +511,8 @@ let rec node_of_expression ~address expression =
 let root_search declaration = declaration.root.scope.search
 
 let shapes path =
-  match RouterPattern.parseTemplate path with
-  | Ok pattern -> RouterPattern.shapes pattern
+  match Pattern.parseTemplate path with
+  | Ok pattern -> Pattern.shapes pattern
   | Error _ -> invalid_arg "validated router path failed to parse"
 
 let keywords =
@@ -657,11 +656,11 @@ let endpoints declaration =
   let endpoint_loc = function Page route -> route.loc | RedirectTo redirect -> redirect.loc in
   let describe endpoint shape =
     let path = endpoint_path endpoint in
-    let shape = RouterPattern.toString shape in
+    let shape = Pattern.toString shape in
     if String.equal shape path then shape else shape ^ " (from " ^ path ^ ")"
   in
   let validate_shape (left, left_shape) (right, right_shape) =
-    match RouterPattern.relationship left_shape right_shape with
+    match Pattern.relationship left_shape right_shape with
     | Duplicate -> error ~loc:(endpoint_loc right) "duplicate route path %s" (describe right right_shape)
     | Ambiguous ->
         error ~loc:(endpoint_loc right) "ambiguous route patterns %s and %s" (describe left left_shape)
@@ -670,7 +669,7 @@ let endpoints declaration =
         match (left, right) with
         | Page _, Page _ ->
             let (prefix, prefix_shape), (pattern, pattern_shape) =
-              if List.length (RouterPattern.segments left_shape) < List.length (RouterPattern.segments right_shape) then
+              if List.length (Pattern.segments left_shape) < List.length (Pattern.segments right_shape) then
                 ((left, left_shape), (right, right_shape))
               else ((right, right_shape), (left, left_shape))
             in
@@ -685,10 +684,10 @@ let endpoints declaration =
     (fun (endpoint, shapes) ->
       List.iter
         (fun (left, right) ->
-          match RouterPattern.relationship left right with
+          match Pattern.relationship left right with
           | Duplicate | Ambiguous ->
               error ~loc:(endpoint_loc endpoint) "optional segments in %s make %s and %s ambiguous"
-                (endpoint_path endpoint) (RouterPattern.toString left) (RouterPattern.toString right)
+                (endpoint_path endpoint) (Pattern.toString left) (Pattern.toString right)
           | Distinct | CompatiblePrefix | IncompatiblePrefix -> ())
         (pairs shapes))
     expanded;
@@ -729,9 +728,8 @@ let declaration_of_expression expression =
       match argument (Labelled "basePath") arguments with
       | Some base_path -> (
           let base_path = string_of_expression base_path in
-          match (RouterPattern.validUtf8 base_path, RouterPattern.parse base_path) with
-          | true, Ok pattern when (not (String.equal base_path "")) && RouterPattern.parameters pattern = [] ->
-              base_path
+          match (Pattern.validUtf8 base_path, Pattern.parse base_path) with
+          | true, Ok pattern when (not (String.equal base_path "")) && Pattern.parameters pattern = [] -> base_path
           | false, _ | true, Ok _ | true, Error _ ->
               error ~loc:expression.pexp_loc "invalid router base path %s" base_path)
       | None -> error ~loc:expression.pexp_loc "Router.make requires ~basePath"

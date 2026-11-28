@@ -4,12 +4,11 @@ let reset = () => shouldNotFound := false;
 let notFound = () => shouldNotFound := true;
 
 let load =
-    (~teamId, ~search as _, ())
-    : Lwt.t(RouterRuntime.Loader.result(string, string)) =>
+    (~teamId, ~search as _, ()): Lwt.t(Router.Loader.result(string, string)) =>
   if (shouldNotFound^) {
-    Lwt.return(RouterRuntime.Loader.NotFound);
+    Lwt.return(Router.Loader.NotFound);
   } else {
     Lwt.return(
-      RouterRuntime.Loader.Data("member@" ++ WorkspaceId.to_string(teamId)),
+      Router.Loader.Data("member@" ++ WorkspaceId.to_string(teamId)),
     );
   };

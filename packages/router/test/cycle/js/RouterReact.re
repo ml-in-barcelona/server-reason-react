@@ -72,7 +72,7 @@ let updateSearchWith: updateSearchWith = (~owned, ~history as _=?, update) => {
   let values = update(searchValues^);
   searchUpdates := [(owned, values), ...searchUpdates^];
   searchValues :=
-    RouterEngine.SearchValues.update(~owned, ~values, searchValues^);
+    Generated.SearchValues.update(~owned, ~values, searchValues^);
   RouterRuntime.Navigation.Result.Canceled;
 };
 let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>

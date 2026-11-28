@@ -1,20 +1,6 @@
 (library
- (name router_native)
+ (name router)
  (public_name server-reason-react.router-native)
- (wrapped false)
- (private_modules
-  RouterEncoding
-  RouterEngineRuntime
-  RouterCatch
-  RouterErrorBoundary
-  RouterClientRoot
-  RouterOutlet
-  RouterPattern
-  RouterQuery
-  RouterSearchKey
-  RouterSearchParse
-  RouterTypes
-  RouterUrl)
  (libraries
   lwt
   server-reason-react.js
@@ -28,40 +14,9 @@
    server-reason-react.rsc-native.ppx)))
 
 (copy_files
- (files ../runtime/shared/RouterTypes.re))
+ (files
+  ../runtime/shared/{Types.re,RouterRuntime.rei,Pattern.re,Pattern.rei,SearchParse.ml,Url.ml,Generated.re,Generated.rei}))
 
 (copy_files
- (files ../runtime/shared/RouterRuntime.rei))
-
-(copy_files
- (files ../runtime/shared/RouterPattern.re))
-
-(copy_files
- (files ../runtime/shared/RouterPattern.rei))
-
-(copy_files
- (files ../react/shared/RouterReact.rei))
-
-(copy_files
- (files ../react/shared/RouterOutlet.re))
-
-(copy_files
- (files ../react/shared/RouterClientRoot.re))
-
-(copy_files
- (files ../react/shared/RouterSearchKey.re))
-
-(copy_files
- (files ../runtime/shared/RouterSearchParse.ml))
-
-(copy_files
- (files ../react/shared/RouterErrorBoundary.re))
-
-(copy_files
- (files ../runtime/shared/RouterUrl.ml))
-
-(copy_files
- (files ../runtime/shared/RouterEngineRuntime.re))
-
-(copy_files
- (files ../runtime/shared/RouterEngineRuntime.rei))
+ (files
+  ../react/shared/{RouterReact.rei,Outlet.re,ClientRoot.re,SearchKey.re,ErrorBoundary.re}))

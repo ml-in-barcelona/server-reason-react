@@ -1,19 +1,15 @@
-include RouterEngineRuntime
+include Generated
 
 module Path = struct
-  type segment = RouterPattern.segment =
-    | Static of string
-    | Parameter of RouterPattern.parameter
-    | CatchAll of { name : string }
-
+  type segment = Pattern.segment = Static of string | Parameter of Pattern.parameter | CatchAll of { name : string }
   type error = MalformedEscape of string | EncodedSlash of string | InvalidPath of string
 
   let decode_segment pathname ~start ~stop =
-    match RouterUrl.decodeSegmentRange pathname ~start ~stop with
+    match Url.decodeSegmentRange pathname ~start ~stop with
     | Ok segment -> Ok segment
-    | Error Malformed -> Error (MalformedEscape (RouterUrl.slice pathname start stop))
-    | Error EncodedSlash -> Error (EncodedSlash (RouterUrl.slice pathname start stop))
-    | Error InvalidSegment -> Error (InvalidPath (RouterUrl.slice pathname start stop))
+    | Error Malformed -> Error (MalformedEscape (Url.slice pathname start stop))
+    | Error EncodedSlash -> Error (EncodedSlash (Url.slice pathname start stop))
+    | Error InvalidSegment -> Error (InvalidPath (Url.slice pathname start stop))
 
   let rec decode_segments pathname decoded error stop =
     let slash = String.rindex_from pathname (stop - 1) '/' in
@@ -40,13 +36,13 @@ module Path = struct
       | Error _ -> false
       | Ok segments -> (
           let decoded = match segments with [] -> "/" | _ -> "/" ^ String.concat "/" segments in
-          match RouterPattern.parse decoded with
+          match Pattern.parse decoded with
           | Ok pattern ->
-              RouterPattern.parameters pattern = []
+              Pattern.parameters pattern = []
               && String.equal pathname
                    (match segments with
                    | [] -> "/"
-                   | _ -> "/" ^ String.concat "/" (List.map RouterPattern.encodeStaticSegment segments))
+                   | _ -> "/" ^ String.concat "/" (List.map Pattern.encodeStaticSegment segments))
           | Error _ -> false)
 
   let stripBasePath ~basePath pathname =
@@ -87,27 +83,27 @@ module Route = struct
   type t = {
     id : string;
     path : string;
-    pattern : RouterPattern.t;
+    pattern : Pattern.t;
     segments : Path.segment list;
     parameter_names : string list;
     specificity : int;
   }
 
   let make ~id ~path =
-    match (RouterPattern.validUtf8 path, RouterPattern.parse path) with
+    match (Pattern.validUtf8 path, Pattern.parse path) with
     | false, _ -> invalid_arg ("invalid route path " ^ path)
     | true, Ok pattern ->
-        let segments = RouterPattern.segments pattern in
+        let segments = Pattern.segments pattern in
         let parameter_names =
           List.fold_right
             (fun segment names ->
               match segment with
               | Path.Static _ -> names
-              | Parameter parameter -> parameter.RouterPattern.name :: names
+              | Parameter parameter -> parameter.Pattern.name :: names
               | CatchAll { name } -> name :: names)
             segments []
         in
-        { id; path; pattern; segments; parameter_names; specificity = RouterPattern.specificity pattern }
+        { id; path; pattern; segments; parameter_names; specificity = Pattern.specificity pattern }
     | true, Error _ -> invalid_arg ("invalid route path " ^ path)
 
   let id route = route.id
@@ -141,7 +137,7 @@ module Registry = struct
           match
             List.find_map
               (fun other ->
-                match RouterPattern.relationship route.Route.pattern other.Route.pattern with
+                match Pattern.relationship route.Route.pattern other.Route.pattern with
                 | Duplicate -> Some (DuplicatePath route.Route.path)
                 | Ambiguous -> Some (AmbiguousPattern (route.Route.path, other.Route.path))
                 | Distinct | CompatiblePrefix | IncompatiblePrefix -> None)
@@ -268,9 +264,9 @@ end
 
 module Search = struct
   type t = (string * string list) list
-  type error = RouterQuery.error = QueryTooLong
+  type error = Query.error = QueryTooLong
 
-  let parse = RouterQuery.parse
+  let parse = Query.parse
   let values search name = match List.assoc_opt name search with Some values -> values | None -> []
   let unknown search ~owned = List.filter (fun (name, _) -> not (List.exists (String.equal name) owned)) search
 end
@@ -955,11 +951,11 @@ module Server = struct
   let fingerprint server = EndpointRegistry.fingerprint server.registry
 
   let clientRoot ?pageCacheCapacity server ~initial ~metadata ~children =
-    RouterClientRoot.make
-      (RouterClientRoot.makeProps ~initial ~protocolVersion:server.protocol_version
-         ~registryFingerprint:(fingerprint server) ~basePath:server.base_path ?pageCacheCapacity
-         ?pageCacheMaxAge:server.page_cache_max_age ~routes:(routes server) ~interceptLinks:server.intercept_links
-         ~viewTransitions:server.view_transitions ~metadata ~children ())
+    ClientRoot.make
+      (ClientRoot.makeProps ~initial ~protocolVersion:server.protocol_version ~registryFingerprint:(fingerprint server)
+         ~basePath:server.base_path ?pageCacheCapacity ?pageCacheMaxAge:server.page_cache_max_age
+         ~routes:(routes server) ~interceptLinks:server.intercept_links ~viewTransitions:server.view_transitions
+         ~metadata ~children ())
 
   let run server ~diagnosticId ?revision ?prefetch ?actionError ~context request =
     ServerEngine.run ~registry:server.registry ~basePath:server.base_path ~trailingSlash:server.trailing_slash

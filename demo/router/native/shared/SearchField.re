@@ -1,6 +1,6 @@
 [@react.client.component]
 let make = () => {
-  let ({ Router.text }, updateSearch) = Router.useSearch();
+  let ({ Routes.text }, updateSearch) = Routes.useSearch();
   let routerText = text |> Option.value(~default="");
   let (text, setText) =
     React.Experimental.useOptimistic(routerText, (_current, next) => next);
@@ -16,7 +16,7 @@ let make = () => {
     let next = nextText == "" ? None : Some(nextText);
     startSearching(() => {
       setText(nextText);
-      let _ = updateSearch({ Router.text: next });
+      let _ = updateSearch({ Routes.text: next });
       ();
     });
   };

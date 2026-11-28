@@ -1,1 +1,1 @@
-let _ : (unit, string) RouterRuntime.Loader.result = RouterRuntime.Loader.Redirect (Router.Note.destination ~id:1 ())
+let _ : (unit, string) Router.Loader.result = Router.Loader.Redirect (Routes.Note.destination ~id:1 ())

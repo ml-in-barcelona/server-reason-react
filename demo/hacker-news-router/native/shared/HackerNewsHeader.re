@@ -1,8 +1,8 @@
 [@react.client.component]
 let make = () => {
-  let route = Router.useRoute();
-  let ({ Router.text }, _) = Router.useSearch();
-  let (navigate, _) = Router.useNavigation();
+  let route = Routes.useRoute();
+  let ({ Routes.text }, _) = Routes.useSearch();
+  let (navigate, _) = Routes.useNavigation();
   let routerText = text |> Option.value(~default="");
   let (text, setText) = RR.useStateValue(routerText);
   let (_, startSearching) = React.useTransition();
@@ -36,7 +36,7 @@ let make = () => {
 
   React.useEffect(() =>
     installNavigation(href => {
-      navigate(Router.unsafeDestination(href)) |> ignore
+      navigate(Routes.unsafeDestination(href)) |> ignore
     })
   );
 
@@ -57,60 +57,60 @@ let make = () => {
 
   let%melange_only onSubmit = event => {
     React.Event.Form.preventDefault(event);
-    let search = { Router.text: text == "" ? None : Some(text) };
+    let search = { Routes.text: text == "" ? None : Some(text) };
     let destination =
       switch (route) {
-      | Some(Router.New) => Router.New.destination(~search, ())
-      | Some(Router.Best) => Router.Best.destination(~search, ())
-      | Some(Router.Ask) => Router.Ask.destination(~search, ())
-      | Some(Router.Show) => Router.Show.destination(~search, ())
-      | Some(Router.Jobs) => Router.Jobs.destination(~search, ())
-      | Some(Router.Top)
-      | Some(Router.Story(_))
-      | None => Router.Top.destination(~search, ())
+      | Some(Routes.New) => Routes.New.destination(~search, ())
+      | Some(Routes.Best) => Routes.Best.destination(~search, ())
+      | Some(Routes.Ask) => Routes.Ask.destination(~search, ())
+      | Some(Routes.Show) => Routes.Show.destination(~search, ())
+      | Some(Routes.Jobs) => Routes.Jobs.destination(~search, ())
+      | Some(Routes.Top)
+      | Some(Routes.Story(_))
+      | None => Routes.Top.destination(~search, ())
       };
     startSearching(() => navigate(destination) |> ignore);
   };
 
   <header className="hn-header">
     <div className="hn-header-inner">
-      <Router.Top className="hn-brand">
+      <Routes.Top className="hn-brand">
         <span className="hn-brand-label"> {React.string("HN in RSC")} </span>
         <span className="hn-brand-subtitle">
           {React.string("server-reason-react")}
         </span>
-      </Router.Top>
+      </Routes.Top>
       <nav className="hn-nav" ariaLabel="Hacker News feeds">
-        <Router.Top
+        <Routes.Top
           className="hn-nav-link"
-          ariaCurrent={route == Some(Router.Top) ? "page" : "false"}>
+          ariaCurrent={route == Some(Routes.Top) ? "page" : "false"}>
           {React.string("top.md")}
-        </Router.Top>
-        <Router.New
+        </Routes.Top>
+        <Routes.New
           className="hn-nav-link"
-          ariaCurrent={route == Some(Router.New) ? "page" : "false"}>
+          ariaCurrent={route == Some(Routes.New) ? "page" : "false"}>
           {React.string("new.md")}
-        </Router.New>
-        <Router.Best
+        </Routes.New>
+        <Routes.Best
           className="hn-nav-link"
-          ariaCurrent={route == Some(Router.Best) ? "page" : "false"}>
+          ariaCurrent={route == Some(Routes.Best) ? "page" : "false"}>
           {React.string("best.md")}
-        </Router.Best>
-        <Router.Ask
+        </Routes.Best>
+        <Routes.Ask
           className="hn-nav-link"
-          ariaCurrent={route == Some(Router.Ask) ? "page" : "false"}>
+          ariaCurrent={route == Some(Routes.Ask) ? "page" : "false"}>
           {React.string("ask.md")}
-        </Router.Ask>
-        <Router.Show
+        </Routes.Ask>
+        <Routes.Show
           className="hn-nav-link"
-          ariaCurrent={route == Some(Router.Show) ? "page" : "false"}>
+          ariaCurrent={route == Some(Routes.Show) ? "page" : "false"}>
           {React.string("show.md")}
-        </Router.Show>
-        <Router.Jobs
+        </Routes.Show>
+        <Routes.Jobs
           className="hn-nav-link"
-          ariaCurrent={route == Some(Router.Jobs) ? "page" : "false"}>
+          ariaCurrent={route == Some(Routes.Jobs) ? "page" : "false"}>
           {React.string("jobs.md")}
-        </Router.Jobs>
+        </Routes.Jobs>
       </nav>
       <div className="hn-tools">
         <form className="hn-search" role="search" onSubmit>

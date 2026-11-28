@@ -11,7 +11,7 @@ let render = (~workspaceId, ~id, ~search, ~workspace, ~noteAccess) =>
       ++ ":"
       ++ Int.to_string(noteAccess)
       ++ ":"
-      ++ Router.Note.href(~workspaceId, ~id, ~search, ()),
+      ++ Routes.Note.href(~workspaceId, ~id, ~search, ()),
     );
   };
 
@@ -20,7 +20,7 @@ let make =
     (
       ~workspaceId: WorkspaceId.t,
       ~id: NoteId.t,
-      ~search: Router.Note.search,
+      ~search: Routes.Note.search,
       ~workspace: string,
       ~noteAccess: int,
     ) =>
@@ -32,7 +32,7 @@ module Edit = {
       (
         ~workspaceId: WorkspaceId.t,
         ~id: NoteId.t,
-        ~search: Router.EditNote.search,
+        ~search: Routes.EditNote.search,
         ~workspace: string,
         ~noteAccess: int,
       ) =>
@@ -40,7 +40,7 @@ module Edit = {
       ~workspaceId,
       ~id,
       ~search=
-        Router.Note.search(
+        Routes.Note.search(
           ~page=search.page,
           ~searchText=?search.searchText,
           ~filter=?search.filter,

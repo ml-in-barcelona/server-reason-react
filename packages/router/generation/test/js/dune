@@ -1,16 +1,16 @@
 (library
  (name router_patterns_js)
  (modules
+  Routes
   Router
-  RouterPattern
+  Pattern
   RouterReact
-  RouterEncoding
-  RouterEngine
-  RouterEngineRuntime
+  Encoding
+  Generated
   RouterRuntime
-  RouterTransaction
-  RouterTypes
-  RouterUrl
+  Transaction
+  Types
+  Url
   SearchJsx)
  (modes melange)
  (wrapped false)
@@ -37,46 +37,14 @@
    (run node %{test}))))
 
 (copy_files
- (files ../Router.{re,rei}))
+ (files ../Routes.{re,rei}))
 
 (copy_files
  (files ../../../test/cycle/js/RouterReact.re))
 
 (copy_files
- (files ../../../react/js/RouterRuntime.re))
+ (files ../../../react/js/{Router.re,RouterRuntime.re,Encoding.re}))
 
 (copy_files
- (files ../../../react/js/RouterEncoding.re))
-
-(copy_files
- (files ../../../react/js/RouterEngine.re))
-
-(copy_files
- (files ../../../react/js/RouterEngine.rei))
-
-(copy_files
- (files ../../../runtime/shared/RouterEngineRuntime.re))
-
-(copy_files
- (files ../../../runtime/shared/RouterEngineRuntime.rei))
-
-(copy_files
- (files ../../../runtime/shared/RouterRuntime.rei))
-
-(copy_files
- (files ../../../runtime/shared/RouterTypes.re))
-
-(copy_files
- (files ../../../runtime/shared/RouterPattern.re))
-
-(copy_files
- (files ../../../runtime/shared/RouterPattern.rei))
-
-(copy_files
- (files ../../../runtime/shared/RouterTransaction.re))
-
-(copy_files
- (files ../../../runtime/shared/RouterTransaction.rei))
-
-(copy_files
- (files ../../../runtime/shared/RouterUrl.ml))
+ (files
+  ../../../runtime/shared/{Generated.re,Generated.rei,RouterRuntime.rei,Types.re,Pattern.re,Pattern.rei,Transaction.re,Transaction.rei,Url.ml}))

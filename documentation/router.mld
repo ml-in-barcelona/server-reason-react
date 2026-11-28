@@ -41,7 +41,7 @@ route constructor or link helper to the generated application API:
 {[
 Router.redirect(
   ~path="/old-notes/:id<NoteId.t>",
-  ~target=(~id, ()) => Router.Note.destination(~id, ()),
+  ~target=(~id, ()) => Routes.Note.destination(~id, ()),
 )
 ]}
 
@@ -55,7 +55,7 @@ including those inherited from parent groups, and its search record as
 [~search]. Redirects inside groups inherit their path schema, but do not run
 group loaders or attachments. The search record has the root parameters and
 the redirect's own. Without its own parameters it has the type
-[Router.search]. With its own parameters, its type is local to the registry,
+[Routes.search]. With its own parameters, its type is local to the registry,
 so build a route's record from its fields:
 
 {[
@@ -63,17 +63,17 @@ Router.redirect(
   ~path="/old-search",
   ~search={ q: Router.Search.optional(string) },
   ~target=(~search, ()) =>
-    Router.Home.destination(~search=Router.Home.search(~text=?search.q, ()), ()),
+    Routes.Home.destination(~search=Routes.Home.search(~text=?search.q, ()), ()),
 )
 ]}
 
-Use [Router.unsafeDestination] when the target is outside the generated route
+Use [Routes.unsafeDestination] when the target is outside the generated route
 manifest or must preserve a legacy URL exactly:
 
 {[
 Router.redirect(
   ~path="/docs",
-  ~target=() => Router.unsafeDestination("https://docs.example.com"),
+  ~target=() => Routes.unsafeDestination("https://docs.example.com"),
 )
 ]}
 
@@ -92,7 +92,7 @@ each module:
   loaders. See "Loaders".
 - [~error] resolves a boundary component, at the root as on groups and routes.
 - [~errorStatus], on [Router.make] only, is a function from an application
-  error to a [Router.Status.t]. Without it, an application error answers 500.
+  error to a [Routes.Status.t]. Without it, an application error answers 500.
 - [~context], on [Router.make] only, names the type of the request context
   that loaders, [~metadata] and [~headers] receive. See "Request context"
   under "Loaders".
@@ -119,9 +119,9 @@ Router.group(
 ]}
 
 Every generated destination carries its route's level, so the client reads it
-without a request: [RouterRuntime.prefetchLevel(Router.Settings.destination())]
+without a request: [Router.prefetchLevel(Routes.Settings.destination())]
 is [Viewport]. Other destinations are [Intent];
-[RouterRuntime.withPrefetch] sets a level on one. [RouterRuntime.PrefetchLevel]
+[Router.withPrefetch] sets a level on one. [Router.PrefetchLevel]
 has [toString] and [fromString] for the lower-case names [off], [intent],
 [viewport] and [idle], and [compare], which orders the levels by eagerness.
 
@@ -131,9 +131,9 @@ answers 204 with [Router-Prefetch-Refused: <route level>] and runs no loader.
 Otherwise it answers exactly as it answers the navigation. Every navigation
 reply carries [Vary: Accept, Router-Prefetch], so a shared cache never
 answers a prefetch with a stored navigation or the other way round. A path
-that matches no route answers as a navigation does. [RouterServer.parseRequest]
-reads the header's level into the request that [RouterServer.run] takes. A refusal is the outcome [PrefetchRefused(level)], and
-[RouterServer.reply] turns it into the 204. [DreamRouter] does this for RSC
+that matches no route answers as a navigation does. [Router.Server.parseRequest]
+reads the header's level into the request that [Router.Server.run] takes. A refusal is the outcome [PrefetchRefused(level)], and
+[Router.Server.reply] turns it into the 204. [DreamRouter] does this for RSC
 requests and ignores a header value that is not a level.
 
 {2 Names and labels}
@@ -144,7 +144,7 @@ Each route name must be unique. A route name cannot be [Status], [Loader],
 modules of the generated module, nor [Some] or [None], which the generated
 code uses as constructors. Any other name works, including the name of a
 module that the generated code uses, such as [Stdlib], [React] or
-[RouterRuntime].
+[Router].
 
 Path parameter names and loader result labels become labelled arguments of
 the generated helpers and of the page, layout, loader and boundary functions.
@@ -238,7 +238,7 @@ For example, with [/docs/:rest?<string...>], [/docs/:topic<string>], and
 
 Precedence applies to hrefs too. A parameter value that equals a static
 segment of another route produces that route's pathname. With [/notes/new] and
-[/notes/:id<string>], [Router.Note.href(~id="new", ())] gives [/notes/new],
+[/notes/:id<string>], [Routes.Note.href(~id="new", ())] gives [/notes/new],
 which opens the [/notes/new] route, not the note. The router does not use a
 parameter's type to choose a route, so an [int] parameter is not safe from it
 either: [/items/:id<int>] next to [/items/7] sends [~id=7] to [/items/7]. Keep
@@ -296,7 +296,7 @@ For a value from user input, such as free text, use [tryDestination] or
 [Error(message)] instead of raising:
 
 {[
-switch (Router.Topic.tryHref(~name=text, ())) {
+switch (Routes.Topic.tryHref(~name=text, ())) {
 | Ok(href) => <a href> {React.string(text)} </a>
 | Error(_) => React.string(text)
 };
@@ -357,16 +357,16 @@ change changes the registry fingerprint.
 
 The generator turns the search parameters into records that hold decoded
 values: [required(t)] is [t], [optional(t)] is [option(t)], [default(t, d)]
-is [t] and [many(t)] is [list(t)]. [Router.search] holds the root parameters.
-Each route with search parameters has [Router.Route.search], with the root
+is [t] and [many(t)] is [list(t)]. [Routes.search] holds the root parameters.
+Each route with search parameters has [Routes.Route.search], with the root
 parameters followed by the route's own. A route without its own parameters
-re-exports [Router.search], so a [Router.useSearch] record passes to it as
+re-exports [Routes.search], so a [Routes.useSearch] record passes to it as
 is. A route that adds parameters has its own type: build it with the
 generated constructor, which takes each parameter as a labelled argument,
 with optional ones as [?name]:
 
 {[
-Router.SiteInspector.search(~target="example.com", ())
+Routes.SiteInspector.search(~target="example.com", ())
 ]}
 
 Generated functions and route components take the record as [?search], or
@@ -375,25 +375,25 @@ parameter at its default. A route without search parameters takes no
 [search] argument:
 
 {[
-<Router.SiteInspector target="_blank" search={Router.SiteInspector.search(~target="example.com", ())}>
+<Routes.SiteInspector target="_blank" search={Routes.SiteInspector.search(~target="example.com", ())}>
   children
-</Router.SiteInspector>
+</Routes.SiteInspector>
 
-Router.Home.href(~search={text: Some("notes")}, ())
+Routes.Home.href(~search={text: Some("notes")}, ())
 ]}
 
 A record literal lists every field, root fields included. Inside a JSX prop,
 it needs the generated interface, because the component's props function
-does not carry the field types. Generate [Router.mli] with
-[--mode interface] next to [Router.ml], as in the Libraries section. Without
-it, qualify one field ([{Router.Home.text: None}]) or use the constructor.
+does not carry the field types. Generate [Routes.mli] with
+[--mode interface] next to [Routes.ml], as in the Libraries section. Without
+it, qualify one field ([{Routes.Home.text: None}]) or use the constructor.
 
 Each search type also has [search_to_rsc] and [search_of_rsc], so a client
 component can take a search record as a prop:
 
 {[
 [@react.client.component]
-let make = (~search: Router.SiteInspector.search) =>
+let make = (~search: Routes.SiteInspector.search) =>
   <span> {React.string(search.target)} </span>;
 ]}
 
@@ -425,36 +425,36 @@ read it: it asks the server, and shows the same page as a document load.
 Each route is a component and owns its typed helpers:
 
 {[
-<Router.Note id search> children </Router.Note>
+<Routes.Note id search> children </Routes.Note>
 
-let destination = Router.Note.destination(~id, ())
-let href = Router.Note.href(~id, ())
+let destination = Routes.Note.destination(~id, ())
+let href = Routes.Note.href(~id, ())
 
-switch Router.useRoute() {
-| Some(Router.Note({id})) => React.string(NoteId.to_string(id))
+switch Routes.useRoute() {
+| Some(Routes.Note({id})) => React.string(NoteId.to_string(id))
 | _ => React.null
 }
 ]}
 
-[Router.useRoute] returns the active route as a generated variant with decoded
+[Routes.useRoute] returns the active route as a generated variant with decoded
 path parameters. It returns [None] when no route matched, and when the route id
 or its parameters do not decode, which happens only when the client and the
 server disagree on the manifest. It never raises.
 
-[Router.useMatches] returns every active route, outermost first, decoded the
+[Routes.useMatches] returns every active route, outermost first, decoded the
 same way: the matched route and each route whose path is a prefix of it. A
-match that does not decode is left out. [RouterReact.useMatches] returns them
+match that does not decode is left out. [Router.React.useMatches] returns them
 undecoded, as route ids and string parameters.
 
-[Router.useActiveSearch] returns the active route with its search record,
-without naming the route. [Router.ActiveSearch.t] has one constructor per
+[Routes.useActiveSearch] returns the active route with its search record,
+without naming the route. [Routes.ActiveSearch.t] has one constructor per
 route, with the route's search record when the route has search parameters:
 
 {[
 let scrollKey =
-  switch (Router.useActiveSearch()) {
-  | Some(Router.ActiveSearch.Results(search)) => string_of_int(search.page)
-  | Some(Router.ActiveSearch.Note(_)) => "note"
+  switch (Routes.useActiveSearch()) {
+  | Some(Routes.ActiveSearch.Results(search)) => string_of_int(search.page)
+  | Some(Routes.ActiveSearch.Note(_)) => "note"
   | Some(_)
   | None => ""
   };
@@ -464,15 +464,15 @@ It returns [None] when no route matched, and when the route's record has a
 [required] parameter that the URL lacks.
 
 The generated module also re-exports [useLocation], [useIsCurrent],
-[useBlocker] and [useInvalidate] from [RouterReact], so an application can use
-[Router] for every hook.
+[useBlocker] and [useInvalidate] from [Router.React], so an application can use
+[Routes] for every hook.
 
 Every generated [destination], [href], and route component also takes
 [?hash: string]. The router percent-encodes the value like a search value and
 puts it after [#], after the search. An empty value adds no fragment:
 
 {[
-Router.Note.href(~id, ~hash="comments", ()) /* "/notes/42#comments" */
+Routes.Note.href(~id, ~hash="comments", ()) /* "/notes/42#comments" */
 ]}
 
 A navigation keeps the hash of the destination in the URL. The request to the
@@ -480,7 +480,7 @@ server does not include it.
 
 {2 Navigation}
 
-[Router.useNavigation] returns the imperative navigate function and the
+[Routes.useNavigation] returns the imperative navigate function and the
 current navigation status. The navigate function is the same value for the
 provider's lifetime, so it is safe in [React.useCallback] or [React.useEffect]
 dependencies. So are the update functions of [useSearch], [useUpdateHash] and
@@ -488,14 +488,14 @@ dependencies. So are the update functions of [useSearch], [useUpdateHash] and
 while its component stays mounted:
 
 {[
-let (navigate, status) = Router.useNavigation();
+let (navigate, status) = Routes.useNavigation();
 
 let onSelect = id =>
-  navigate(Router.Note.destination(~id, ())) |> ignore;
+  navigate(Routes.Note.destination(~id, ())) |> ignore;
 
 let isPending =
   switch (status) {
-  | Router.Navigation.Loading(_) => true
+  | Routes.Navigation.Loading(_) => true
   | Idle
   | Failed(_) => false
   };
@@ -531,12 +531,12 @@ new content suspends then shows its fallback. When the user prefers reduced
 motion ([prefers-reduced-motion: reduce]), the provider runs no view
 transition and renders the new page in a transition.
 
-[RouterReact.useIsPending destination] is true while a navigation to that
+[Router.React.useIsPending destination] is true while a navigation to that
 destination is in flight, until its page is on screen. It takes the same
 [~activeWhen] as [useIsActive] (see Links), [Route] by default:
 
 {[
-let pending = RouterReact.useIsPending(Router.Results.destination());
+let pending = Router.React.useIsPending(Routes.Results.destination());
 <span> {pending ? React.string("Loading results") : React.null} </span>
 ]}
 
@@ -603,15 +603,15 @@ redirects adds one entry. After five redirects in a row, or for any other
 [http:] or [https:] location, the client loads the location as a document. A
 location with another scheme, such as [javascript:], fails the navigation.
 
-[RouterReact.ClientOptions] holds the settings that only the browser uses.
+[Router.React.ClientOptions] holds the settings that only the browser uses.
 Wrap the element your client entry hydrates with it:
 
 {@reason[
 ReactDOM.Client.hydrateRoot(
   root,
-  <RouterReact.ClientOptions onNavigationError=report>
+  <Router.React.ClientOptions onNavigationError=report>
     <App />
-  </RouterReact.ClientOptions>,
+  </Router.React.ClientOptions>,
 );
 ]}
 
@@ -623,7 +623,7 @@ is for development tools; the router behaves the same without it.
 
 {3 Navigation cache}
 
-[RouterReact.Provider ~pageCacheCapacity] keeps the navigation responses of
+[Router.React.Provider ~pageCacheCapacity] keeps the navigation responses of
 up to that many pages. The default is [30]. The cache keeps the response
 bytes, not React elements, and decodes them again on each use. Entries are
 kept apart by protocol version and registry fingerprint. Pass
@@ -652,12 +652,12 @@ page that the server rendered first has no stored response, so a patch on top
 of it is not stored. A cached page restores its scroll position like any other
 Back or Forward.
 
-[RouterReact.useInvalidate ()] returns a function that drops entries:
+[Router.React.useInvalidate ()] returns a function that drops entries:
 
 {[
-let invalidate = RouterReact.useInvalidate();
+let invalidate = Router.React.useInvalidate();
 invalidate(All);
-invalidate(Prefix(Router.Note.destination(~id, ())));
+invalidate(Prefix(Routes.Note.destination(~id, ())));
 ]}
 
 [Prefix destination] drops the destination's path and every path below it,
@@ -669,7 +669,7 @@ other changes that cached pages show.
 
 {3 Redirects from server functions}
 
-A server function that ends with [RouterServer.redirect destination]
+A server function that ends with [Router.Server.redirect destination]
 answers a JavaScript call with a [Router-Redirect] header. Pass
 [ReactServerDOMEsbuild.fetchCallServer ()] as the [callServer] of the
 bootstrap; it posts each call (to [/] by default, or to [~url]) and reports
@@ -745,7 +745,7 @@ announce the new page.
 
 {3 View transitions}
 
-[RouterReact.Provider ~viewTransitions=true] commits each content navigation
+[Router.React.Provider ~viewTransitions=true] commits each content navigation
 inside [document.startViewTransition] when the browser supports it. During the
 transition, [<html>] has [data-router-nav] set to [push], [replace], [back] or
 [forward], for direction-specific CSS:
@@ -761,12 +761,12 @@ transition, and the page shows the newest content. The default is [false].
 
 {3 Blocking navigation}
 
-[RouterReact.useBlocker shouldBlock] holds navigations while [shouldBlock] is
+[Router.React.useBlocker shouldBlock] holds navigations while [shouldBlock] is
 true, for example a form with unsaved changes. It returns [Unblocked] or
 [Blocked {target; action; proceed; cancel}]:
 
 {[
-switch (RouterReact.useBlocker(hasUnsavedChanges)) {
+switch (Router.React.useBlocker(hasUnsavedChanges)) {
 | Unblocked => React.null
 | Blocked({proceed, cancel, _}) => <ConfirmLeave onLeave=proceed onStay=cancel />
 };
@@ -792,31 +792,31 @@ reload or tab close while a blocker is true shows the browser's
 
 {2 Search updates}
 
-[Router.useSearch] returns the decoded root search record and its update
+[Routes.useSearch] returns the decoded root search record and its update
 function, which takes a whole record:
 
 {[
-let (search, updateSearch) = Router.useSearch();
+let (search, updateSearch) = Routes.useSearch();
 
 let onChange = value => updateSearch({...search, text: Some(value)}) |> ignore;
 ]}
 
 A route that adds its own search parameters also has
-[Router.Route.useSearch]. It returns the route's record, with the root fields
+[Routes.Route.useSearch]. It returns the route's record, with the root fields
 and the route's own, decoded from the current URL with the same rules as the
 server: a value that its parser rejects reads as [None] for an [optional]
 parameter and as the default for a [default] one. Its update function owns
 both sets of names:
 
 {[
-let (search, updateSearch) = Router.Results.useSearch();
+let (search, updateSearch) = Routes.Results.useSearch();
 
 let next = () => updateSearch({...search, page: search.page + 1}) |> ignore;
 ]}
 
 It reads the current URL whichever route is active, so call it from the
 route's own components. A route without its own parameters shares
-[Router.search] and [Router.useSearch]. On the server, both hooks read the
+[Routes.search] and [Routes.useSearch]. On the server, both hooks read the
 location the page renders for.
 
 When the record has a [required] parameter, the hook returns
@@ -831,13 +831,13 @@ instead of calling [updateSearch].
 
 The update function takes a whole record built from the record of the last
 render. Two updates in one event handler then both start from the same record,
-and the second drops the first one's change. [Router.useUpdateSearch] and
-[Router.Route.useUpdateSearch] return a function that takes the update as a
+and the second drops the first one's change. [Routes.useUpdateSearch] and
+[Routes.Route.useUpdateSearch] return a function that takes the update as a
 function of the latest record instead, including updates made earlier in the
 same task:
 
 {[
-let updateSearch = Router.Results.useUpdateSearch();
+let updateSearch = Routes.Results.useUpdateSearch();
 
 let onClear = () => {
   updateSearch(search => {...search, page: 1}) |> ignore;
@@ -850,7 +850,7 @@ function takes [option(search)], as [useSearch] returns it, and returns a
 whole record. A second [Push] search update in the same task, from any
 of these functions or from a shallow [navigate] (see below), replaces the entry
 the first one pushed, so one handler adds one history entry.
-[RouterReact.useUpdateSearchWith] is the untyped form: it takes [~owned]
+[Router.React.useUpdateSearchWith] is the untyped form: it takes [~owned]
 names and a function from every current name and its values to the values of
 the owned names.
 
@@ -873,13 +873,13 @@ commits the URL like [updateSearch], with the destination's search and hash,
 and its [~history]. It is not held by [useBlocker]. Any other difference still
 asks the server. The server still receives shallow parameters on every
 request and passes them to loaders and pages, so a document load renders
-them. [RouterEngine.shallowSearch destination] lists the URL keys of a
+them. [Router.Generated.shallowSearch destination] lists the URL keys of a
 destination's shallow parameters. A plain anchor carries no destination, so
 its clicks always ask the server.
 
-[Router.useUpdateHash] commits hash-only changes without a request.
+[Routes.useUpdateHash] commits hash-only changes without a request.
 
-[RouterReact.useLocation] returns the committed location: [pathname], [search]
+[Router.React.useLocation] returns the committed location: [pathname], [search]
 (with its leading [?]), [hash] and [key]. On the server it reads the location
 the page renders for. Like the other hooks it needs an ancestor provider.
 
@@ -889,7 +889,7 @@ query has one spelling.
 
 {2 Links}
 
-[RouterReact.Link] renders an [a] element that navigates on the client. Besides
+[Router.React.Link] renders an [a] element that navigates on the client. Besides
 [~destination], [~className], [~target], [~download] and [~ariaCurrent] it
 accepts [~id], [~title], [~rel], [~ariaLabel], [~style], [~data],
 [~anchorRef], [~onClick] and [~onMouseEnter]. [~data] is a list of name and
@@ -907,20 +907,20 @@ prop named [id] would clash with a path parameter [id]. They take the anchor
 props as one [~attributes] value instead:
 
 {[
-<Router.Note
+<Routes.Note
   id
   className="note-link"
-  attributes={RouterReact.Link.attributes(
+  attributes={Router.React.Link.attributes(
     ~id="note-link",
     ~style=ReactDOM.Style.make(~color="red", ()),
     ~data=[("testid", "note")],
     (),
   )}>
   children
-</Router.Note>
+</Routes.Note>
 ]}
 
-[RouterReact.Link] takes [~attributes] too. A prop given directly wins over the
+[Router.React.Link] takes [~attributes] too. A prop given directly wins over the
 same field of [~attributes], and the [data] entries of both are rendered.
 
 Both kinds of [Link] take [~history], [~revalidate] and [~resetScroll] like
@@ -933,11 +933,11 @@ current when its path equals the committed path and its search has the same
 names and values as the committed search, in any order and with either
 spelling of a space. The hash is ignored, and a parent path is not current
 for its children. Style current links with [a[aria-current="page"]].
-[RouterReact.useIsCurrent destination] applies the same rule for other
+[Router.React.useIsCurrent destination] applies the same rule for other
 elements. The comparison uses the URL: a destination does not carry its route
 id.
 
-For navigation menus, [~activeWhen] on [RouterReact.Link] changes the rule:
+For navigation menus, [~activeWhen] on [Router.React.Link] changes the rule:
 
 - [Url], the default, is the rule above: same path and same search.
 - [Route]: same path, any search. A generated destination has one path for
@@ -951,12 +951,12 @@ For navigation menus, [~activeWhen] on [RouterReact.Link] changes the rule:
 The hash is always ignored.
 
 {[
-<RouterReact.Link destination={Router.Notes.destination()} activeWhen=RouterReact.Subtree>
+<Router.React.Link destination={Routes.Notes.destination()} activeWhen=Router.React.Subtree>
   {React.string("Notes")}
-</RouterReact.Link>
+</Router.React.Link>
 ]}
 
-[RouterReact.useIsActive(~activeWhen=?, destination)] applies a rule for other
+[Router.React.useIsActive(~activeWhen=?, destination)] applies a rule for other
 elements, with [Route] as its default.
 
 Every [Link] without [~ariaCurrent] renders [data-router-link], with the
@@ -966,13 +966,13 @@ or removes [aria-current="page"] on these anchors, so links in layouts that a
 patch does not render again stay correct.
 
 A [Link] in a server component reads the location from
-[RouterReact.locationScope], which the server wraps around each routed
+[Router.React.locationScope], which the server wraps around each routed
 element. The Flight payload and the HTML then carry the same
 [aria-current], also after a client navigation.
 
 {3 Plain anchors}
 
-[RouterReact.Provider] also navigates on the client when the user clicks a
+[Router.React.Provider] also navigates on the client when the user clicks a
 plain [<a href>] anywhere in the document, such as a link in markdown HTML or
 in a server component. The click is intercepted only when all of these hold:
 the left button with no modifier key, the event is not prevented, the [href]
@@ -983,7 +983,7 @@ hash on the current page. Add [data-router-reload] to an anchor to keep a full
 page load. Intercepted clicks [Push] the URL.
 
 The provider gets the route paths from the server in [~routes] and matches
-the path against them with [RouterPattern.matchesPath ~basePath], without a
+the path against them with [Router.Pattern.matchesPath ~basePath], without a
 request. A
 URL that matches no route, such as a file download under the base path,
 loads as a document at once. A provider given no routes treats every URL
@@ -998,13 +998,13 @@ handles anchor clicks itself.
 {2 Untyped destinations}
 
 Wrapping frameworks and server-function results cannot use generated
-destination functions. [RouterRuntime.destination ~path] builds a destination
-from a path that already includes its encoded search, and [RouterRuntime.href]
+destination functions. [Router.destination ~path] builds a destination
+from a path that already includes its encoded search, and [Router.href]
 turns a destination back into its string. A server function returns the href
 string. The client rebuilds the destination with [destination ~path] and
 passes it to [navigate].
 
-[RouterRuntime.absoluteHref ~origin destination] returns the full URL of a
+[Router.absoluteHref ~origin destination] returns the full URL of a
 destination, for an email or a copied link. [origin] is a scheme and host such
 as ["https://example.com"]; trailing slashes are dropped. In the browser, pass
 [window.location.origin]. A destination whose href does not start with [/],
@@ -1014,7 +1014,7 @@ such as an absolute [unsafeDestination], is returned unchanged.
 
 A loader runs on the server before streaming. It receives the decoded path
 parameters and ancestor loader results as labelled arguments, the scope's
-search record as [~search], and returns a [Router.Loader.result]:
+search record as [~search], and returns a [Routes.Loader.result]:
 
 {[
 module NoteLoader = {
@@ -1022,18 +1022,18 @@ module NoteLoader = {
     DB.fetchNoteOption(id)
     |> Lwt.map(result =>
          switch (result) {
-         | Ok(Some(note)) => Router.Loader.Data(note)
-         | Ok(None) => Router.Loader.NotFound
-         | Error(error) => Router.Loader.Error(error)
+         | Ok(Some(note)) => Routes.Loader.Data(note)
+         | Ok(None) => Routes.Loader.NotFound
+         | Error(error) => Routes.Loader.Error(error)
          }
        );
 };
 ]}
 
-The root and its groups receive [Router.search]. A route and its page receive
-[Router.Route.search]. A scope with no search parameters in reach receives no
+The root and its groups receive [Routes.search]. A route and its page receive
+[Routes.Route.search]. A scope with no search parameters in reach receives no
 [~search]. To read a field, annotate the argument, as in
-[(~search: Router.Note.search, ...)], or qualify the field. One component
+[(~search: Routes.Note.search, ...)], or qualify the field. One component
 used as the page of two routes that each add search parameters receives two
 different types: give each route its own component.
 
@@ -1109,19 +1109,19 @@ other inputs. Pages, layouts and boundaries do not.
 module BillingLoader = {
   let load = (~context: Session.t, ~search as _, ()) =>
     Billing.fetchAccount(context.userId)
-    |> Lwt.map(account => Router.Loader.Data(account));
+    |> Lwt.map(account => Routes.Loader.Data(account));
 };
 ]}
 
-The adapter passes the context to every [RouterServer] entry point.
-[RouterServer.serve] and [RouterServer.handle] take a function, which they
+The adapter passes the context to every [Router.Server] entry point.
+[Router.Server.serve] and [Router.Server.handle] take a function, which they
 call once, inside the request cache and only when the router runs;
-[RouterServer.run], [formActionReply] and [serveFormAction] take the value.
+[Router.Server.run], [formActionReply] and [serveFormAction] take the value.
 [DreamRouter.routes ~context] takes a function from the Dream request.
 Without [~context] on [Router.make], pass [~context=()] or
 [~context=() => ()], and [DreamRouter.routes(~context=_ => (), ...)].
 
-Server components render after [RouterServer.run] returns, so they cannot
+Server components render after [Router.Server.run] returns, so they cannot
 receive the context. They read request-local data from the request the
 adapter holds. [DreamRouter.routes] holds the Dream request for the whole
 response, including the streamed body, and [DreamRouter.request ()] returns
@@ -1131,22 +1131,22 @@ when requests run at the same time. Outside a request it returns [None].
 
 An adapter for another server does the same: it sets an [Lwt.key] with
 [Lwt.with_value] around the {e whole} handler, including the streaming
-response, not only [RouterServer.run]. A streaming body, for example the callback
+response, not only [Router.Server.run]. A streaming body, for example the callback
 of [Dream.stream], runs after the handler returns, so a key set only around
-[RouterServer.run] is empty there.
+[Router.Server.run] is empty there.
 
 {2 Request-scoped cache}
 
-[RouterServer.memo] runs a function once per request for each key and
+[Router.Server.memo] runs a function once per request for each key and
 argument, like React's [cache]. Every later call in the same request gets the
 same promise, so a loader and a server component that need the same data
 fetch it once:
 
 {[
-let viewerKey: RouterServer.memoKey(User.t) = RouterServer.memoKey();
+let viewerKey: Router.Server.memoKey(User.t) = Router.Server.memoKey();
 
 let viewer = id =>
-  RouterServer.memo(viewerKey, Int.to_string(id), () =>
+  Router.Server.memo(viewerKey, Int.to_string(id), () =>
     Users.fetch(id)
   );
 ]}
@@ -1156,14 +1156,14 @@ different inputs never give the same string. A failed promise is shared too.
 Outside a request scope, [memo] runs the function each time.
 
 Every adapter entry point opens a new, empty cache for its request, and
-[RouterServer.requestScope] never joins an enclosing scope. A scope opened
+[Router.Server.requestScope] never joins an enclosing scope. A scope opened
 around the whole server, by mistake, therefore cannot share one user's
-entries with another request. [RouterServer.serve] and
-[RouterServer.serveFormAction] keep the cache for the whole streamed body, so
+entries with another request. [Router.Server.serve] and
+[Router.Server.serveFormAction] keep the cache for the whole streamed body, so
 loaders, [~metadata], [~headers] and server components share it;
-[DreamRouter.routes] uses them. [RouterServer.handle] and
-[RouterServer.formActionReply] open a cache for loaders, [~metadata] and
-[~headers] only: the server components that [RouterServer.response] streams
+[DreamRouter.routes] uses them. [Router.Server.handle] and
+[Router.Server.formActionReply] open a cache for loaders, [~metadata] and
+[~headers] only: the server components that [Router.Server.response] streams
 afterwards run outside it. A server function runs
 outside every cache.
 
@@ -1180,7 +1180,7 @@ response status:
 
 {[
 module AppError = {
-  let status = _ => Router.Status.InternalServerError;
+  let status = _ => Routes.Status.InternalServerError;
 
   [@react.component]
   let make = (~search as _, ~error as _) =>
@@ -1192,12 +1192,12 @@ Router.make(~error=AppError, ~errorStatus=AppError.status, ...)
 
 Without [~errorStatus], an application error answers 500. The other errors
 do not use it: a missing route or a loader [NotFound] answers 404, an invalid
-path or search parameter 400, and an internal failure 500. [Router.Status.t]
+path or search parameter 400, and an internal failure 500. [Routes.Status.t]
 has [Ok], [BadRequest], [Unauthorized] (401), [Forbidden] (403), [NotFound],
 [Gone] (410), [TooManyRequests] (429), [InternalServerError],
 [ServiceUnavailable] (503), [TemporaryRedirect] and [PermanentRedirect].
 
-[Router.Error.t] distinguishes [NotFound], [Application], invalid path or
+[Routes.Error.t] distinguishes [NotFound], [Application], invalid path or
 search parameters, and [Internal] failures carrying only a diagnostic id. The
 reason of [NotFound] is [NoMatchingRoute], [LoaderNotFound] or
 [RenderNotFound] (see "Not found and redirect from render code").
@@ -1210,7 +1210,7 @@ when declared.
 
 When no boundary applies, the response keeps its status and the adapter
 renders a built-in plain paragraph ([Not found], [Bad request], or
-[Something went wrong]) through [RouterEngine.Plan.resolvedElement]. It never
+[Something went wrong]) through [Router.Server.Plan.resolvedElement]. It never
 shows error details. [DreamRouter] uses it.
 
 {2 Errors in the browser}
@@ -1238,21 +1238,21 @@ built-in [Something went wrong] paragraph, so an error outside every [~error]
 scope does not unmount the application. A boundary shows its content again
 after the next content navigation commits. React reports the caught error to
 the console; set [onCaughtError] on the React root to report it elsewhere.
-[RouterReact.errorBoundary ~fallback ~children ()] is the boundary, for other
+[Router.React.errorBoundary ~fallback ~children ()] is the boundary, for other
 parts of a page.
 
 {2 Not found and redirect from render code}
 
 A loader decides most not-found and redirect answers. When only rendering
-can decide, a page or server component calls [RouterServer.notFound ()]
-or [RouterServer.redirect(~permanent=?, destination)]:
+can decide, a page or server component calls [Router.Server.notFound ()]
+or [Router.Server.redirect(~permanent=?, destination)]:
 
 {[
 module Note = {
   [@react.component]
   let make = (~id as _, ~search as _, ~note) =>
     if (Note.archived(note)) {
-      RouterServer.notFound();
+      Router.Server.notFound();
     } else {
       <NoteView note />;
     };
@@ -1260,8 +1260,8 @@ module Note = {
 ]}
 
 The signal takes effect when the adapter answers with
-[RouterServer.serve], or, for the page rendered again after a failed form
-post without JavaScript, [RouterServer.serveFormAction]. [DreamRouter] uses
+[Router.Server.serve], or, for the page rendered again after a failed form
+post without JavaScript, [Router.Server.serveFormAction]. [DreamRouter] uses
 them for every routed response.
 They render the HTML shell, or the first chunk of a navigation payload, before
 they send the status. A signal raised by then, outside a [Suspense] boundary
@@ -1292,20 +1292,20 @@ manifest declares it, [~context]. They return [Lwt] promises:
 {[
 module NoteMetadata = {
   let make = (~id as _, ~search as _, ~note, ()) =>
-    Lwt.return(Router.Metadata.make(~title=Note.title(note), ()));
+    Lwt.return(Routes.Metadata.make(~title=Note.title(note), ()));
 };
 ]}
 
 Entries add tags to the document head. Build them with helpers:
 
 {[
-Router.Metadata.make(
+Routes.Metadata.make(
   ~title="Note",
   ~entries=[
-    Router.Metadata.meta(~name="robots", "noindex"),
-    Router.Metadata.property(~property="og:title", "Note"),
-    Router.Metadata.link(~rel="canonical", "https://example.com/note"),
-    Router.Metadata.link(
+    Routes.Metadata.meta(~name="robots", "noindex"),
+    Routes.Metadata.property(~property="og:title", "Note"),
+    Routes.Metadata.link(~rel="canonical", "https://example.com/note"),
+    Routes.Metadata.link(
       ~key="alternate:es",
       ~rel="alternate",
       ~attrs=[("hreflang", "es")],
@@ -1336,32 +1336,32 @@ it. Use one of them.
 
 {1 Server integration}
 
-The native generator emits [RouterRegistry.server], a configured
-[RouterServer.t]. [RouterServer] is a flat module with everything an HTTP
-adapter needs; the modules that generated code calls live in [RouterEngine],
+The native generator emits [RoutesRegistry.server], a configured
+[Router.Server.t]. [Router.Server] is a flat module with everything an HTTP
+adapter needs; the modules that generated code calls live in [Router.Server],
 which is not a stable API. An adapter only passes the request in and writes
 the response out:
 
-- [RouterServer.handle(server, ~diagnosticId, ~document, ~context, ~method_,
+- [Router.Server.handle(server, ~diagnosticId, ~document, ~context, ~method_,
   ~target, ~headers, ())] answers one request: [methodReply], then
   [parseRequest], [run] and [reply]. [~context] is a function that runs only
   when the router runs, so an [OPTIONS] request builds no context. A [HEAD] reply has no body. [?allow]
   defaults to [GET], [HEAD] and [OPTIONS]; an adapter that serves server
   functions at the same paths adds [POST] and sends [POST]s elsewhere.
-- [RouterServer.serve] takes the arguments of [handle] and the rendering
+- [Router.Server.serve] takes the arguments of [handle] and the rendering
   options of [response] ([?env], [?timeout], [?skipRoot], [?bootstrapModules],
   [?nonce]) and returns the response. It renders the start of the body before
   it replies, so render code can answer not found or redirect (see "Not found
   and redirect from render code").
-- [RouterServer.parseRequest(~target, ~headers)] reads the request target and
+- [Router.Server.parseRequest(~target, ~headers)] reads the request target and
   a list of headers. Header names match in any letter case.
   [Accept: application/react.component] makes a navigation request, with
   [Router-Navigation-From], [Router-Registry], [Router-Base-Revision] and
   [Router-Prefetch]; any other request is a document request.
-  [RouterServer.run(server, ~diagnosticId, ~context, request)] runs the
+  [Router.Server.run(server, ~diagnosticId, ~context, request)] runs the
   router for it and returns the full, patch, redirect, permanent-redirect,
   refused-prefetch or reload-required outcome.
-- [RouterServer.response(reply)] adds the transport headers and returns
+- [Router.Server.response(reply)] adds the transport headers and returns
   [{ status; headers; body }], where [body] is [None] or a function that
   writes each chunk with the function it receives. [Html] streams through
   [ReactServerDOM.render_html] with [?skipRoot], [?bootstrapModules] and
@@ -1374,10 +1374,10 @@ An adapter for another HTTP server is then a few lines, where [write] sends
 
 {[
 let respond = (request) =>
-  RouterServer.requestScope(() => {
+  Router.Server.requestScope(() => {
     let%lwt reply =
-      RouterServer.handle(
-        RouterRegistry.server,
+      Router.Server.handle(
+        RoutesRegistry.server,
         ~diagnosticId=Printexc.to_string,
         ~document,
         ~context=() => (),
@@ -1386,16 +1386,16 @@ let respond = (request) =>
         ~headers=request.headers,
         (),
       );
-    write(RouterServer.response(~bootstrapModules=["/app.js"], reply));
+    write(Router.Server.response(~bootstrapModules=["/app.js"], reply));
   });
 ]}
 
-[RouterServer.requestScope] keeps the request cache (see "Request-scoped
+[Router.Server.requestScope] keeps the request cache (see "Request-scoped
 cache") open while [write] streams server components.
 
 The parts below are what [handle] and [response] use:
 
-- [RouterServer.reply(server, ~target, ~pageCacheCapacity, ~document, ~kind,
+- [Router.Server.reply(server, ~target, ~pageCacheCapacity, ~document, ~kind,
   outcome)]
   returns [{ status; headers; body }]. [body] is [Empty], [Html element] or
   [Model { location; model }]. [headers] holds all protocol headers: [Vary:
@@ -1417,16 +1417,16 @@ Bootstrap modules and the skip-root choice are not part of the reply. The
 adapter picks them for each request when it writes [Html].
 
 Inside [document], the reply places the router's root: a client component
-that renders [RouterReact.Provider] around the page, with the router's
+that renders [Router.React.Provider] around the page, with the router's
 settings as props. [~interceptLinks] (default [true]), [~viewTransitions]
 (default [false]) and [~pageCacheMaxAge] on [Router.make] reach the
-[Provider], with the [?pageCacheCapacity] given to [RouterServer.reply]. The
+[Provider], with the [?pageCacheCapacity] given to [Router.Server.reply]. The
 root also receives [routes]: every concrete route path without the base path.
 The client matches plain links against them with
-[RouterPattern.matchesPath(~basePath)], which strips the percent-encoded base
+[Router.Pattern.matchesPath(~basePath)], which strips the percent-encoded base
 path segment by segment. Settings that are functions, such as
 [~onNavigationError], cannot travel in the RSC payload; the client entry sets
-them with [RouterReact.ClientOptions] (see Navigation). The
+them with [Router.React.ClientOptions] (see Navigation). The
 application does not build the root.
 
 The library [server-reason-react.dream] holds [DreamRouter], a Dream adapter
@@ -1447,11 +1447,11 @@ context.
   malformed escape, or a key or value that is not valid UTF-8 after
   percent-decoding, such as [?q=%FF], is dropped. A query longer than 8192
   bytes answers 400 with [InvalidSearchParameter].
-- Methods: [RouterServer.methodReply(~allow, method_)] decides a method before
-  [RouterServer.run]. [allow] lists the methods the adapter serves at the router's
+- Methods: [Router.Server.methodReply(~allow, method_)] decides a method before
+  [Router.Server.run]. [allow] lists the methods the adapter serves at the router's
   paths. [OPTIONS] answers 204 and a method outside [allow] answers 405, both
   with an [Allow] header. For [None], [GET] and [HEAD] run the router, and the
-  adapter sends a [HEAD] reply without its body. [RouterServer.handle] does
+  adapter sends a [HEAD] reply without its body. [Router.Server.handle] does
   both.
   [DreamRouter.routes] allows
   [GET, HEAD, OPTIONS, POST] and sends [POST] to the action handler.
@@ -1467,9 +1467,9 @@ post/redirect/get, so a reload does not post again:
 
 - The server function runs with the rest of the form. Then the server
   answers 303 to the same URL, and the browser loads the page again.
-- A server function that calls [RouterServer.redirect(destination)]
+- A server function that calls [Router.Server.redirect(destination)]
   gets a 303 to [destination] instead, for example
-  [RouterServer.redirect(Router.Note.destination(~id, ()))].
+  [Router.Server.redirect(Routes.Note.destination(~id, ()))].
 - A server function that fails renders the page, after its loaders, inside
   the nearest [~error] boundary of the route, with status 500. A route
   without a boundary shows the built-in text. Cookies set by the failed
@@ -1481,14 +1481,14 @@ post/redirect/get, so a reload does not post again:
 The server function's return value is not used: a page without JavaScript
 cannot show it. A call from JavaScript (with the [ACTION_ID] header) returns
 the Flight action response as before. When that function calls
-[RouterServer.redirect], the response carries
+[Router.Server.redirect], the response carries
 [Router-Redirect: <href>] and the result [null], and the client navigates to
 [href]. The server waits for the function before it sends the headers.
 
-[RouterServer.runFormAction ~lookup formData] runs the function and
+[Router.Server.runFormAction ~lookup formData] runs the function and
 returns [Completed], [Redirected(destination)] or [Failed(exn)], or [None]
 when the form names no registered function.
-[RouterServer.formActionReply] turns the result into the reply, and
+[Router.Server.formActionReply] turns the result into the reply, and
 [serveFormAction] also renders it, with render signals: a redirect signal
 from the page answers 303, a not-found signal its not-found boundary with
 404.
@@ -1502,7 +1502,7 @@ still goes to [~actionHandler].
 
 The server sends a redirect only to a path that starts with a single [/]
 (not [//] or a slash followed by a backslash) or to an absolute [http:] or [https:] URL, without
-control characters. [RouterServer.redirectLocation] makes this check
+control characters. [Router.Server.redirectLocation] makes this check
 for every redirect: the 303 or 308 [Location], the RSC redirect envelope and
 the [Router-Redirect] header. A loader or route redirect to another target,
 such as [javascript:alert(1)] or [//evil.example], renders the page as an
@@ -1516,26 +1516,35 @@ uses [server-reason-react.router-gen]. A native adapter that calls
 [ReactServerDOM] also depends on [server-reason-react.reactDom]. The Dream
 adapter is the library [server-reason-react.dream] (see Server integration).
 
-The generator reads the manifest on standard input and writes [Router.ml]
-([--mode handles]), its interface [Router.mli] ([--mode interface]) and the
-native [RouterRegistry.ml] ([--mode registry]). The registry refers to the
-generated module as [Router]. [Router.ml] uses [RSC], so a library that
-compiles it also depends on [server-reason-react.rsc] (Melange) or
-[server-reason-react.rsc-native] (native):
+Both libraries are the module [Router]: [Router.React] holds the components
+and hooks, [Router.Server] (native only) the server side, [Router.Pattern] the
+route path syntax, and the top of [Router] the destinations, statuses and
+loader results. [Router.Generated] is used by generated code and is not a
+stable API.
+
+The generator reads the manifest on standard input and writes [Routes.ml]
+([--mode handles]), its interface [Routes.mli] ([--mode interface]) and the
+native [RoutesRegistry.ml] ([--mode registry]). The registry refers to the
+generated module as [Routes]; pass [--handles-module Name] to the registry
+run when the generated module has another name. The manifest file needs a
+name other than the generated module, such as [RouteManifest.ml].
+[Routes.ml] uses [RSC], so a library that compiles it also depends on
+[server-reason-react.rsc] (Melange) or [server-reason-react.rsc-native]
+(native):
 
 {[
 (rule
- (targets Router.ml Router.mli RouterRegistry.ml)
- (deps Routes.ml)
+ (targets Routes.ml Routes.mli RoutesRegistry.ml)
+ (deps RouteManifest.ml)
  (action
   (progn
-   (with-stdout-to Router.ml
-    (with-stdin-from %{dep:Routes.ml}
-     (run %{bin:server-reason-react.router-gen} --mode handles --source %{dep:Routes.ml})))
-   (with-stdout-to Router.mli
-    (with-stdin-from %{dep:Routes.ml}
-     (run %{bin:server-reason-react.router-gen} --mode interface --source %{dep:Routes.ml})))
-   (with-stdout-to RouterRegistry.ml
-    (with-stdin-from %{dep:Routes.ml}
-     (run %{bin:server-reason-react.router-gen} --mode registry --source %{dep:Routes.ml}))))))
+   (with-stdout-to Routes.ml
+    (with-stdin-from %{dep:RouteManifest.ml}
+     (run %{bin:server-reason-react.router-gen} --mode handles --source %{dep:RouteManifest.ml})))
+   (with-stdout-to Routes.mli
+    (with-stdin-from %{dep:RouteManifest.ml}
+     (run %{bin:server-reason-react.router-gen} --mode interface --source %{dep:RouteManifest.ml})))
+   (with-stdout-to RoutesRegistry.ml
+    (with-stdin-from %{dep:RouteManifest.ml}
+     (run %{bin:server-reason-react.router-gen} --mode registry --source %{dep:RouteManifest.ml}))))))
 ]}

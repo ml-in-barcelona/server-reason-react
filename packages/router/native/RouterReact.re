@@ -1,7 +1,7 @@
-type navigationResult = RouterTypes.Navigation.Result.t;
+type navigationResult = Types.Navigation.Result.t;
 type navigate =
   (
-    ~history: RouterTypes.Navigation.historyAction=?,
+    ~history: Types.Navigation.historyAction=?,
     ~revalidate: bool=?,
     ~resetScroll: bool=?,
     RouterRuntime.destination
@@ -11,19 +11,19 @@ type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
-    ~history: RouterTypes.Navigation.historyAction=?,
+    ~history: Types.Navigation.historyAction=?,
     unit
   ) =>
   navigationResult;
 type updateSearchWith =
   (
     ~owned: list(string),
-    ~history: RouterTypes.Navigation.historyAction=?,
+    ~history: Types.Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
   navigationResult;
 type updateHash =
-  (~hash: string, ~history: RouterTypes.Navigation.historyAction=?, unit) =>
+  (~hash: string, ~history: Types.Navigation.historyAction=?, unit) =>
   navigationResult;
 
 type navigationErrorRecovery =
@@ -40,7 +40,7 @@ type blocker =
   | Unblocked
   | Blocked({
       target: string,
-      action: RouterTypes.Navigation.historyAction,
+      action: Types.Navigation.historyAction,
       proceed: unit => unit,
       cancel: unit => unit,
     });
@@ -55,12 +55,12 @@ type activeWhen =
   | Subtree;
 
 type contextValue = {
-  committed: RouterTypes.Navigation.committed,
+  committed: Types.Navigation.committed,
   search: list((string, list(string))),
 };
 
 let parseSearch = search =>
-  switch (RouterQuery.parse(search)) {
+  switch (Query.parse(search)) {
   | Ok(values) => values
   | Error(_) => []
   };
@@ -124,7 +124,7 @@ let useContextValue = () =>
   | None => invalid_arg("router hooks require an ancestor Router.Provider")
   };
 
-let useNavigation = () => (navigate, RouterTypes.Navigation.Idle);
+let useNavigation = () => (navigate, Types.Navigation.Idle);
 let useCurrentRoute = () =>
   switch (List.rev(useContextValue().committed.matches)) {
   | [{ routeId, parameters }, ..._] => Some((routeId, parameters))
@@ -135,8 +135,7 @@ let useUpdateSearchWith = () => updateSearchWith;
 let useUpdateHash = () => updateHash;
 let useLocation = () => useContextValue().committed.location;
 let useMatches = () => useContextValue().committed.matches;
-let locationScope =
-    (~committed: RouterTypes.Navigation.committed, ~children, ()) =>
+let locationScope = (~committed: Types.Navigation.committed, ~children, ()) =>
   provider(
     React.Context.makeProps(
       ~value=
@@ -151,8 +150,8 @@ let locationScope =
 
 let useInvalidate = ((), _invalidation) => ();
 
-let isCurrent = (~location: RouterTypes.Navigation.location, href) =>
-  RouterSearchKey.isCurrent(
+let isCurrent = (~location: Types.Navigation.location, href) =>
+  SearchKey.isCurrent(
     ~pathname=location.pathname,
     ~search=location.search,
     href,
@@ -161,13 +160,13 @@ let isCurrent = (~location: RouterTypes.Navigation.location, href) =>
 let useIsCurrent = destination =>
   isCurrent(~location=useLocation(), RouterRuntime.href(destination));
 
-let isActive = (~activeWhen, ~location: RouterTypes.Navigation.location, href) =>
+let isActive = (~activeWhen, ~location: Types.Navigation.location, href) =>
   switch (activeWhen) {
   | Url => isCurrent(~location, href)
   | Route =>
-    RouterSearchKey.isActive(~prefix=false, ~pathname=location.pathname, href)
+    SearchKey.isActive(~prefix=false, ~pathname=location.pathname, href)
   | Subtree =>
-    RouterSearchKey.isActive(~prefix=true, ~pathname=location.pathname, href)
+    SearchKey.isActive(~prefix=true, ~pathname=location.pathname, href)
   };
 
 let activeRule =
@@ -187,18 +186,13 @@ let useIsPending = (~activeWhen as _=Route, _destination) => false;
 let useBlocker = _shouldBlock => Unblocked;
 
 let outlet = (~owner, ~children, ()) =>
-  RouterOutlet.make(
-    ~key=owner,
-    RouterOutlet.makeProps(~owner, ~children, ()),
-  );
+  Outlet.make(~key=owner, Outlet.makeProps(~owner, ~children, ()));
 
 let suspense = (~fallback, ~children, ()) =>
   <React.Suspense fallback> children </React.Suspense>;
 
 let errorBoundary = (~fallback, ~children, ()) =>
-  RouterErrorBoundary.make(
-    RouterErrorBoundary.makeProps(~fallback, ~children, ()),
-  );
+  ErrorBoundary.make(ErrorBoundary.makeProps(~fallback, ~children, ()));
 
 module Link = {
   type attributes = {
@@ -310,7 +304,7 @@ module Link = {
       </a>;
     switch (
       List.filter(
-        ((name, _)) => RouterTypes.validAttributeName(name),
+        ((name, _)) => Types.validAttributeName(name),
         attributes.data @ data,
       )
     ) {
