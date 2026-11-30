@@ -84,24 +84,24 @@ let isCurrent = (~location: Types.Navigation.location, href) =>
 
 let popKind = (~search, kind) =>
   switch (kind) {
-  | Types.Navigation.Shallow when !Search.valid(search) => Types.Navigation.Content
+  | Types.Navigation.SearchOnly when !Search.valid(search) => Types.Navigation.Content
   | kind => kind
   };
 
 type outcome =
   | Ignore
-  | FullLoad(string)
+  | DocumentLoad(string)
   | Fail(string);
 
 let validationOutcome = error =>
   switch (error) {
-  | Response.SupersededResponse => Ignore
+  | Response.CanceledResponse => Ignore
   | Response.StaleResponse =>
-    FullLoad("navigation response has a stale base revision")
+    DocumentLoad("navigation response has a stale base revision")
   | Response.ProtocolVersionMismatch =>
-    FullLoad("navigation protocol version does not match")
+    DocumentLoad("navigation protocol version does not match")
   | Response.RegistryFingerprintMismatch =>
-    FullLoad("route registry fingerprint does not match")
+    DocumentLoad("route registry fingerprint does not match")
   | Response.InvalidHttpStatus(_) =>
     Fail("navigation response has an invalid HTTP status")
   | Response.InvalidContentType(_) =>

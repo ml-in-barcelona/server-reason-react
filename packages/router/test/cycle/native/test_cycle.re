@@ -456,7 +456,7 @@ let runEngine =
     (
       ~pathname,
       ~search="",
-      ~kind=Router.Server.ServerEngine.Rsc,
+      ~kind=Router.Server.ServerEngine.Navigation,
       ~navigation=None,
       (),
     ) =>

@@ -244,7 +244,7 @@ let reply server ~target ?pageCacheCapacity ~document ~kind outcome =
     match ((kind : ServerEngine.requestKind), redirectLocation destination) with
     | _, None -> unsafe_redirect_reply
     | Document, Some location -> { status; headers = [ ("Vary", "Accept"); ("Location", location) ]; body = Empty }
-    | Rsc, Some _ ->
+    | Navigation, Some _ ->
         {
           status = 200;
           headers =
@@ -285,7 +285,7 @@ let reply server ~target ?pageCacheCapacity ~document ~kind outcome =
       let body =
         match response.kind with
         | Document -> Html (document_element server ?pageCacheCapacity ~document response)
-        | Rsc -> Model { location = response.canonical_url; model = full_model response }
+        | Navigation -> Model { location = response.canonical_url; model = full_model response }
       in
       { status; headers; body }
 
@@ -338,7 +338,7 @@ let parseRequest ~target ~headers =
             pathname;
             search;
             hash = "";
-            kind = Rsc;
+            kind = Navigation;
             navigation =
               Some
                 {

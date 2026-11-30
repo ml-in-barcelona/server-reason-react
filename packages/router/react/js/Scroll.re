@@ -206,7 +206,7 @@ let scrollFor = (~kind, ~resetScroll, ~saved, hash) =>
     switch (fragment, kind) {
     | _ when !resetScroll => Stay
     | (Some(id), _) => Fragment(id)
-    | (None, Types.Navigation.Shallow) => Stay
+    | (None, Types.Navigation.SearchOnly) => Stay
     | (None, Types.Navigation.Content)
     | (None, Types.Navigation.HashOnly) => Top
     };

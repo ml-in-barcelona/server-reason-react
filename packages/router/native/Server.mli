@@ -1,6 +1,6 @@
-(** The server side of the router: signals for render code and server functions, request-scoped memoisation, and the
-    pieces of an HTTP adapter. [DreamRouter] is built on them; an adapter for another HTTP server parses its request
-    with {!parseRequest}, answers it with {!serve}, and writes the {!response}.
+(** The server side of the router: not found and redirect for render code and server functions, request-scoped
+    memoisation, and the pieces of an HTTP adapter. [DreamRouter] is built on them; an adapter for another HTTP server
+    parses its request with {!parseRequest}, answers it with {!serve}, and writes the {!response}.
 
     Every entry point takes [~context], the request context that loaders, [~metadata] and [~headers] receive: a value
     for {!run}, {!formActionReply} and {!serveFormAction}, and a function for {!handle} and {!serve}, which build it
@@ -19,12 +19,12 @@ exception Signal of signal
 val notFound : unit -> 'a
 (** Raises [Signal NotFound] from a page or a server component, for a result that only rendering can decide.
 
-    The signal takes effect when {!serve} renders the response, if it is raised before the response starts: while the
-    HTML shell renders (including the synchronous part of a [Suspense] boundary), or before the first chunk of a
-    navigation payload. The route then runs again with the error [NotFound { reason = RenderNotFound }], so the nearest
-    [~notFound] (or [~error]) boundary renders with status 404, and its loaders run a second time. A signal raised
-    later, in content that streams after the response started, cannot change the status: it is an error in that content,
-    and the nearest [~error] boundary shows in the browser. *)
+    It takes effect when {!serve} renders the response, if it is raised before the response starts: while the HTML shell
+    renders (including the synchronous part of a [Suspense] boundary), or before the first chunk of a navigation
+    payload. The route then runs again with the error [NotFound { reason = RenderNotFound }], so the nearest [~notFound]
+    (or [~error]) boundary renders with status 404, and its loaders run a second time. A not found raised later, in
+    content that streams after the response started, cannot change the status: it is an error in that content, and the
+    nearest [~error] boundary shows in the browser. *)
 
 val redirect : ?permanent:bool -> RouterRuntime.destination -> 'a
 (** Raises [Signal (Redirect destination)], or [Signal (PermanentRedirect destination)] when [permanent] is true.
@@ -228,10 +228,10 @@ module Branch : sig
     val make :
       id:string -> parameters:(string * string) list -> search:(string * string list) list -> reusable:bool -> t
     (** [parameters] are framed into [instanceKey], avoiding ambiguous keys when names or values have shared prefixes.
-        [search] holds the raw values of the search parameters in the scope's reach, by URL key: the scope's own and
-        those of its ancestors. They do not enter [instanceKey], so a layout keeps its React identity across a search
-        change, but {!sharedPrefix} only reuses a scope whose [search] values are unchanged. [reusable] marks a scope
-        that owns an outlet and can therefore receive a navigation patch. *)
+        [search] holds the raw values of the search parameters the scope can see, by URL key: the scope's own and those
+        of its ancestors. They do not enter [instanceKey], so a layout keeps its React identity across a search change,
+        but {!sharedPrefix} only reuses a scope whose [search] values are unchanged. [reusable] marks a scope that owns
+        an outlet and can therefore receive a navigation patch. *)
 
     val id : t -> string
     val instanceKey : t -> string
@@ -242,8 +242,8 @@ module Branch : sig
 
   val sharedPrefix : t -> t -> int
   (** Returns the number of leading layout instances that can survive a navigation: reusable scopes with the same
-      [instanceKey] and the same search values in reach. Comparison stops as soon as either scope is not reusable. The
-      result is an upper bound: {!Plan.scopeCount} bounds it further once loaders have run. *)
+      [instanceKey] and the same values in the scope's search record. Comparison stops as soon as either scope is not
+      reusable. The result is an upper bound: {!Plan.scopeCount} bounds it further once loaders have run. *)
 
   val layouts : t -> RouterRuntime.Navigation.layout list
 end
@@ -378,10 +378,10 @@ end
 
 (** The request-level state machine.
 
-    Document requests always produce complete render data. RSC navigations may instead reuse the common prefix of the
-    previous and target branches. A registry mismatch requests a reload before any route loaders run. *)
+    Document requests always produce complete render data. Navigation requests may instead reuse the common prefix of
+    the previous and target branches. A registry mismatch requests a reload before any route loaders run. *)
 module ServerEngine : sig
-  type requestKind = Document | Rsc
+  type requestKind = Document | Navigation
   type navigationFacts = { from : string option; registry : string option; base_revision : string option }
 
   type request = {
@@ -457,7 +457,7 @@ module ServerEngine : sig
       loader's own redirect or failure still wins.
 
       [revision] names the deployed build in full and patch responses. The client commits it and sends it back as the
-      base revision of its next navigation; a patch whose base revision is not the committed one is a full load. The
+      base revision of its next navigation; a patch whose base revision is not the committed one is a document load. The
       default is the constant [""], for an application that does not track deploys.
 
       [context] is the request context, for example the signed-in session, or [()] for a manifest without [~context].
@@ -612,11 +612,12 @@ val serve :
   headers:(string * string) list ->
   unit ->
   response Lwt.t
-(** {!handle} and {!response} in one step, with {!notFound} and {!redirect} signals. [context] is built as in {!handle}.
-    It renders the HTML shell, or the first chunk of a navigation payload, before it returns, so a signal raised by then
-    changes the response. A signal while the not-found boundary renders answers 500. [HEAD] runs the router without
-    rendering. Another exception while the HTML shell renders runs the route again with [Internal { diagnosticId }], so
-    its nearest [~error] boundary renders with status 500; an exception there propagates. *)
+(** {!handle} and {!response} in one step, with {!notFound} and {!redirect}. [context] is built as in {!handle}. It
+    renders the HTML shell, or the first chunk of a navigation payload, before it returns, so a not found or redirect
+    raised by then changes the response. One raised while the not-found boundary renders answers 500. [HEAD] runs the
+    router without rendering. Another exception while the HTML shell renders runs the route again with
+    [Internal { diagnosticId }], so its nearest [~error] boundary renders with status 500; an exception there
+    propagates. *)
 
 (** {1 Forms posted without JavaScript} *)
 
@@ -665,9 +666,9 @@ val serveFormAction :
   request ->
   formAction ->
   response Lwt.t
-(** {!formActionReply} and {!response} in one step, with signals as in {!serve}. When the page that renders after a
-    failed function signals not found, it renders with its not-found boundary and status 404; a redirect signal answers
-    303, never 307 or 308. *)
+(** {!formActionReply} and {!response} in one step, with not found and redirect as in {!serve}. When the page that
+    renders after a failed function raises not found, it renders with its not-found boundary and status 404; a redirect
+    answers 303, never 307 or 308. *)
 
 val redirectLocation : RouterRuntime.destination -> string option
 (** The [Location] for a redirect to [destination]: its href when it is a path that starts with a single ["/"] (not
