@@ -1160,11 +1160,16 @@ response, including the streamed body, and [DreamRouter.request ()] returns
 it. Lwt copies this storage into every callback when the callback is
 registered, so each component reads its own request after any wait, also
 when requests run at the same time. Outside a request it returns [None].
+Inside a [[@cache {scope: Process}]] function it returns [None] too, and
+[DreamRouter.get_header] and [get_cookie] raise [Failure]: other requests
+share that entry, so it must not read one user's request. Pass what it needs
+as an argument, which becomes part of the key.
 
-An adapter for another server does the same: it sets an [Lwt.key] with
-[Lwt.with_value] around the {e whole} handler, including the streaming
-response, not only [Router.Server.run]. A streaming body, for example the callback
-of [Dream.stream], runs after the handler returns, so a key set only around
+An adapter for another server does the same: it sets a
+[React.Cache.Local] slot with [React.Cache.Local.with_value] around the
+{e whole} handler, including the streaming response, not only
+[Router.Server.run]. A streaming body, for example the callback of
+[Dream.stream], runs after the handler returns, so a slot set only around
 [Router.Server.run] is empty there.
 
 {2 Request-scoped cache}

@@ -13,11 +13,11 @@ module RequestContext = struct
 
   type phase = Render | Action of pending_cookie list ref
 
-  let request_key : Dream.request Lwt.key = Lwt.new_key ()
-  let phase_key : phase Lwt.key = Lwt.new_key ()
+  let request_key : Dream.request React.Cache.Local.t = React.Cache.Local.make ()
+  let phase_key : phase React.Cache.Local.t = React.Cache.Local.make ()
 
   let get_request () =
-    match Lwt.get request_key with
+    match React.Cache.Local.get request_key with
     | Some request -> request
     | None ->
         failwith
@@ -28,7 +28,7 @@ module RequestContext = struct
   let get_cookie ?(decrypt = false) = fun name -> Dream.cookie ~decrypt (get_request ()) name
 
   let set_cookie ?expires ?max_age ?domain ?path ?secure ?http_only ?same_site name value =
-    match Lwt.get phase_key with
+    match React.Cache.Local.get phase_key with
     | Some (Action pending) ->
         pending := { name; value; expires; max_age; domain; path; secure; http_only; same_site } :: !pending
     | Some Render ->
@@ -39,22 +39,23 @@ module RequestContext = struct
           ("RequestContext.set_cookie: no request context. " ^ "This function must be called inside a server function.")
 end
 
-let request () = Lwt.get RequestContext.request_key
+let request () = React.Cache.Local.get RequestContext.request_key
 let get_header = RequestContext.get_header
 let get_cookie = RequestContext.get_cookie
 let set_cookie = RequestContext.set_cookie
 
 let with_render_context request =
  fun fn ->
-  Lwt.with_value RequestContext.request_key (Some request) (fun () ->
-      Lwt.with_value RequestContext.phase_key (Some RequestContext.Render) (fun () -> Router.Server.requestScope fn))
+  React.Cache.Local.with_value RequestContext.request_key request (fun () ->
+      React.Cache.Local.with_value RequestContext.phase_key RequestContext.Render (fun () ->
+          Router.Server.requestScope fn))
 
 let with_action_context request =
  fun fn ->
   let pending = ref [] in
   let run () =
-    Lwt.with_value RequestContext.request_key (Some request) (fun () ->
-        Lwt.with_value RequestContext.phase_key (Some (RequestContext.Action pending)) (fun () ->
+    React.Cache.Local.with_value RequestContext.request_key request (fun () ->
+        React.Cache.Local.with_value RequestContext.phase_key (RequestContext.Action pending) (fun () ->
             Router.Server.requestScope fn))
   in
   (pending, run)

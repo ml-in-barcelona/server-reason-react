@@ -733,7 +733,7 @@ module Cache : sig
   (** [run cache ~key f] returns the entry for [key], or runs [f] and keeps its promise. [key] must hold every input of
       [f], encoded so that two different inputs never give the same string ({!Key} does this). Calls for one key that
       arrive while [f] runs share its promise, and a caller that cancels its promise does not cancel the shared one. A
-      [Process] entry runs [f] outside the request scope that started it.
+      [Process] entry runs [f] outside the request scope that started it, and without its {!Local} values.
 
       [tags] name the entry for {!expire}. A tag is any polymorphic variant, with or without a payload, for example
       [`All], [`User 42] or [`Team ("acme", 3)]. Two tags are equal when they have the same constructor and structurally
@@ -760,6 +760,22 @@ module Cache : sig
       with [Lwt.async], keeps that request's scope. Wrap work that outlives the request in {!request_scope}. *)
 
   val with_request_cache_async : (unit -> 'a Lwt.t) -> 'a Lwt.t
+
+  (** Typed values for one request, such as the HTTP request an adapter handles. They follow [Lwt] callbacks like an
+      [Lwt.key], so a task started inside the request with [Lwt.async] keeps them. A [Process] entry does not see them:
+      it is shared with other requests. *)
+  module Local : sig
+    type 'a t
+
+    val make : unit -> 'a t
+    (** A new slot. Create it once, at the top level. *)
+
+    val get : 'a t -> 'a option
+    (** The value set by the innermost {!with_value} for this slot, or [None]. [None] inside a [Process] entry. *)
+
+    val with_value : 'a t -> 'a -> (unit -> 'b) -> 'b
+    (** [with_value slot value f] runs [f] with [slot] set to [value], and every other slot unchanged. *)
+  end
 
   (** Key encoders. Each one is injective, so two different values never give the same key. *)
   module Key : sig

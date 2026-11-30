@@ -261,6 +261,60 @@ let action_shares_request_cache () =
   ignore (call ());
   Alcotest.(check int) "no sharing between actions" 2 !runs
 
+let process_cache_does_not_share_the_request () =
+  let session = React.Cache.make ~name:"session" ~scope:Process () in
+  let lookup = function
+    | "whoami" ->
+        Some
+          (ReactServerDOM.Body
+             (fun _args ->
+               Lwt.map
+                 (fun name -> React.Model.Element (React.string name))
+                 (React.Cache.run session ~key:"whoami" (fun () ->
+                      let request = if Option.is_none (DreamRouter.request ()) then "none" else "some" in
+                      let cookie =
+                        match DreamRouter.get_cookie "session" with
+                        | Some name -> name
+                        | None -> "no cookie"
+                        | exception Failure _ -> "failure"
+                      in
+                      Lwt.return (request ^ "," ^ cookie)))))
+    | _ -> None
+  in
+  let call name =
+    let request =
+      Dream.request ~method_:`POST ~target:"/app"
+        ~headers:[ ("ACTION_ID", "whoami"); ("Content-Type", "application/json"); ("Cookie", "session=" ^ name) ]
+        "[]"
+    in
+    Lwt_main.run (Dream.body (Dream.test (DreamRouter.streamFunctionResponse ~timeout:0.1 ~lookup) request))
+  in
+  Alcotest.(check string) "alice's entry has no request" "0:\"none,failure\"\n" (call "alice");
+  Alcotest.(check string) "bob gets the shared entry" "0:\"none,failure\"\n" (call "bob")
+
+let async_task_keeps_the_request () =
+  let seen, resolve = Lwt.wait () in
+  let lookup = function
+    | "start" ->
+        Some
+          (ReactServerDOM.Body
+             (fun _args ->
+               Lwt.async (fun () ->
+                   Lwt.bind (Lwt.pause ()) (fun () ->
+                       Lwt.wakeup resolve (DreamRouter.get_header "X-Test");
+                       Lwt.return_unit));
+               Lwt.return (React.Model.Element React.null)))
+    | _ -> None
+  in
+  let request =
+    Dream.request ~method_:`POST ~target:"/app"
+      ~headers:[ ("ACTION_ID", "start"); ("Content-Type", "application/json"); ("X-Test", "async") ]
+      "[]"
+  in
+  let response = Dream.test (DreamRouter.streamFunctionResponse ~timeout:0.1 ~lookup) request in
+  ignore (Lwt_main.run (Dream.body response));
+  Alcotest.(check (option string)) "header" (Some "async") (Lwt_main.run seen)
+
 let rejected_action_discards_cookie_and_streams_error () =
   let lookup = function
     | "reject" ->
@@ -1064,6 +1118,8 @@ let () =
           test "action timeout bounds execution" action_timeout_bounds_execution;
           test "successful action preserves cookie and wire output" successful_action_preserves_cookie_and_wire_output;
           test "action shares one request cache" action_shares_request_cache;
+          test "process cache does not share the request" process_cache_does_not_share_the_request;
+          test "async task keeps the request" async_task_keeps_the_request;
           test "rejected action discards cookie and streams error" rejected_action_discards_cookie_and_streams_error;
           test "registry mismatch returns reload-required" registry_mismatch_returns_reload_required;
           test "patch payload is smaller than full" patch_payload_is_smaller_than_full;

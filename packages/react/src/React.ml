@@ -645,6 +645,26 @@ module Cache = struct
     | None -> run
     | Some _ as store -> fun argument -> Lwt.with_value store_key store (fun () -> run argument)
 
+  type local = Local : 'a Type.Id.t * 'a -> local
+
+  let locals_key : local list Lwt.key = Lwt.new_key ()
+
+  module Local = struct
+    type 'a t = 'a Type.Id.t
+
+    let make () = Type.Id.make ()
+
+    let get (type a) (id : a t) : a option =
+      let find (Local (other, value)) : a option =
+        match Type.Id.provably_equal id other with Some Type.Equal -> Some value | None -> None
+      in
+      List.find_map find (Option.value (Lwt.get locals_key) ~default:[])
+
+    let with_value id value run =
+      let locals = Option.value (Lwt.get locals_key) ~default:[] in
+      Lwt.with_value locals_key (Some (Local (id, value) :: locals)) run
+  end
+
   exception Timeout of string
 
   type 'a t = {
@@ -748,7 +768,9 @@ module Cache = struct
         Hashtbl.remove cache.process key;
         if Hashtbl.length cache.process >= cache.max then evict_least_recent cache;
         (* A shared entry must not see the request that happened to start it. *)
-        let promise = Lwt.with_value store_key None (fun () -> start cache run) in
+        let promise =
+          Lwt.with_value store_key None (fun () -> Lwt.with_value locals_key None (fun () -> start cache run))
+        in
         let entry = { promise; tags; resolved_at = None; last_used = next_use () } in
         Hashtbl.replace cache.process key entry;
         watch cache entry ~forget:(fun () ->
