@@ -1611,7 +1611,9 @@ The generator reads the manifest on standard input and writes [Routes.ml]
 ([--mode handles]), its interface [Routes.mli] ([--mode interface]) and the
 native [RoutesRegistry.ml] ([--mode registry]). The registry refers to the
 generated module as [Routes]; pass [--handles-module Name] to the registry
-run when the generated module has another name. The manifest file needs a
+run when the generated module has another name, for example
+[AdminRoutes] in a library that also uses the [routes] opam library, whose
+[Routes] module the generated one would hide. The manifest file needs a
 name other than the generated module, such as [RouteManifest.ml].
 [Routes.ml] uses [RSC], so a library that compiles it also depends on
 [server-reason-react.rsc] (Melange) or [server-reason-react.rsc-native]
