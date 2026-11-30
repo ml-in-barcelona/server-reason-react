@@ -10,7 +10,7 @@ Router.make ~basePath:"/" ~search:{ infoPage = Router.Search.optional ~key:"info
         };
     Router.redirect ~path:"/old" ~search:{ oldTarget = Router.Search.optional ~key:"target" string }
       ~target:(fun ~search () ->
-        Routes.Inspector.destination
-          ~search:(Routes.Inspector.search ~kind:(Option.value search.oldTarget ~default:"none") ())
+        Routes_gen.Inspector.destination
+          ~search:(Routes_gen.Inspector.search ~kind:(Option.value search.oldTarget ~default:"none") ())
           ());
   ]

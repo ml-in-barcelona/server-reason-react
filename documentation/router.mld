@@ -41,7 +41,7 @@ route constructor or link helper to the generated application API:
 {[
 Router.redirect(
   ~path="/old-notes/:id<NoteId.t>",
-  ~target=(~id, ()) => Routes.Note.destination(~id, ()),
+  ~target=(~id, ()) => Routes_gen.Note.destination(~id, ()),
 )
 ]}
 
@@ -55,7 +55,7 @@ including those inherited from parent groups, and its search record as
 [~search]. Redirects inside groups inherit their path schema, but do not run
 group loaders or attachments. The search record has the root parameters and
 the redirect's own. Without its own parameters it has the type
-[Routes.search]. With its own parameters, its type is local to the registry,
+[Routes_gen.search]. With its own parameters, its type is local to the registry,
 so build a route's record from its fields:
 
 {[
@@ -63,17 +63,17 @@ Router.redirect(
   ~path="/old-search",
   ~search={ q: Router.Search.optional(string) },
   ~target=(~search, ()) =>
-    Routes.Home.destination(~search=Routes.Home.search(~text=?search.q, ()), ()),
+    Routes_gen.Home.destination(~search=Routes_gen.Home.search(~text=?search.q, ()), ()),
 )
 ]}
 
-Use [Routes.unsafeDestination] when the target is outside the generated route
+Use [Routes_gen.unsafeDestination] when the target is outside the generated route
 manifest or must preserve a legacy URL exactly:
 
 {[
 Router.redirect(
   ~path="/docs",
-  ~target=() => Routes.unsafeDestination("https://docs.example.com"),
+  ~target=() => Routes_gen.unsafeDestination("https://docs.example.com"),
 )
 ]}
 
@@ -92,7 +92,7 @@ each module:
   loaders. See "Loaders".
 - [~error] resolves a boundary component, at the root as on groups and routes.
 - [~errorStatus], on [Router.make] only, is a function from an application
-  error to a [Routes.Status.t]. Without it, an application error answers 500.
+  error to a [Routes_gen.Status.t]. Without it, an application error answers 500.
 - [~context], on [Router.make] only, names the type of the request context
   that loaders, [~metadata] and [~headers] receive. See "Request context"
   under "Loaders".
@@ -119,7 +119,7 @@ Router.group(
 ]}
 
 Every generated destination carries its route's level, so the client reads it
-without a request: [Router.prefetchLevel(Routes.Settings.destination())]
+without a request: [Router.prefetchLevel(Routes_gen.Settings.destination())]
 is [Viewport]. Other destinations are [Intent];
 [Router.withPrefetch] sets a level on one. [Router.PrefetchLevel]
 has [toString] and [fromString] for the lower-case names [off], [intent],
@@ -241,7 +241,7 @@ For example, with [/docs/:rest?<string...>], [/docs/:topic<string>], and
 
 Precedence applies to hrefs too. A parameter value that equals a static
 segment of another route produces that route's pathname. With [/notes/new] and
-[/notes/:id<string>], [Routes.Note.href(~id="new", ())] gives [/notes/new],
+[/notes/:id<string>], [Routes_gen.Note.href(~id="new", ())] gives [/notes/new],
 which opens the [/notes/new] route, not the note. The router does not use a
 parameter's type to choose a route, so an [int] parameter is not safe from it
 either: [/items/:id<int>] next to [/items/7] sends [~id=7] to [/items/7]. Keep
@@ -350,16 +350,16 @@ change changes the registry fingerprint.
 
 The generator turns the search parameters into records that hold decoded
 values: [required(t)] is [t], [optional(t)] is [option(t)], [default(t, d)]
-is [t] and [many(t)] is [list(t)]. [Routes.search] holds the root parameters.
-Each route with search parameters has [Routes.Route.search], with the root
+is [t] and [many(t)] is [list(t)]. [Routes_gen.search] holds the root parameters.
+Each route with search parameters has [Routes_gen.Route.search], with the root
 parameters followed by the route's own. A route without its own parameters
-re-exports [Routes.search], so the [search] field of [Routes.useRoute] passes
+re-exports [Routes_gen.search], so the [search] field of [Routes_gen.useRoute] passes
 to it as is. A route that adds parameters has its own type: build it with the
 generated constructor, which takes each parameter as a labelled argument,
 with optional ones as [?name]:
 
 {[
-Routes.SiteInspector.search(~target="example.com", ())
+Routes_gen.SiteInspector.search(~target="example.com", ())
 ]}
 
 Generated functions and route components take the record as [?search], or
@@ -368,25 +368,25 @@ parameter at its default. A route without search parameters takes no
 [search] argument:
 
 {[
-<Routes.SiteInspector target="_blank" search={Routes.SiteInspector.search(~target="example.com", ())}>
+<Routes_gen.SiteInspector target="_blank" search={Routes_gen.SiteInspector.search(~target="example.com", ())}>
   children
-</Routes.SiteInspector>
+</Routes_gen.SiteInspector>
 
-Routes.Home.href(~search={text: Some("notes")}, ())
+Routes_gen.Home.href(~search={text: Some("notes")}, ())
 ]}
 
 A record literal lists every field, root fields included. Inside a JSX prop,
 it needs the generated interface, because the component's props function
-does not carry the field types. Generate [Routes.mli] with
-[--mode interface] next to [Routes.ml], as in the Libraries section. Without
-it, qualify one field ([{Routes.Home.text: None}]) or use the constructor.
+does not carry the field types. Generate [Routes_gen.mli] with
+[--mode interface] next to [Routes_gen.ml], as in the Libraries section. Without
+it, qualify one field ([{Routes_gen.Home.text: None}]) or use the constructor.
 
 Each search type also has [search_to_rsc] and [search_of_rsc], so a client
 component can take a search record as a prop:
 
 {[
 [@react.client.component]
-let make = (~search: Routes.SiteInspector.search) =>
+let make = (~search: Routes_gen.SiteInspector.search) =>
   <span> {React.string(search.target)} </span>;
 ]}
 
@@ -418,18 +418,18 @@ read it: it asks the server, and shows the same page as a document load.
 Each route is a component and owns its typed helpers:
 
 {[
-<Routes.Note id search> children </Routes.Note>
+<Routes_gen.Note id search> children </Routes_gen.Note>
 
-let destination = Routes.Note.destination(~id, ())
-let href = Routes.Note.href(~id, ())
+let destination = Routes_gen.Note.destination(~id, ())
+let href = Routes_gen.Note.href(~id, ())
 
-switch (Routes.useRoute().route) {
-| Some(Routes.Note({id})) => React.string(NoteId.to_string(id))
+switch (Routes_gen.useRoute().route) {
+| Some(Routes_gen.Note({id})) => React.string(NoteId.to_string(id))
 | _ => React.null
 }
 ]}
 
-[Routes.useRoute] returns the router state as one [Routes.state] record:
+[Routes_gen.useRoute] returns the router state as one [Routes_gen.state] record:
 
 - [route]: the active route as a generated variant with decoded path
   parameters. It is [None] when no route matched, and when the route id or
@@ -460,14 +460,14 @@ navigation, such as a nav menu, must be a client component that reads
 [useRoute].
 
 [activeSearch] names the active route with its search record, without
-matching on [route]. [Routes.ActiveSearch.t] has one constructor per route,
+matching on [route]. [Routes_gen.ActiveSearch.t] has one constructor per route,
 with the route's search record when the route has search parameters:
 
 {[
 let scrollKey =
-  switch (Routes.useRoute().activeSearch) {
-  | Some(Routes.ActiveSearch.Results(search)) => string_of_int(search.page)
-  | Some(Routes.ActiveSearch.Note(_)) => "note"
+  switch (Routes_gen.useRoute().activeSearch) {
+  | Some(Routes_gen.ActiveSearch.Results(search)) => string_of_int(search.page)
+  | Some(Routes_gen.ActiveSearch.Note(_)) => "note"
   | Some(_)
   | None => ""
   };
@@ -486,7 +486,7 @@ Every generated [destination], [href], and route component also takes
 puts it after [#], after the search. An empty value adds no fragment:
 
 {[
-Routes.Note.href(~id, ~hash="comments", ()) /* "/notes/42#comments" */
+Routes_gen.Note.href(~id, ~hash="comments", ()) /* "/notes/42#comments" */
 ]}
 
 A navigation keeps the hash of the destination in the URL. The request to the
@@ -494,22 +494,22 @@ server does not include it.
 
 {2 Navigation}
 
-The [navigate] field of [Routes.useRoute] navigates to a destination, and
+The [navigate] field of [Routes_gen.useRoute] navigates to a destination, and
 [status] is the current navigation status. [navigate] and [updateHash] keep
 their identity for the provider's lifetime, so they are safe in
 [React.useCallback] or [React.useEffect] dependencies. So is the function from
 [useInvalidate]. [updateSearch] and the update function of a generated
-[Routes.Route.useSearch] keep theirs while the component stays mounted:
+[Routes_gen.Route.useSearch] keep theirs while the component stays mounted:
 
 {[
-let {Routes.navigate, status, _} = Routes.useRoute();
+let {Routes_gen.navigate, status, _} = Routes_gen.useRoute();
 
 let onSelect = id =>
-  navigate(Routes.Note.destination(~id, ())) |> ignore;
+  navigate(Routes_gen.Note.destination(~id, ())) |> ignore;
 
 let isPending =
   switch (status) {
-  | Routes.Navigation.Loading(_) => true
+  | Routes_gen.Navigation.Loading(_) => true
   | Idle
   | Failed(_) => false
   };
@@ -557,13 +557,13 @@ whether a destination is pending, apply [Router.React.samePath] or one of the
 other matching functions (see Links) to it:
 
 {[
-let {Routes.pending, _} = Routes.useRoute();
+let {Routes_gen.pending, _} = Routes_gen.useRoute();
 let loadingResults =
   Option.fold(
     ~none=false,
     ~some=
       location =>
-        Router.React.samePath(location, Routes.Results.destination()),
+        Router.React.samePath(location, Routes_gen.Results.destination()),
     pending,
   );
 ]}
@@ -680,7 +680,7 @@ Back or Forward.
 {[
 let invalidate = Router.React.useInvalidate();
 invalidate(All);
-invalidate(Prefix(Routes.Note.destination(~id, ())));
+invalidate(Prefix(Routes_gen.Note.destination(~id, ())));
 ]}
 
 [Prefix destination] drops the destination's path and every path below it,
@@ -817,26 +817,26 @@ reload or tab close while a blocker is true shows the browser's
 
 {2 Search updates}
 
-The [search] field of [Routes.useRoute] is the decoded root search record.
+The [search] field of [Routes_gen.useRoute] is the decoded root search record.
 [updateSearch] takes the update as a function of the latest record, including
 updates made earlier in the same task:
 
 {[
-let {Routes.search, updateSearch, _} = Routes.useRoute();
+let {Routes_gen.search, updateSearch, _} = Routes_gen.useRoute();
 
 let onChange = value =>
   updateSearch(search => {...search, text: Some(value)}) |> ignore;
 ]}
 
 A route that adds its own search parameters also has
-[Routes.Route.useSearch]. It returns the route's record, with the root fields
+[Routes_gen.Route.useSearch]. It returns the route's record, with the root fields
 and the route's own, decoded from the current URL with the same rules as the
 server: a value that its parser rejects reads as [None] for an [optional]
 parameter and as the default for a [default] one. Its update function takes
 the same form as [updateSearch] and owns both sets of names:
 
 {[
-let (search, updateSearch) = Routes.Results.useSearch();
+let (search, updateSearch) = Routes_gen.Results.useSearch();
 
 let next = () =>
   updateSearch(search => {...search, page: search.page + 1}) |> ignore;
@@ -844,7 +844,7 @@ let next = () =>
 
 It reads the current URL whichever route is active, so call it from the
 route's own components. A route without its own parameters shares
-[Routes.search] and the [updateSearch] of [useRoute]. On the server, both
+[Routes_gen.search] and the [updateSearch] of [useRoute]. On the server, both
 read the location the page renders for.
 
 When the record has a [required] parameter, [search] and [useSearch] give
@@ -942,7 +942,7 @@ prop named [id] would clash with a path parameter [id]. They take the anchor
 props as one [~attributes] value instead:
 
 {[
-<Routes.Note
+<Routes_gen.Note
   id
   className="note-link"
   attributes={Router.React.Link.attributes(
@@ -952,7 +952,7 @@ props as one [~attributes] value instead:
     (),
   )}>
   children
-</Routes.Note>
+</Routes_gen.Note>
 ]}
 
 [Router.React.Link] takes [~attributes] too. A prop given directly wins over the
@@ -987,8 +987,8 @@ instead.
 {[
 [@react.client.component]
 let make = () => {
-  let {Routes.location, _} = Routes.useRoute();
-  let notes = Routes.Notes.destination();
+  let {Routes_gen.location, _} = Routes_gen.useRoute();
+  let notes = Routes_gen.Notes.destination();
   <Router.React.Link
     destination=notes isActive={Router.React.underPath(location, notes)}>
     {React.string("Notes")}
@@ -1045,7 +1045,7 @@ such as an absolute [unsafeDestination], is returned unchanged.
 
 A loader runs on the server before streaming. It receives the decoded path
 parameters and ancestor loader results as labelled arguments, the scope's
-search record as [~search], and returns a [Routes.Loader.result]:
+search record as [~search], and returns a [Routes_gen.Loader.result]:
 
 {[
 module NoteLoader = {
@@ -1053,18 +1053,18 @@ module NoteLoader = {
     DB.fetchNoteOption(id)
     |> Lwt.map(result =>
          switch (result) {
-         | Ok(Some(note)) => Routes.Loader.Data(note)
-         | Ok(None) => Routes.Loader.NotFound
-         | Error(error) => Routes.Loader.Error(error)
+         | Ok(Some(note)) => Routes_gen.Loader.Data(note)
+         | Ok(None) => Routes_gen.Loader.NotFound
+         | Error(error) => Routes_gen.Loader.Error(error)
          }
        );
 };
 ]}
 
-The root and its groups receive [Routes.search]. A route and its page receive
-[Routes.Route.search]. A scope whose search record is empty receives no
+The root and its groups receive [Routes_gen.search]. A route and its page receive
+[Routes_gen.Route.search]. A scope whose search record is empty receives no
 [~search]. To read a field, annotate the argument, as in
-[(~search: Routes.Note.search, ...)], or qualify the field. One component
+[(~search: Routes_gen.Note.search, ...)], or qualify the field. One component
 used as the page of two routes that each add search parameters receives two
 different types: give each route its own component.
 
@@ -1140,7 +1140,7 @@ other inputs. Pages, layouts and boundaries do not.
 module BillingLoader = {
   let load = (~context: Session.t, ~search as _, ()) =>
     Billing.fetchAccount(context.userId)
-    |> Lwt.map(account => Routes.Loader.Data(account));
+    |> Lwt.map(account => Routes_gen.Loader.Data(account));
 };
 ]}
 
@@ -1218,7 +1218,7 @@ response status:
 
 {[
 module AppError = {
-  let status = _ => Routes.Status.InternalServerError;
+  let status = _ => Routes_gen.Status.InternalServerError;
 
   [@react.component]
   let make = (~search as _, ~error as _) =>
@@ -1230,12 +1230,12 @@ Router.make(~error=AppError, ~errorStatus=AppError.status, ...)
 
 Without [~errorStatus], an application error answers 500. The other errors
 do not use it: a missing route or a loader [NotFound] answers 404, an invalid
-path or search parameter 400, and an internal failure 500. [Routes.Status.t]
+path or search parameter 400, and an internal failure 500. [Routes_gen.Status.t]
 has [Ok], [BadRequest], [Unauthorized] (401), [Forbidden] (403), [NotFound],
 [Gone] (410), [TooManyRequests] (429), [InternalServerError],
 [ServiceUnavailable] (503), [TemporaryRedirect] and [PermanentRedirect].
 
-[Routes.Error.t] distinguishes [NotFound], [Application], invalid path or
+[Routes_gen.Error.t] distinguishes [NotFound], [Application], invalid path or
 search parameters, and [Internal] failures carrying only a diagnostic id. The
 reason of [NotFound] is [NoMatchingRoute], [LoaderNotFound] or
 [RenderNotFound] (see "Not found and redirect from render code").
@@ -1330,20 +1330,20 @@ manifest declares it, [~context]. They return [Lwt] promises:
 {[
 module NoteMetadata = {
   let make = (~id as _, ~search as _, ~note, ()) =>
-    Lwt.return(Routes.Metadata.make(~title=Note.title(note), ()));
+    Lwt.return(Routes_gen.Metadata.make(~title=Note.title(note), ()));
 };
 ]}
 
 Entries add tags to the document head. Build them with helpers:
 
 {[
-Routes.Metadata.make(
+Routes_gen.Metadata.make(
   ~title="Note",
   ~entries=[
-    Routes.Metadata.meta(~name="robots", "noindex"),
-    Routes.Metadata.property(~property="og:title", "Note"),
-    Routes.Metadata.link(~rel="canonical", "https://example.com/note"),
-    Routes.Metadata.link(
+    Routes_gen.Metadata.meta(~name="robots", "noindex"),
+    Routes_gen.Metadata.property(~property="og:title", "Note"),
+    Routes_gen.Metadata.link(~rel="canonical", "https://example.com/note"),
+    Routes_gen.Metadata.link(
       ~key="alternate:es",
       ~rel="alternate",
       ~attrs=[("hreflang", "es")],
@@ -1374,7 +1374,7 @@ it. Use one of them.
 
 {1 Server integration}
 
-The native generator emits [RoutesRegistry.server], a configured
+The native generator emits [Routes_gen_registry.server], a configured
 [Router.Server.t]. [Router.Server] is a flat module with everything an HTTP
 adapter needs; the modules that generated code calls live in [Router.Server],
 which is not a stable API. An adapter only passes the request in and writes
@@ -1415,7 +1415,7 @@ let respond = (request) =>
   Router.Server.requestScope(() => {
     let%lwt reply =
       Router.Server.handle(
-        RoutesRegistry.server,
+        Routes_gen_registry.server,
         ~diagnosticId=Printexc.to_string,
         ~document,
         ~context=() => (),
@@ -1507,7 +1507,7 @@ post/redirect/get, so a reload does not post again:
   answers 303 to the same URL, and the browser loads the page again.
 - A server function that calls [Router.Server.redirect(destination)]
   gets a 303 to [destination] instead, for example
-  [Router.Server.redirect(Routes.Note.destination(~id, ()))].
+  [Router.Server.redirect(Routes_gen.Note.destination(~id, ()))].
 - A server function that fails renders the page, after its loaders, inside
   the nearest [~error] boundary of the route, with status 500. A route
   without a boundary shows the built-in text. Cookies set by the failed
@@ -1560,29 +1560,32 @@ route path syntax, and the top of [Router] the destinations, statuses and
 loader results. [Router.Generated] is used by generated code and is not a
 stable API.
 
-The generator reads the manifest on standard input and writes [Routes.ml]
-([--mode handles]), its interface [Routes.mli] ([--mode interface]) and the
-native [RoutesRegistry.ml] ([--mode registry]). The registry refers to the
-generated module as [Routes]; pass [--handles-module Name] to the registry
-run when the generated module has another name. The manifest file needs a
-name other than the generated module, such as [RouteManifest.ml].
-[Routes.ml] uses [RSC], so a library that compiles it also depends on
+The generator reads the manifest on standard input and writes [Routes_gen.ml]
+([--mode handles]), its interface [Routes_gen.mli] ([--mode interface]) and the
+native [Routes_gen_registry.ml] ([--mode registry]). The generated module is
+[Routes_gen] by default. To choose another name, for example when a library
+already has a module [Routes] from the [routes] opam library, name the targets
+after it ([AdminRoutes.ml]) and pass [--handles-module AdminRoutes] to the
+registry run, the only one that refers to the generated module. The manifest
+file needs a name other than the generated module, such as
+[RouteManifest.ml].
+[Routes_gen.ml] uses [RSC], so a library that compiles it also depends on
 [server-reason-react.rsc] (Melange) or [server-reason-react.rsc-native]
 (native):
 
 {[
 (rule
- (targets Routes.ml Routes.mli RoutesRegistry.ml)
+ (targets Routes_gen.ml Routes_gen.mli Routes_gen_registry.ml)
  (deps RouteManifest.ml)
  (action
   (progn
-   (with-stdout-to Routes.ml
+   (with-stdout-to Routes_gen.ml
     (with-stdin-from %{dep:RouteManifest.ml}
      (run %{bin:server-reason-react.router-gen} --mode handles --source %{dep:RouteManifest.ml})))
-   (with-stdout-to Routes.mli
+   (with-stdout-to Routes_gen.mli
     (with-stdin-from %{dep:RouteManifest.ml}
      (run %{bin:server-reason-react.router-gen} --mode interface --source %{dep:RouteManifest.ml})))
-   (with-stdout-to RoutesRegistry.ml
+   (with-stdout-to Routes_gen_registry.ml
     (with-stdin-from %{dep:RouteManifest.ml}
      (run %{bin:server-reason-react.router-gen} --mode registry --source %{dep:RouteManifest.ml}))))))
 ]}

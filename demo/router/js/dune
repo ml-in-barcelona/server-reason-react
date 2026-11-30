@@ -27,7 +27,7 @@
    reason-react-ppx)))
 
 (copy_files
- (files ../generated/Routes.{ml,mli}))
+ (files ../generated/Routes_gen.{ml,mli}))
 
 (copy_files
  (files ../native/shared/*.re))

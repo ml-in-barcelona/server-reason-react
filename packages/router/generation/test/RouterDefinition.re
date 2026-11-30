@@ -114,9 +114,9 @@ Router.make(
       ~path="/old-inspector",
       ~search={ site: Router.Search.optional(string) },
       ~target=(~search, ()) =>
-      Routes.Inspector.destination(
+      Routes_gen.Inspector.destination(
         ~search=
-          Routes.Inspector.search(
+          Routes_gen.Inspector.search(
             ~target=Option.value(search.site, ~default="none"),
             (),
           ),

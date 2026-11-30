@@ -1,1 +1,1 @@
-let _ : Routes.destination = Routes.unsafeDestination "https://example.com/legacy"
+let _ : Routes_gen.destination = Routes_gen.unsafeDestination "https://example.com/legacy"

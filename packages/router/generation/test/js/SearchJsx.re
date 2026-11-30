@@ -1,5 +1,5 @@
 let recordHref =
-  Routes.Inspector.href(
+  Routes_gen.Inspector.href(
     ~search={
       target: "x",
       error: Some("e"),
@@ -12,20 +12,22 @@ let recordHref =
   );
 
 let constructorHref =
-  Routes.Inspector.href(
-    ~search=Routes.Inspector.search(~target="a b", ~input="x", ()),
+  Routes_gen.Inspector.href(
+    ~search=Routes_gen.Inspector.search(~target="a b", ~input="x", ()),
     (),
   );
 
 let record =
-  Routes.Inspector.search(~target="t", ~input="i", ~hash=["a", "b"], ());
+  Routes_gen.Inspector.search(~target="t", ~input="i", ~hash=["a", "b"], ());
 
 let roundTrip =
-  Routes.Inspector.search_of_rsc(Routes.Inspector.search_to_rsc(record))
+  Routes_gen.Inspector.search_of_rsc(
+    Routes_gen.Inspector.search_to_rsc(record),
+  )
   == record;
 
 let elements = [
-  <Routes.Inspector
+  <Routes_gen.Inspector
     target="_blank"
     search={
       target: "x",
@@ -36,17 +38,17 @@ let elements = [
       pattern: None,
     }>
     {React.string("record")}
-  </Routes.Inspector>,
-  <Routes.Inspector
-    target="_blank" search={Routes.Inspector.search(~target="x", ())}>
+  </Routes_gen.Inspector>,
+  <Routes_gen.Inspector
+    target="_blank" search={Routes_gen.Inspector.search(~target="x", ())}>
     {React.string("constructor")}
-  </Routes.Inspector>,
+  </Routes_gen.Inspector>,
 ];
 
 module SupportSearch = {
   [@react.component]
   let make = (~onSearch) => {
-    let (search, updateSearch) = Routes.Support.useSearch();
+    let (search, updateSearch) = Routes_gen.Support.useSearch();
     onSearch(search, updateSearch);
     React.null;
   };

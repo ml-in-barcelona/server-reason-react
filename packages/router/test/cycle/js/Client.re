@@ -1,9 +1,9 @@
 let noteHref =
-  Routes.Note.href(
+  Routes_gen.Note.href(
     ~workspaceId=WorkspaceId.make(7),
     ~id=NoteId.make(42),
     ~search=
-      Routes.Note.search(
+      Routes_gen.Note.search(
         ~filter=Filter.make("active/" ++ Js.String.fromCharCode(252)),
         (),
       ),
@@ -11,31 +11,31 @@ let noteHref =
   );
 
 let quoteHref =
-  Routes.Note.href(
+  Routes_gen.Note.href(
     ~workspaceId=WorkspaceId.make(7),
     ~id=NoteId.make(42),
-    ~search=Routes.Note.search(~filter=Filter.make("it's"), ()),
+    ~search=Routes_gen.Note.search(~filter=Filter.make("it's"), ()),
     (),
   );
 
 let assetHref =
-  Routes.Asset.href(
+  Routes_gen.Asset.href(
     ~parts=["img", "caf" ++ Js.String.fromCharCode(233), "a+b"],
     (),
   );
 
 let scalarHref = value =>
-  Routes.Scalar.href(~scalarId=ScalarId.make(value), ());
+  Routes_gen.Scalar.href(~scalarId=ScalarId.make(value), ());
 
 let useGeneratedClientHooks = () => {
   let {
-    Routes.route,
+    Routes_gen.route,
     search: { page, searchText: _ },
     updateSearch,
     updateHash,
     _,
   } =
-    Routes.useRoute();
+    Routes_gen.useRoute();
   let updateResult =
     updateSearch(_ =>
       {

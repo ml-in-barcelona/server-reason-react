@@ -1,6 +1,6 @@
 /** Destinations, statuses, loader results, metadata and navigation types shared by the server and the browser.
-    Included in [Router]. The generated [Routes] re-exports the modules as [Routes.Status], [Routes.Loader],
-    [Routes.Error], [Routes.Metadata], [Routes.Headers] and [Routes.Navigation]. */
+    Included in [Router]. The generated [Routes_gen] re-exports the modules as [Routes_gen.Status], [Routes_gen.Loader],
+    [Routes_gen.Error], [Routes_gen.Metadata], [Routes_gen.Headers] and [Routes_gen.Navigation]. */
 
 type destination = Types.destination;
 

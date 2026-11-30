@@ -1,7 +1,7 @@
 (library
  (name router_patterns_js)
  (modules
-  Routes
+  Routes_gen
   Router
   Pattern
   RouterReact
@@ -37,7 +37,7 @@
    (run node %{test}))))
 
 (copy_files
- (files ../Routes.{re,rei}))
+ (files ../Routes_gen.{re,rei}))
 
 (copy_files
  (files ../../../test/cycle/js/RouterReact.re))

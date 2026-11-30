@@ -1,10 +1,10 @@
 (rule
- (targets Routes.re Routes.rei RoutesRegistry.re)
+ (targets Routes_gen.re Routes_gen.rei Routes_gen_registry.re)
  (deps RouterDefinition.re)
  (action
   (progn
    (with-stdout-to
-    Routes.re
+    Routes_gen.re
     (pipe-outputs
      (run %{bin:refmt} --parse re --print ml %{dep:RouterDefinition.re})
      (run
@@ -15,7 +15,7 @@
       %{dep:RouterDefinition.re})
      (run %{bin:refmt} --parse ml --print re)))
    (with-stdout-to
-    Routes.rei
+    Routes_gen.rei
     (pipe-outputs
      (run %{bin:refmt} --parse re --print ml %{dep:RouterDefinition.re})
      (run
@@ -26,7 +26,7 @@
       %{dep:RouterDefinition.re})
      (run %{bin:refmt} --interface true --parse ml --print re)))
    (with-stdout-to
-    RoutesRegistry.re
+    Routes_gen_registry.re
     (pipe-outputs
      (run %{bin:refmt} --parse re --print ml %{dep:RouterDefinition.re})
      (run
@@ -39,7 +39,7 @@
 
 (test
  (name test_patterns)
- (modules InspectorBadge Pages Routes RoutesRegistry Test_patterns)
+ (modules InspectorBadge Pages Routes_gen Routes_gen_registry Test_patterns)
  (libraries
   alcotest
   js
@@ -53,7 +53,7 @@
   (per_module
    ((pps server-reason-react.ppx)
     Pages
-    Routes
+    Routes_gen
     Test_patterns)
    ((pps
      server-reason-react.ppx

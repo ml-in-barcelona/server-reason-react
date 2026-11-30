@@ -13,17 +13,17 @@ let seenInvalidate = ref(None);
 
 let%melange_only describe = result =>
   switch (result) {
-  | Routes.Navigation.Result.Committed(committed) =>
+  | Routes_gen.Navigation.Result.Committed(committed) =>
     "committed " ++ committed.location.pathname ++ committed.location.search
-  | Routes.Navigation.Result.Redirected(url) => "redirected " ++ url
-  | Routes.Navigation.Result.Canceled => "canceled"
-  | Routes.Navigation.Result.Failed(message) => "failed " ++ message
+  | Routes_gen.Navigation.Result.Redirected(url) => "redirected " ++ url
+  | Routes_gen.Navigation.Result.Canceled => "canceled"
+  | Routes_gen.Navigation.Result.Failed(message) => "failed " ++ message
   };
 
 [@react.client.component]
 let make = () => {
-  let { Routes.navigate, updateSearch: updateRouteSearch, updateHash, _ } =
-    Routes.useRoute();
+  let { Routes_gen.navigate, updateSearch: updateRouteSearch, updateHash, _ } =
+    Routes_gen.useRoute();
   let { Router.React.updateSearch, _ } = Router.React.useRoute();
   let invalidate = Router.React.useInvalidate();
   let (navigateResult, setNavigateResult) = RR.useStateValue("");
@@ -48,7 +48,7 @@ let make = () => {
         ("navigate", firstSeen(seenNavigate, navigate)),
         ("updateSearch", firstSeen(seenUpdateSearch, updateSearch)),
         (
-          "Routes.updateSearch",
+          "Routes_gen.updateSearch",
           firstSeen(seenUpdateRouteSearch, updateRouteSearch),
         ),
         ("updateHash", firstSeen(seenUpdateHash, updateHash)),
@@ -64,7 +64,7 @@ let make = () => {
   });
   let%melange_only onCurrent = (~revalidate, _) => {
     setNavigateResult("pending");
-    navigate(~revalidate, Routes.E2e.destination())
+    navigate(~revalidate, Routes_gen.E2e.destination())
     |> Js.Promise.then_(result => {
          setNavigateResult(describe(result));
          Js.Promise.resolve();
@@ -72,18 +72,18 @@ let make = () => {
     |> ignore;
   };
   let%melange_only onSearch = _ =>
-    updateRouteSearch(_ => { Routes.text: Some("identity") }) |> ignore;
+    updateRouteSearch(_ => { Routes_gen.text: Some("identity") }) |> ignore;
   let%melange_only onRerender = _ => setRenders(renders + 1);
   let%melange_only onRedirect = _ =>
-    navigate(Routes.unsafeDestination("/demo/router/e2e/old")) |> ignore;
+    navigate(Routes_gen.unsafeDestination("/demo/router/e2e/old")) |> ignore;
   let%melange_only onHash = _ =>
-    navigate(Routes.E2e.destination(~hash="section", ())) |> ignore;
+    navigate(Routes_gen.E2e.destination(~hash="section", ())) |> ignore;
   let%melange_only onRefreshInPlace = _ =>
     navigate(
       ~history=Replace,
       ~revalidate=true,
       ~resetScroll=false,
-      Routes.E2e.destination(),
+      Routes_gen.E2e.destination(),
     )
     |> ignore;
   let%melange_only onAction = _ => {

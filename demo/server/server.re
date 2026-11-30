@@ -54,7 +54,7 @@ let server =
       getAndPost(DemoRoutes.serverOnlyRSC, Examples.ServerOnlyRSC.handler),
       ...List.concat([
            DreamRouter.routes(
-             ~server=RoutesRegistry.server,
+             ~server=Routes_gen_registry.server,
              ~context=_ => (),
              ~actionHandler=serverFunctionHandler,
              ~lookup=FunctionReferences.get,
@@ -66,7 +66,7 @@ let server =
              (),
            ),
            DreamRouter.routes(
-             ~server=Demo_hacker_news_router_native.RoutesRegistry.server,
+             ~server=Demo_hacker_news_router_native.Routes_gen_registry.server,
              ~context=_ => (),
              ~actionHandler=serverFunctionHandler,
              ~lookup=FunctionReferences.get,

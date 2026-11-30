@@ -7,7 +7,7 @@ module B = struct
   let pvar = `Use_Router_hygiene_pvar [@@warning "-32"]
 end
 
-let handles_module = ref "Routes"
+let handles_module = ref "Routes_gen"
 let handles name = !handles_module ^ "." ^ name
 
 let qualified ~loc path =

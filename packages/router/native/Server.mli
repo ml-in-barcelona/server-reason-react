@@ -8,7 +8,7 @@
     [~context]. *)
 
 type ('view, 'error, 'context) t
-(** A router server, made by the generated [RoutesRegistry.server] with {!make}. *)
+(** A router server, made by the generated [Routes_gen_registry.server] with {!make}. *)
 
 (** {1 Render code and server functions} *)
 
@@ -57,7 +57,7 @@ val requestScope : (unit -> 'a Lwt.t) -> 'a Lwt.t
 
 (** {1 Route engine}
 
-    Used by the generated [Routes] and [RoutesRegistry] modules. Not a stable API.
+    Used by the generated [Routes_gen] and [Routes_gen_registry] modules. Not a stable API.
 
     The server router turns an HTTP location into a renderable response in stages. {!Path} and {!Search} first validate
     the untrusted URL. {!Registry} and {!Match} select a route, then {!Decode} gives the generated endpoint typed
@@ -465,8 +465,6 @@ module ServerEngine : sig
       [~headers] as [~context]. *)
 end
 
-(** Configured facade shared by the HTTP adapter and the generated client root. *)
-
 val make :
   basePath:string ->
   registry:(('view, 'error) Plan.t, 'error, 'context) EndpointRegistry.t ->
@@ -479,7 +477,7 @@ val make :
   ?pageCacheMaxAge:float ->
   unit ->
   ('view, 'error, 'context) t
-(** Called by the generated [RoutesRegistry.server]. [trailingSlash] defaults to {!TrailingSlash.Redirect}.
+(** Called by the generated [Routes_gen_registry.server]. [trailingSlash] defaults to {!TrailingSlash.Redirect}.
     [interceptLinks] (default [true]), [viewTransitions] (default [false]) and [pageCacheMaxAge] (seconds, the client's
     default [0.0] when absent) are passed to the client [Router.React.Provider] in each document. *)
 

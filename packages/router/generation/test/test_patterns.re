@@ -23,7 +23,10 @@ let resolve = (~query="", pathname) => {
     | Error(_) => Alcotest.fail("expected valid search")
     };
   switch (
-    Router.Server.EndpointRegistry.find(RoutesRegistry.registry, ~pathname)
+    Router.Server.EndpointRegistry.find(
+      Routes_gen_registry.registry,
+      ~pathname,
+    )
   ) {
   | Ok(Some(matched)) =>
     switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
@@ -66,18 +69,23 @@ let unprefixed = href => {
 };
 
 let testOptionalCatchAllHref = () => {
-  Alcotest.check(string, "zero segments", "/site/docs", Routes.Docs.href());
+  Alcotest.check(
+    string,
+    "zero segments",
+    "/site/docs",
+    Routes_gen.Docs.href(),
+  );
   Alcotest.check(
     string,
     "explicit empty list",
     "/site/docs",
-    Routes.Docs.href(~rest=[], ()),
+    Routes_gen.Docs.href(~rest=[], ()),
   );
   Alcotest.check(
     string,
     "many segments",
     "/site/docs/guide/caf%C3%A9/a%20b",
-    Routes.Docs.href(~rest=["guide", "café", "a b"], ()),
+    Routes_gen.Docs.href(~rest=["guide", "café", "a b"], ()),
   );
 };
 
@@ -88,7 +96,9 @@ let testOptionalCatchAllMatch = () => {
     string,
     "decoded segments",
     {js|docs:guide|café|a b|js},
-    page(unprefixed(Routes.Docs.href(~rest=["guide", "café", "a b"], ()))),
+    page(
+      unprefixed(Routes_gen.Docs.href(~rest=["guide", "café", "a b"], ())),
+    ),
   );
   Alcotest.check(
     active,
@@ -126,24 +136,24 @@ let testOptionalCatchAllPrecedence = () => {
 };
 
 let testOptionalSegmentHref = () => {
-  Alcotest.check(string, "absent", "/site/help", Routes.Help.href());
+  Alcotest.check(string, "absent", "/site/help", Routes_gen.Help.href());
   Alcotest.check(
     string,
     "present",
     "/site/help/fr",
-    Routes.Help.href(~lang="fr", ()),
+    Routes_gen.Help.href(~lang="fr", ()),
   );
   Alcotest.check(
     string,
     "forwarded option",
     "/site/help/topics/3",
-    Routes.HelpTopic.href(~lang=?None, ~topic=3, ()),
+    Routes_gen.HelpTopic.href(~lang=?None, ~topic=3, ()),
   );
   Alcotest.check(
     string,
     "inner optional present",
     "/site/help/de%20ch/topics/3",
-    Routes.HelpTopic.href(~lang="de ch", ~topic=3, ()),
+    Routes_gen.HelpTopic.href(~lang="de ch", ~topic=3, ()),
   );
 };
 
@@ -160,7 +170,9 @@ let testOptionalSegmentMatch = () => {
     string,
     "inner present",
     "help-topic:de ch:3",
-    page(unprefixed(Routes.HelpTopic.href(~lang="de ch", ~topic=3, ()))),
+    page(
+      unprefixed(Routes_gen.HelpTopic.href(~lang="de ch", ~topic=3, ())),
+    ),
   );
   Alcotest.check(
     active,
@@ -184,38 +196,47 @@ let testHash = () => {
     string,
     "hash",
     "/site/notes/1#comments",
-    Routes.Note.href(~id=1, ~hash="comments", ()),
+    Routes_gen.Note.href(~id=1, ~hash="comments", ()),
   );
   Alcotest.check(
     string,
     "hash after search",
     "/site/notes/1?tab=a%20b#top",
-    Routes.Note.href(~id=1, ~search={ tab: Some("a b") }, ~hash="top", ()),
+    Routes_gen.Note.href(
+      ~id=1,
+      ~search={ tab: Some("a b") },
+      ~hash="top",
+      (),
+    ),
   );
   Alcotest.check(
     string,
     "encoded hash",
     "/site/notes/1#a%20b%23%C3%A9",
-    Routes.Note.href(~id=1, ~hash={js|a b#é|js}, ()),
+    Routes_gen.Note.href(~id=1, ~hash={js|a b#é|js}, ()),
   );
   Alcotest.check(
     string,
     "empty hash",
     "/site/notes/1",
-    Routes.Note.href(~id=1, ~hash="", ()),
+    Routes_gen.Note.href(~id=1, ~hash="", ()),
   );
   Alcotest.check(
     string,
     "destination hash",
     "/site/docs/a#part-2",
-    Router.href(Routes.Docs.destination(~rest=["a"], ~hash="part-2", ())),
+    Router.href(
+      Routes_gen.Docs.destination(~rest=["a"], ~hash="part-2", ()),
+    ),
   );
   Alcotest.check(
     string,
     "link hash",
     {|<a href="/site/help/fr#faq">FAQ</a>|},
     ReactDOM.renderToStaticMarkup(
-      <Routes.Help lang="fr" hash="faq"> {React.string("FAQ")} </Routes.Help>,
+      <Routes_gen.Help lang="fr" hash="faq">
+        {React.string("FAQ")}
+      </Routes_gen.Help>,
     ),
   );
 };
@@ -225,7 +246,7 @@ let testSearchRecord = () => {
     string,
     "record literal",
     "/site/inspector?error=e&hash=a&hash=b&pattern=p&target=example.com&value=3",
-    Routes.Inspector.href(
+    Routes_gen.Inspector.href(
       ~search={
         target: "example.com",
         error: Some("e"),
@@ -241,8 +262,8 @@ let testSearchRecord = () => {
     string,
     "constructor",
     "/site/inspector?input=x&target=a%20b",
-    Routes.Inspector.href(
-      ~search=Routes.Inspector.search(~target="a b", ~input="x", ()),
+    Routes_gen.Inspector.href(
+      ~search=Routes_gen.Inspector.search(~target="a b", ~input="x", ()),
       (),
     ),
   );
@@ -251,7 +272,7 @@ let testSearchRecord = () => {
     "jsx record literal",
     {|<a href="/site/inspector?hash=h&amp;target=example.com" target="_blank">x</a>|},
     ReactDOM.renderToStaticMarkup(
-      <Routes.Inspector
+      <Routes_gen.Inspector
         target="_blank"
         search={
           target: "example.com",
@@ -262,7 +283,7 @@ let testSearchRecord = () => {
           pattern: None,
         }>
         {React.string("x")}
-      </Routes.Inspector>,
+      </Routes_gen.Inspector>,
     ),
   );
   Alcotest.check(
@@ -270,15 +291,15 @@ let testSearchRecord = () => {
     "jsx constructor",
     {|<a href="/site/inspector?error=e&amp;target=t" target="_self">y</a>|},
     ReactDOM.renderToStaticMarkup(
-      <Routes.Inspector
+      <Routes_gen.Inspector
         target="_self"
-        search={Routes.Inspector.search(~target="t", ~error="e", ())}>
+        search={Routes_gen.Inspector.search(~target="t", ~error="e", ())}>
         {React.string("y")}
-      </Routes.Inspector>,
+      </Routes_gen.Inspector>,
     ),
   );
   let record =
-    Routes.Inspector.search(
+    Routes_gen.Inspector.search(
       ~target="t",
       ~input="i",
       ~hash=["a", "b"],
@@ -288,7 +309,9 @@ let testSearchRecord = () => {
   Alcotest.(check(bool))(
     "rsc round trip",
     true,
-    Routes.Inspector.search_of_rsc(Routes.Inspector.search_to_rsc(record))
+    Routes_gen.Inspector.search_of_rsc(
+      Routes_gen.Inspector.search_to_rsc(record),
+    )
     == record,
   );
   let chunks = ref([]);
@@ -333,44 +356,47 @@ let testPrefetchLevels = () => {
     string,
     "default",
     "intent",
-    level(Routes.Note.destination(~id=1, ())),
+    level(Routes_gen.Note.destination(~id=1, ())),
   );
   Alcotest.check(
     string,
     "group",
     "viewport",
-    level(Routes.Settings.destination()),
+    level(Routes_gen.Settings.destination()),
   );
   Alcotest.check(
     string,
     "route overrides group",
     "off",
-    level(Routes.SettingsBilling.destination()),
+    level(Routes_gen.SettingsBilling.destination()),
   );
   Alcotest.check(
     string,
     "nested route overrides",
     "idle",
-    level(Routes.SettingsTeam.destination()),
+    level(Routes_gen.SettingsTeam.destination()),
   );
   Alcotest.check(
     string,
     "nested group inherits",
     "viewport",
-    level(Routes.SettingsMembers.destination()),
+    level(Routes_gen.SettingsMembers.destination()),
   );
   Alcotest.check(
     string,
     "hash keeps the level",
     "viewport",
-    level(Routes.Settings.destination(~hash="top", ())),
+    level(Routes_gen.Settings.destination(~hash="top", ())),
   );
 };
 
 let testPrefetchRegistry = () => {
   let prefetch = pathname =>
     switch (
-      Router.Server.EndpointRegistry.find(RoutesRegistry.registry, ~pathname)
+      Router.Server.EndpointRegistry.find(
+        Routes_gen_registry.registry,
+        ~pathname,
+      )
     ) {
     | Ok(Some(matched)) =>
       Router.PrefetchLevel.toString(
@@ -399,7 +425,7 @@ let testClientOptions = () => {
   let reply =
     Lwt_main.run(
       Router.Server.handle(
-        RoutesRegistry.server,
+        Routes_gen_registry.server,
         ~diagnosticId=_ => "diagnostic",
         ~document=(~head as _, children) => children,
         ~context=() => "",
@@ -444,7 +470,7 @@ let renderPage = (~search, pathname) =>
   switch (
     Lwt_main.run(
       Router.Server.run(
-        RoutesRegistry.server,
+        Routes_gen_registry.server,
         ~diagnosticId=_ => "diagnostic",
         ~context="",
         {
@@ -470,7 +496,7 @@ let testSearchKey = () => {
     string,
     "href writes keys sorted by key",
     "/site/support?a-zone=w&info-page=x&resources-projectId=7&z=q",
-    Routes.Support.href(
+    Routes_gen.Support.href(
       ~search={
         infoPage: Some("x"),
         resourcesProjectId: 7,
@@ -484,8 +510,8 @@ let testSearchKey = () => {
     string,
     "default omitted",
     "/site/support?info-page=x",
-    Routes.Support.href(
-      ~search=Routes.Support.search(~infoPage="x", ()),
+    Routes_gen.Support.href(
+      ~search=Routes_gen.Support.search(~infoPage="x", ()),
       (),
     ),
   );
@@ -508,11 +534,13 @@ let testSearchKey = () => {
     ),
   );
   let record =
-    Routes.Support.search(~infoPage="x", ~resourcesProjectId=3, ());
+    Routes_gen.Support.search(~infoPage="x", ~resourcesProjectId=3, ());
   Alcotest.(check(bool))(
     "rsc round trip",
     true,
-    Routes.Support.search_of_rsc(Routes.Support.search_to_rsc(record))
+    Routes_gen.Support.search_of_rsc(
+      Routes_gen.Support.search_to_rsc(record),
+    )
     == record,
   );
 };
@@ -526,7 +554,7 @@ let reportExecution = () => {
     };
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/reports/r1",
     )
   ) {
@@ -603,7 +631,7 @@ let testActionErrorBoundary = () => {
     let outcome =
       Lwt_main.run(
         Router.Server.run(
-          RoutesRegistry.server,
+          Routes_gen_registry.server,
           ~diagnosticId=_ => "diagnostic",
           ~actionError=Router.Error.Internal({ diagnosticId: "d" }),
           ~context="",
@@ -639,7 +667,7 @@ let testLoaderContext = () => {
   let outcome =
     Lwt_main.run(
       Router.Server.run(
-        RoutesRegistry.server,
+        Routes_gen_registry.server,
         ~diagnosticId=_ => "diagnostic",
         ~context="ada",
         {
@@ -704,16 +732,16 @@ let committed = (~search="", ~matches, pathname) =>
 
 let routeName =
   fun
-  | Routes.Note({ id }) => "Note " ++ Int.to_string(id)
-  | Routes.DocsTopic({ topic }) => "DocsTopic " ++ topic
-  | Routes.Inspector => "Inspector"
+  | Routes_gen.Note({ id }) => "Note " ++ Int.to_string(id)
+  | Routes_gen.DocsTopic({ topic }) => "DocsTopic " ++ topic
+  | Routes_gen.Inspector => "Inspector"
   | _ => "other";
 
 module RouteProbe = {
   [@react.component]
   let make = () => {
-    let { Routes.route, matches, activeSearch, location, _ } =
-      Routes.useRoute();
+    let { Routes_gen.route, matches, activeSearch, location, _ } =
+      Routes_gen.useRoute();
     let route =
       switch (route) {
       | Some(route) => routeName(route)
@@ -722,15 +750,15 @@ module RouteProbe = {
     let matches = matches |> List.map(routeName);
     let active =
       switch (activeSearch) {
-      | Some(Routes.ActiveSearch.Note(search)) =>
+      | Some(Routes_gen.ActiveSearch.Note(search)) =>
         "Note tab=" ++ Option.value(search.tab, ~default="-")
-      | Some(Routes.ActiveSearch.Inspector(search)) =>
+      | Some(Routes_gen.ActiveSearch.Inspector(search)) =>
         "Inspector target=" ++ search.target
       | Some(_) => "other"
       | None => "none"
       };
     let inspector =
-      switch (Routes.Inspector.useSearch()) {
+      switch (Routes_gen.Inspector.useSearch()) {
       | (Some(search), _) => search.target
       | (None, _) => "missing"
       };
@@ -808,7 +836,7 @@ let testHrefEncodesAnyText = () => {
       string,
       name,
       expected,
-      Routes.DocsTopic.href(~topic, ()),
+      Routes_gen.DocsTopic.href(~topic, ()),
     );
   check("space", "/site/docs/a%20b", "a b");
   check("slash", "/site/docs/a%2Fb", "a/b");
@@ -823,7 +851,7 @@ let testLinkAttributes = () => {
     "path parameter id and anchor id",
     {|<a style="color:red" href="/site/notes/7" id="note-link" title="Seven" data-testid="note" data-kind="primary">x</a>|},
     ReactDOM.renderToStaticMarkup(
-      <Routes.Note
+      <Routes_gen.Note
         id=7
         attributes={Router.React.Link.attributes(
           ~id="note-link",
@@ -833,7 +861,7 @@ let testLinkAttributes = () => {
           (),
         )}>
         {React.string("x")}
-      </Routes.Note>,
+      </Routes_gen.Note>,
     ),
   );
   Alcotest.check(
@@ -842,7 +870,7 @@ let testLinkAttributes = () => {
     {|<a href="/site/account" id="flat" data-a="1">y</a>|},
     ReactDOM.renderToStaticMarkup(
       <Router.React.Link
-        destination={Routes.Account.destination()}
+        destination={Routes_gen.Account.destination()}
         id="flat"
         data=[("a", "1")]
         attributes={Router.React.Link.attributes(~id="ignored", ())}>
@@ -856,7 +884,7 @@ let testLinkAttributes = () => {
     {|<a href="/site/account" data-ok_1.a:b-c="2">z</a>|},
     ReactDOM.renderToStaticMarkup(
       <Router.React.Link
-        destination={Routes.Account.destination()}
+        destination={Routes_gen.Account.destination()}
         data=[
           ("x autofocus onfocus=alert(1) y", "1"),
           ("ok_1.a:b-c", "2"),
@@ -877,7 +905,7 @@ let testAbsoluteHref = () => {
     "https://example.com/site/notes/1?tab=a",
     Router.absoluteHref(
       ~origin="https://example.com/",
-      Routes.Note.destination(~id=1, ~search={ tab: Some("a") }, ()),
+      Routes_gen.Note.destination(~id=1, ~search={ tab: Some("a") }, ()),
     ),
   );
   Alcotest.check(
@@ -886,7 +914,7 @@ let testAbsoluteHref = () => {
     "https://docs.example.com/x",
     Router.absoluteHref(
       ~origin="https://example.com",
-      Routes.unsafeDestination("https://docs.example.com/x"),
+      Routes_gen.unsafeDestination("https://docs.example.com/x"),
     ),
   );
 };

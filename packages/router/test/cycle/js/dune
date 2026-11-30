@@ -4,7 +4,7 @@
   Client
   Filter
   NoteId
-  Routes
+  Routes_gen
   Router
   Pattern
   Encoding
@@ -41,7 +41,8 @@
    (run node %{test}))))
 
 (copy_files
- (files ../shared/{NoteId.re,Routes.re,WorkspaceId.re,Filter.re,ScalarId.re}))
+ (files
+  ../shared/{NoteId.re,Routes_gen.re,WorkspaceId.re,Filter.re,ScalarId.re}))
 
 (copy_files
  (files ../../../react/js/{Router.re,RouterRuntime.re,Encoding.re}))

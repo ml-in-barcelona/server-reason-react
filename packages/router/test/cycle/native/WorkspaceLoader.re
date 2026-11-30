@@ -16,7 +16,7 @@ let record = event => events := [event, ...events^];
 let events = () => List.rev(events^);
 
 let load =
-    (~workspaceId, ~search: Routes.search, ())
+    (~workspaceId, ~search: Routes_gen.search, ())
     : Lwt.t(Router.Loader.result(string, string)) => {
   record("workspace");
   if (shouldError^) {

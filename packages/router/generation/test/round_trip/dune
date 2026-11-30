@@ -1,10 +1,10 @@
 (rule
- (targets Routes.ml RoutesRegistry.ml)
+ (targets Routes_gen.ml Routes_gen_registry.ml)
  (deps RouterDefinition.ml)
  (action
   (progn
    (with-stdout-to
-    Routes.ml
+    Routes_gen.ml
     (with-stdin-from
      RouterDefinition.ml
      (run
@@ -14,7 +14,7 @@
       --source
       RouterDefinition.ml)))
    (with-stdout-to
-    RoutesRegistry.ml
+    Routes_gen_registry.ml
     (with-stdin-from
      RouterDefinition.ml
      (run
@@ -26,7 +26,7 @@
 
 (executable
  (name round_trip)
- (modules Code Pages Routes RoutesRegistry Round_trip)
+ (modules Code Pages Routes_gen Routes_gen_registry Round_trip)
  (libraries
   js
   lwt
@@ -39,7 +39,7 @@
   (per_module
    ((pps server-reason-react.ppx)
     Pages
-    Routes))))
+    Routes_gen))))
 
 (cram
  (deps round_trip.exe))

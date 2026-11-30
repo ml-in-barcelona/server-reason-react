@@ -25,6 +25,6 @@ module Note = struct
 end
 
 module Page = struct
-  let[@react.component] make ~(max_int : int) ~(search : Routes.Page.search) () =
+  let[@react.component] make ~(max_int : int) ~(search : Routes_gen.Page.search) () =
     React.string (string_of_int max_int ^ ":" ^ string_of_int search.limit)
 end

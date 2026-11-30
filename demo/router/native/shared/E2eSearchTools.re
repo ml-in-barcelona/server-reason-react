@@ -1,12 +1,12 @@
 [@react.client.component]
 let make = () => {
-  let { Routes.navigate, _ } = Routes.useRoute();
-  let (search, updateSearch) = Routes.E2eSearch.useSearch();
+  let { Routes_gen.navigate, _ } = Routes_gen.useRoute();
+  let (search, updateSearch) = Routes_gen.E2eSearch.useSearch();
   let (result, setResult) = RR.useStateValue("");
   let (blocking, setBlocking) = RR.useStateValue(false);
   let blocker = Router.React.useBlocker(blocking);
   let%melange_only go = next =>
-    navigate(Routes.E2eSearch.destination(~search=next, ())) |> ignore;
+    navigate(Routes_gen.E2eSearch.destination(~search=next, ())) |> ignore;
   let%melange_only onPanel = _ =>
     go({
       ...search,
@@ -17,13 +17,13 @@ let make = () => {
       ...search,
       view: Some("v2"),
     });
-  let%melange_only append = (current: Routes.E2eSearch.search) => {
+  let%melange_only append = (current: Routes_gen.E2eSearch.search) => {
     ...current,
     panel: Some(Option.value(current.panel, ~default="") ++ "x"),
   };
   let%melange_only onBatch = _ => {
-    updateSearch(~history=Routes.Navigation.Push, append) |> ignore;
-    updateSearch(~history=Routes.Navigation.Push, append) |> ignore;
+    updateSearch(~history=Routes_gen.Navigation.Push, append) |> ignore;
+    updateSearch(~history=Routes_gen.Navigation.Push, append) |> ignore;
   };
   let%melange_only show = promise =>
     promise
@@ -32,19 +32,21 @@ let make = () => {
          Js.Promise.resolve();
        })
     |> ignore;
-  let%melange_only view = (value, current: Routes.E2eSearch.search) => {
+  let%melange_only view = (value, current: Routes_gen.E2eSearch.search) => {
     ...current,
     view: Some(value),
   };
   let%melange_only onUpdateView = _ =>
     show(
-      updateSearch(~history=Routes.Navigation.Push, _ => view("v2", search)),
+      updateSearch(~history=Routes_gen.Navigation.Push, _ =>
+        view("v2", search)
+      ),
     );
   let%melange_only onReplaceView = _ =>
     show(updateSearch(_ => view("v4", search)));
   let%melange_only onSetPanel = _ =>
     show(
-      updateSearch(~history=Routes.Navigation.Push, _ =>
+      updateSearch(~history=Routes_gen.Navigation.Push, _ =>
         {
           ...search,
           panel: Some("s"),
@@ -52,12 +54,12 @@ let make = () => {
       ),
     );
   let%melange_only onMixed = _ => {
-    updateSearch(~history=Routes.Navigation.Push, append) |> ignore;
-    show(updateSearch(~history=Routes.Navigation.Push, view("v3")));
+    updateSearch(~history=Routes_gen.Navigation.Push, append) |> ignore;
+    show(updateSearch(~history=Routes_gen.Navigation.Push, view("v3")));
   };
   let%melange_only onMixedReverse = _ => {
-    updateSearch(~history=Routes.Navigation.Push, view("v3")) |> ignore;
-    show(updateSearch(~history=Routes.Navigation.Push, append));
+    updateSearch(~history=Routes_gen.Navigation.Push, view("v3")) |> ignore;
+    show(updateSearch(~history=Routes_gen.Navigation.Push, append));
   };
   <div className="flex flex-row gap-2">
     <span id="client-panel">

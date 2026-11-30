@@ -1,5 +1,5 @@
   $ export OCAMLRUNPARAM=
-  $ server-reason-react.router-gen --mode handles --source input.ml < input.ml > Routes.ml
+  $ server-reason-react.router-gen --mode handles --source input.ml < input.ml > Routes_gen.ml
   $ server-reason-react.router-gen --mode interface --source input.ml < input.ml > Router_compat.mli
 
   $ server-reason-react.router-gen --mode handles --source catch-all-group.ml < catch-all-group.ml
@@ -102,9 +102,9 @@ A route can have five optional segments, since each one doubles the patterns it 
   Error: router: invalid route path /docs/:rest?<string...>/raw
   [2]
 
-  $ server-reason-react.router-gen --mode registry --source input.ml < input.ml | grep -Eo 'activeRoutes:\[\]|Router.Server.Execution.redirect|Routes.Note.destination' | sort -u
+  $ server-reason-react.router-gen --mode registry --source input.ml < input.ml | grep -Eo 'activeRoutes:\[\]|Router.Server.Execution.redirect|Routes_gen.Note.destination' | sort -u
   Router.Server.Execution.redirect
-  Routes.Note.destination
+  Routes_gen.Note.destination
   activeRoutes:[]
   $ server-reason-react.router-gen --mode registry --source input.ml < input.ml | grep -A2 'id:"Asset"' | tr -d ' ~\n' | grep -Eo 'activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
   activeRoutes:[("Asset",["parts"])]
@@ -117,40 +117,40 @@ A route can have five optional segments, since each one doubles the patterns it 
   $ ocamlc -c Router.ml
   $ ocamlc -c NoteId.ml
   $ ocamlc -c Router_compat.mli
-  $ ocamlc -i Routes.ml > Routes.interface
-  $ grep -E '^type route|^type state|^val useRoute' Routes.interface
+  $ ocamlc -i Routes_gen.ml > Routes_gen.interface
+  $ grep -E '^type route|^type state|^val useRoute' Routes_gen.interface
   type route =
   type state = {
   val useRoute : unit -> state
-  $ grep -E 'Router\.(Navigation\.|Search\.|React)' Routes.interface
+  $ grep -E 'Router\.(Navigation\.|Search\.|React)' Routes_gen.interface
   val useBlocker : bool -> Router.React.blocker
   val useInvalidate : unit -> Router.React.invalidation -> unit
         ?attributes:Router.React.Link.attributes ->
         ?attributes:Router.React.Link.attributes ->
         ?attributes:Router.React.Link.attributes ->
-  $ grep -o 'enabled:bool' Routes.interface | sort -u
+  $ grep -o 'enabled:bool' Routes_gen.interface | sort -u
   enabled:bool
-  $ grep -o 'parts:string list' Routes.interface | sort -u
+  $ grep -o 'parts:string list' Routes_gen.interface | sort -u
   parts:string list
-  $ grep -o '?className:string' Routes.interface | sort -u
+  $ grep -o '?className:string' Routes_gen.interface | sort -u
   ?className:string
-  $ grep -o 'children:React.element' Routes.interface | sort -u
+  $ grep -o 'children:React.element' Routes_gen.interface | sort -u
   children:React.element
-  $ grep -E 'old-notes|redirect:2' Routes.interface
+  $ grep -E 'old-notes|redirect:2' Routes_gen.interface
   [1]
-  $ grep 'val pattern' Routes.interface
+  $ grep 'val pattern' Routes_gen.interface
   [1]
-  $ ocamlc -c Routes.ml
+  $ ocamlc -c Routes_gen.ml
   $ ocamlc -c OptionalRoutes.mli
   $ ocamlc -c OptionalRoutes.ml
-  $ grep -o '?hash:string' Routes.interface | sort -u
+  $ grep -o '?hash:string' Routes_gen.interface | sort -u
   ?hash:string
   $ ocamlc -c unsafe_destination.ml
   $ ocamlc -c loader_redirect.ml
   $ ocamlc -c bad.ml
-  File "bad.ml", line 1, characters 17-36:
-  1 | let _ : string = Routes.Note.href ()
-                       ^^^^^^^^^^^^^^^^^^^
+  File "bad.ml", line 1, characters 17-40:
+  1 | let _ : string = Routes_gen.Note.href ()
+                       ^^^^^^^^^^^^^^^^^^^^^^^
   Error: This expression has type id:NoteId.t -> string
          but an expression was expected of type string
   Hint: This function application is partial, maybe some arguments are missing.
@@ -187,7 +187,7 @@ A route can have five optional segments, since each one doubles the patterns it 
   [2]
 
   $ server-reason-react.router-gen --mode handles --source duplicate-redirect-path.ml < duplicate-redirect-path.ml
-  File "duplicate-redirect-path.ml", line 3, characters 2-79:
+  File "duplicate-redirect-path.ml", line 3, characters 2-83:
   Error: router: duplicate route path /notes
   [2]
 
@@ -240,8 +240,8 @@ A route can have five optional segments, since each one doubles the patterns it 
   Error: router: branch input label history conflicts with a generated router argument
   [2]
 
-  $ server-reason-react.router-gen --mode handles --source options-label.ml < options-label.ml > Routes.ml
-  $ ocamlc -c Routes.ml
+  $ server-reason-react.router-gen --mode handles --source options-label.ml < options-label.ml > Routes_gen.ml
+  $ ocamlc -c Routes_gen.ml
 
   $ server-reason-react.router-gen --mode handles --source stdlib-shadow.ml < stdlib-shadow.ml > Stdlib_shadow.ml
   $ ocamlc -c Stdlib_shadow.ml
@@ -374,7 +374,7 @@ group paths, in every generation mode.
   Error: router: path parameter id appears more than once in /orgs/:id<int>/members/:id<string>
   [2]
   $ server-reason-react.router-gen --mode handles --source duplicate-redirect-parameter.ml < duplicate-redirect-parameter.ml
-  File "duplicate-redirect-parameter.ml", line 5, characters 8-100:
+  File "duplicate-redirect-parameter.ml", line 5, characters 8-104:
   Error: router: path parameter id appears more than once in /old/:id<int>/m/:id<int>
   [2]
 
@@ -445,7 +445,7 @@ A redirect is temporary unless it sets ~permanent:true.
   Router.Server.Execution.permanentRedirect
   Router.Server.Execution.redirect
   $ server-reason-react.router-gen --mode handles --source invalid-permanent.ml < invalid-permanent.ml
-  File "invalid-permanent.ml", line 1, characters 115-120:
+  File "invalid-permanent.ml", line 1, characters 119-124:
   Error: router: ~permanent must be true or false
   [2]
 
@@ -575,9 +575,9 @@ parameter.
   3
   $ grep -c 'val search_of_rsc : RSC.t -> search' SearchNames.mli
   3
-  $ server-reason-react.router-gen --mode registry --source search-names.ml < search-names.ml | grep -Eo 'type redirect_[0-9_]+_search|Routes\.[A-Za-z]+\.search\)|~search:routeSearch|~search:search' | sort -u
-  Routes.Inspector.search)
-  Routes.Note.search)
+  $ server-reason-react.router-gen --mode registry --source search-names.ml < search-names.ml | grep -Eo 'type redirect_[0-9_]+_search|Routes_gen\.[A-Za-z]+\.search\)|~search:routeSearch|~search:search' | sort -u
+  Routes_gen.Inspector.search)
+  Routes_gen.Note.search)
   type redirect_2_search
   ~search:routeSearch
   ~search:search
@@ -671,12 +671,12 @@ equal another field's label.
   4 ~name:"type"
   1 ~owned:["info-page"; "target"; "site"; "type"; "tag"]
   1 ~owned:["info-page"]
-  $ server-reason-react.router-gen --mode registry --source search-key-alias.ml < search-key-alias.ml | tr -s ' \n' ' ' | grep -Eo 'search(Required|Optional|Default|Many) ~input ~name:"[^"]*"|[a-zA-Z.]+ = search_[0-9]+' | sort | uniq -c | sed "s/^ *//"
-  1 Routes.Inspector.kind = search_2
-  1 Routes.Inspector.siteTarget = search_0
-  1 Routes.Inspector.tags = search_3
-  1 Routes.Inspector.target = search_1
-  3 Routes.infoPage = search_0
+  $ server-reason-react.router-gen --mode registry --source search-key-alias.ml < search-key-alias.ml | tr -s ' \n' ' ' | grep -Eo 'search(Required|Optional|Default|Many) ~input ~name:"[^"]*"|[a-zA-Z_.]+ = search_[0-9]+' | sort | uniq -c | sed "s/^ *//"
+  1 Routes_gen.Inspector.kind = search_2
+  1 Routes_gen.Inspector.siteTarget = search_0
+  1 Routes_gen.Inspector.tags = search_3
+  1 Routes_gen.Inspector.target = search_1
+  3 Routes_gen.infoPage = search_0
   1 oldTarget = search_0
   1 searchDefault ~input ~name:"site"
   1 searchMany ~input ~name:"tag"

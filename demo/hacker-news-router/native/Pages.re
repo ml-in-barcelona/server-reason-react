@@ -62,9 +62,9 @@ module StoryRow = {
            }}
         </a>
       | None =>
-        <Routes.Story id={story.id} className="hn-story-title">
+        <Routes_gen.Story id={story.id} className="hn-story-title">
           {React.string(story.title)}
-        </Routes.Story>
+        </Routes_gen.Story>
       };
 
     <li className="hn-story-row">
@@ -80,12 +80,12 @@ module StoryRow = {
                "by " ++ story.author ++ " " ++ timeAgo(story.createdAt),
              )}
           </span>
-          <Routes.Story id={story.id} className="hn-meta-link">
+          <Routes_gen.Story id={story.id} className="hn-meta-link">
             {React.string(
                Int.to_string(story.comments)
                ++ (story.comments == 1 ? " comment" : " comments"),
              )}
-          </Routes.Story>
+          </Routes_gen.Story>
         </div>
       </div>
     </li>;
@@ -149,43 +149,43 @@ module Feed = {
 
 module Top = {
   [@react.component]
-  let make = (~search: Routes.search, ~stories) =>
+  let make = (~search: Routes_gen.search, ~stories) =>
     <Feed feed=HackerNewsApi.Top text={search.text} stories />;
 };
 
 module New = {
   [@react.component]
-  let make = (~search: Routes.search, ~stories) =>
+  let make = (~search: Routes_gen.search, ~stories) =>
     <Feed feed=HackerNewsApi.New text={search.text} stories />;
 };
 
 module Best = {
   [@react.component]
-  let make = (~search: Routes.search, ~stories) =>
+  let make = (~search: Routes_gen.search, ~stories) =>
     <Feed feed=HackerNewsApi.Best text={search.text} stories />;
 };
 
 module Ask = {
   [@react.component]
-  let make = (~search: Routes.search, ~stories) =>
+  let make = (~search: Routes_gen.search, ~stories) =>
     <Feed feed=HackerNewsApi.Ask text={search.text} stories />;
 };
 
 module Show = {
   [@react.component]
-  let make = (~search: Routes.search, ~stories) =>
+  let make = (~search: Routes_gen.search, ~stories) =>
     <Feed feed=HackerNewsApi.Show text={search.text} stories />;
 };
 
 module Jobs = {
   [@react.component]
-  let make = (~search: Routes.search, ~stories) =>
+  let make = (~search: Routes_gen.search, ~stories) =>
     <Feed feed=HackerNewsApi.Jobs text={search.text} stories />;
 };
 
-let loadFeed = (feed, ~search: Routes.search, ()) =>
+let loadFeed = (feed, ~search: Routes_gen.search, ()) =>
   HackerNewsApi.fetchFeed(~feed, ~query=search.text)
-  |> Lwt.map(stories => Routes.Loader.Data(stories));
+  |> Lwt.map(stories => Routes_gen.Loader.Data(stories));
 
 module TopLoader = {
   let load = loadFeed(HackerNewsApi.Top);
@@ -267,9 +267,9 @@ module StoryData = {
       </div>
     | Ok(story) =>
       <article className="hn-story-page">
-        <Routes.Top className="hn-back-link">
+        <Routes_gen.Top className="hn-back-link">
           {React.string("← Back to stories")}
-        </Routes.Top>
+        </Routes_gen.Top>
         <header className="hn-story-summary">
           <h1>
             {switch (story.url) {
@@ -325,7 +325,7 @@ module Story = {
 module StoryLoader = {
   let load = (~id, ~search as _, ()) =>
     HackerNewsApi.fetchStory(id)
-    |> Lwt.map(storyResult => Routes.Loader.Data(storyResult));
+    |> Lwt.map(storyResult => Routes_gen.Loader.Data(storyResult));
 };
 
 module FeedLoading = {
@@ -346,10 +346,10 @@ module GlobalLoading = {
 };
 
 module AppError = {
-  let status = (_error: string) => Routes.Status.InternalServerError;
+  let status = (_error: string) => Routes_gen.Status.InternalServerError;
 
   [@react.component]
-  let make = (~search as _, ~error: Routes.Error.t(string)) =>
+  let make = (~search as _, ~error: Routes_gen.Error.t(string)) =>
     <div className="hn-state" role="alert">
       {React.string("Hacker News could not be loaded.")}
     </div>;

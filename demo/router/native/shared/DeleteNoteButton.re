@@ -1,12 +1,12 @@
 [@react.client.component]
 let make = (~id: NoteId.t) => {
   let (isDeleting, setIsDeleting) = RR.useStateValue(false);
-  let { Routes.navigate, status, search, _ } = Routes.useRoute();
+  let { Routes_gen.navigate, status, search, _ } = Routes_gen.useRoute();
   let isNavigating =
     switch (status) {
-    | Routes.Navigation.Loading(_) => true
-    | Routes.Navigation.Idle
-    | Routes.Navigation.Failed(_) => false
+    | Routes_gen.Navigation.Loading(_) => true
+    | Routes_gen.Navigation.Idle
+    | Routes_gen.Navigation.Failed(_) => false
     };
   let%melange_only onClick = _ => {
     setIsDeleting(true);
@@ -14,9 +14,9 @@ let make = (~id: NoteId.t) => {
     |> Js.Promise.then_(_ => {
          setIsDeleting(false);
          navigate(
-           ~history=Routes.Navigation.Replace,
+           ~history=Routes_gen.Navigation.Replace,
            ~revalidate=true,
-           Routes.Home.destination(~search, ()),
+           Routes_gen.Home.destination(~search, ()),
          )
          |> ignore;
          Js.Promise.resolve();

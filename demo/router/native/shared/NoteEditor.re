@@ -1,14 +1,14 @@
 [@react.client.component]
 let make =
     (~id: option(NoteId.t), ~initialTitle: string, ~initialBody: string) => {
-  let { Routes.navigate, status, search, _ } = Routes.useRoute();
+  let { Routes_gen.navigate, status, search, _ } = Routes_gen.useRoute();
   let (title, setTitle) = RR.useStateValue(initialTitle);
   let (body, setBody) = RR.useStateValue(initialBody);
   let isNavigating =
     switch (status) {
-    | Routes.Navigation.Loading(_) => true
-    | Routes.Navigation.Idle
-    | Routes.Navigation.Failed(_) => false
+    | Routes_gen.Navigation.Loading(_) => true
+    | Routes_gen.Navigation.Idle
+    | Routes_gen.Navigation.Failed(_) => false
     };
 
   let%melange_only onChangeTitle = e => {
@@ -48,7 +48,7 @@ let make =
               |> Js.Promise.then_((result: Note.t) => {
                    navigate(
                      ~revalidate=true,
-                     Routes.Note.destination(
+                     Routes_gen.Note.destination(
                        ~id=NoteId.make(result.id),
                        ~search,
                        (),

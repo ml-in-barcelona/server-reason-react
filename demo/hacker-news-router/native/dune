@@ -31,7 +31,7 @@
    server-reason-react.rsc-native.ppx)))
 
 (copy_files
- (files ../generated/Routes.{ml,mli}))
+ (files ../generated/Routes_gen.{ml,mli}))
 
 (copy_files
- (files ../generated/RoutesRegistry.ml))
+ (files ../generated/Routes_gen_registry.ml))

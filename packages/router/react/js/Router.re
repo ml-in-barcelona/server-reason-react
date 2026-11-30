@@ -1,5 +1,5 @@
 /** Typed routing for server-reason-react in the browser: destinations, statuses, loader results and errors, plus
-    {!React} for components. A generated [Routes] module re-exports the types below for its routes. */
+    {!React} for components. A generated [Routes_gen] module re-exports the types below for its routes. */
 include RouterRuntime;
 
 module React = RouterReact;

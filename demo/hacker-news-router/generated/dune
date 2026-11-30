@@ -1,10 +1,10 @@
 (rule
- (targets Routes.ml Routes.mli RoutesRegistry.ml)
+ (targets Routes_gen.ml Routes_gen.mli Routes_gen_registry.ml)
  (deps RouteManifest.ml)
  (action
   (progn
    (with-stdout-to
-    Routes.ml
+    Routes_gen.ml
     (with-stdin-from
      %{dep:RouteManifest.ml}
      (run
@@ -14,7 +14,7 @@
       --source
       %{dep:RouteManifest.ml})))
    (with-stdout-to
-    Routes.mli
+    Routes_gen.mli
     (with-stdin-from
      %{dep:RouteManifest.ml}
      (run
@@ -24,7 +24,7 @@
       --source
       %{dep:RouteManifest.ml})))
    (with-stdout-to
-    RoutesRegistry.ml
+    Routes_gen_registry.ml
     (with-stdin-from
      %{dep:RouteManifest.ml}
      (run

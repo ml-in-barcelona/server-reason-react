@@ -12,17 +12,17 @@ let show_props = function
       Printf.sprintf "OptRest lead=%d rest=[%s]" lead (String.concat "; " (List.map (Printf.sprintf "%S") rest))
 
 let href = function
-  | Pages.Scalars (i, s, b, c) -> Routes.Scalars.href ~i ~s ~b ~c ()
-  | Optional (i, s) -> Routes.Optional.href ?i ?s ()
-  | Rest parts -> Routes.Rest.href ~parts ()
-  | OptRest (lead, rest) -> Routes.OptRest.href ~lead ~rest ()
+  | Pages.Scalars (i, s, b, c) -> Routes_gen.Scalars.href ~i ~s ~b ~c ()
+  | Optional (i, s) -> Routes_gen.Optional.href ?i ?s ()
+  | Rest parts -> Routes_gen.Rest.href ~parts ()
+  | OptRest (lead, rest) -> Routes_gen.OptRest.href ~lead ~rest ()
 
 let serve pathname =
   match Router.Server.Path.stripBasePath ~basePath:"/base" pathname with
   | None -> Error "outside the base path"
   | Some pathname -> (
       let search = match Router.Server.Search.parse "" with Ok search -> search | Error _ -> assert false in
-      match Router.Server.EndpointRegistry.find RoutesRegistry.registry ~pathname with
+      match Router.Server.EndpointRegistry.find Routes_gen_registry.registry ~pathname with
       | Error (MalformedEscape _) -> Error "malformed escape"
       | Error (EncodedSlash _) -> Error "encoded slash"
       | Error (InvalidPath _) -> Error "invalid path"

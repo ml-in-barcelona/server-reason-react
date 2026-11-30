@@ -1,9 +1,9 @@
 let testGeneratedHref = () => {
   let href =
-    Routes.Note.href(
+    Routes_gen.Note.href(
       ~workspaceId=WorkspaceId.make(7),
       ~id=NoteId.make(42),
-      ~search=Routes.Note.search(~filter=Filter.make("active/ü"), ()),
+      ~search=Routes_gen.Note.search(~filter=Filter.make("active/ü"), ()),
       (),
     );
   Alcotest.check(
@@ -16,11 +16,11 @@ let testGeneratedHref = () => {
 
 let testCanonicalSearch = () => {
   let href =
-    Routes.Note.href(
+    Routes_gen.Note.href(
       ~workspaceId=WorkspaceId.make(7),
       ~id=NoteId.make(42),
       ~search=
-        Routes.Note.search(~page=2, ~filter=Filter.make("active/ü"), ()),
+        Routes_gen.Note.search(~page=2, ~filter=Filter.make("active/ü"), ()),
       (),
     );
   Alcotest.check(
@@ -33,10 +33,10 @@ let testCanonicalSearch = () => {
 
 let testEncodeURIComponentParity = () => {
   let href =
-    Routes.Note.href(
+    Routes_gen.Note.href(
       ~workspaceId=WorkspaceId.make(7),
       ~id=NoteId.make(42),
-      ~search=Routes.Note.search(~filter=Filter.make("it's"), ()),
+      ~search=Routes_gen.Note.search(~filter=Filter.make("it's"), ()),
       (),
     );
   Alcotest.check(
@@ -48,7 +48,7 @@ let testEncodeURIComponentParity = () => {
 };
 
 let testCatchAllHref = () => {
-  let href = Routes.Asset.href(~parts=["img", "café", "a+b"], ());
+  let href = Routes_gen.Asset.href(~parts=["img", "café", "a+b"], ());
   Alcotest.check(
     Alcotest.string,
     "catch-all href",
@@ -65,7 +65,7 @@ let testCatchAllActiveRoute = () => {
     };
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/assets/a/b",
     )
   ) {
@@ -94,7 +94,7 @@ let testCatchAllActiveRoute = () => {
 
 let testCustomScalarHref = () => {
   let value = ScalarId.make("café+@");
-  let href = Routes.Scalar.href(~scalarId=value, ());
+  let href = Routes_gen.Scalar.href(~scalarId=value, ());
   Alcotest.check(
     Alcotest.string,
     "custom scalar href",
@@ -109,7 +109,7 @@ let testCustomScalarHref = () => {
   ScalarId.reset();
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/scalar/caf%C3%A9%2B%40",
     )
   ) {
@@ -133,7 +133,7 @@ let testCustomScalarEncodesSlash = () =>
     Alcotest.string,
     "slash",
     "/fixture/scalar/a%2Fb",
-    Routes.Scalar.href(~scalarId=ScalarId.make("a/b"), ()),
+    Routes_gen.Scalar.href(~scalarId=ScalarId.make("a/b"), ()),
   );
 
 let testRouteSearch = () => {
@@ -165,7 +165,7 @@ let testRouteSearch = () => {
 
 let testGeneratedLink = () => {
   let link =
-    <Routes.Note
+    <Routes_gen.Note
       workspaceId={WorkspaceId.make(7)}
       id={NoteId.make(42)}
       className="note-link"
@@ -173,7 +173,7 @@ let testGeneratedLink = () => {
       download="note.txt"
       isActive=true>
       {React.string("Open")}
-    </Routes.Note>;
+    </Routes_gen.Note>;
   let html = ReactDOM.renderToStaticMarkup(link);
   Alcotest.check(
     Alcotest.string,
@@ -193,7 +193,7 @@ let testGeneratedEndpoint = () => {
     };
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
@@ -278,7 +278,7 @@ let testGeneratedDecodeIsLazy = () => {
   NotePage.fail();
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
@@ -303,7 +303,7 @@ let testGeneratedDecodeError = () => {
     };
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/workspaces/7/notes/nope",
     )
   ) {
@@ -359,7 +359,7 @@ let testGeneratedLoaderShortCircuit = () => {
     };
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
@@ -421,7 +421,7 @@ let testGeneratedBadDefaultSearch = () => {
     };
   switch (
     Router.Server.EndpointRegistry.find(
-      RoutesRegistry.registry,
+      Routes_gen_registry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
@@ -458,11 +458,11 @@ let runEngine =
   Lwt_main.run(
     Router.Server.ServerEngine.run(
       ~context=(),
-      ~registry=RoutesRegistry.registry,
-      ~basePath=RoutesRegistry.basePath,
+      ~registry=Routes_gen_registry.registry,
+      ~basePath=Routes_gen_registry.basePath,
       ~trailingSlash=Router.Server.TrailingSlash.Redirect,
-      ~fallback=RoutesRegistry.fallback,
-      ~applicationStatus=RoutesRegistry.applicationStatus,
+      ~fallback=Routes_gen_registry.fallback,
+      ~applicationStatus=Routes_gen_registry.applicationStatus,
       ~diagnosticId=_ => "diagnostic-1",
       ~revision=() => "revision-1",
       ~protocolVersion=1,
@@ -681,7 +681,7 @@ let testEngineDecodeError = () => {
         Router.React.Provider.makeProps(
           ~initial,
           ~registryFingerprint=response.registry_fingerprint,
-          ~basePath=RoutesRegistry.basePath,
+          ~basePath=Routes_gen_registry.basePath,
           ~metadata=React.null,
           ~children=probe,
           (),
@@ -855,7 +855,8 @@ let testApplicationErrorPolicy = () => {
 };
 
 let registryFingerprint = () =>
-  "1." ++ Router.Server.EndpointRegistry.fingerprint(RoutesRegistry.registry);
+  "1."
+  ++ Router.Server.EndpointRegistry.fingerprint(Routes_gen_registry.registry);
 
 let navigationFacts = (~from, ~registry, ~baseRevision) =>
   Some({

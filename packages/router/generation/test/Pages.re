@@ -64,7 +64,7 @@ module HelpTopic = {
 
 module Note = {
   [@react.component]
-  let make = (~id: int, ~search: Routes.Note.search) =>
+  let make = (~id: int, ~search: Routes_gen.Note.search) =>
     React.string(
       "note:" ++ string_of_int(id) ++ ":" ++ language(search.tab),
     );
@@ -72,7 +72,7 @@ module Note = {
 
 module Inspector = {
   [@react.component]
-  let make = (~search: Routes.Inspector.search) =>
+  let make = (~search: Routes_gen.Inspector.search) =>
     React.string(
       String.concat(
         "|",
@@ -90,7 +90,7 @@ module Inspector = {
 
 module Support = {
   [@react.component]
-  let make = (~search: Routes.Support.search) =>
+  let make = (~search: Routes_gen.Support.search) =>
     React.string(
       String.concat(
         "|",

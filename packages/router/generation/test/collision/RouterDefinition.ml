@@ -3,7 +3,7 @@ Router.make ~basePath:"/"
     Router.route Fun ~page:Pages.Plain ~path:"/fun";
     Router.route Stdlib ~page:Pages.Plain ~path:"/stdlib";
     Router.route Router ~page:Pages.Plain ~path:"/router";
-    Router.route Routes ~page:Pages.Plain ~path:"/routes";
+    Router.route Routes_gen ~page:Pages.Plain ~path:"/routes-gen";
     Router.route Generated ~page:Pages.Plain ~path:"/generated";
     Router.route RSC ~page:Pages.Plain ~path:"/rsc";
     Router.route React ~page:Pages.Plain ~path:"/react";

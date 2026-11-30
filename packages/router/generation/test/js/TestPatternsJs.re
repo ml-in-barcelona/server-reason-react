@@ -3,37 +3,50 @@ let expect = (label, expected, actual) =>
     failwith(label ++ ": expected " ++ expected ++ ", got " ++ actual);
   };
 
-expect("optional catch-all absent", "/site/docs", Routes.Docs.href());
+expect("optional catch-all absent", "/site/docs", Routes_gen.Docs.href());
 expect(
   "optional catch-all present",
   "/site/docs/guide/caf%C3%A9/a%20b",
-  Routes.Docs.href(
+  Routes_gen.Docs.href(
     ~rest=["guide", "caf" ++ Js.String.fromCharCode(233), "a b"],
     (),
   ),
 );
-expect("optional segment absent", "/site/help", Routes.Help.href());
+expect("optional segment absent", "/site/help", Routes_gen.Help.href());
 expect(
   "optional segment present",
   "/site/help/de%20ch/topics/3",
-  Routes.HelpTopic.href(~lang="de ch", ~topic=3, ()),
+  Routes_gen.HelpTopic.href(~lang="de ch", ~topic=3, ()),
 );
 expect(
   "hash after search",
   "/site/notes/1?tab=a%20b#top",
-  Routes.Note.href(~id=1, ~search={ tab: Some("a b") }, ~hash="top", ()),
+  Routes_gen.Note.href(
+    ~id=1,
+    ~search={ tab: Some("a b") },
+    ~hash="top",
+    (),
+  ),
 );
 expect(
   "encoded hash",
   "/site/notes/1#a%20b%23%C3%A9",
-  Routes.Note.href(~id=1, ~hash="a b#" ++ Js.String.fromCharCode(233), ()),
+  Routes_gen.Note.href(
+    ~id=1,
+    ~hash="a b#" ++ Js.String.fromCharCode(233),
+    (),
+  ),
 );
 expect(
   "lone surrogate hash",
   "/site/notes/1#%EF%BF%BD",
-  Routes.Note.href(~id=1, ~hash=Js.String.fromCharCode(0xd800), ()),
+  Routes_gen.Note.href(~id=1, ~hash=Js.String.fromCharCode(0xd800), ()),
 );
-expect("empty hash", "/site/notes/1", Routes.Note.href(~id=1, ~hash="", ()));
+expect(
+  "empty hash",
+  "/site/notes/1",
+  Routes_gen.Note.href(~id=1, ~hash="", ()),
+);
 expect(
   "search record",
   "/site/inspector?error=e&hash=a&target=x",
@@ -169,7 +182,7 @@ expect(
   "z",
   String.concat(
     ",",
-    Router.Generated.shallowSearch(Routes.Support.destination()),
+    Router.Generated.shallowSearch(Routes_gen.Support.destination()),
   ),
 );
 expect(
@@ -178,8 +191,8 @@ expect(
   String.concat(
     ",",
     Router.Generated.shallowSearch(
-      Routes.Inspector.destination(
-        ~search=Routes.Inspector.search(~target="t", ()),
+      Routes_gen.Inspector.destination(
+        ~search=Routes_gen.Inspector.search(~target="t", ()),
         (),
       ),
     ),
@@ -191,18 +204,22 @@ let level = destination =>
 expect(
   "prefetch default",
   "intent",
-  level(Routes.Note.destination(~id=1, ())),
+  level(Routes_gen.Note.destination(~id=1, ())),
 );
-expect("prefetch group", "viewport", level(Routes.Settings.destination()));
+expect(
+  "prefetch group",
+  "viewport",
+  level(Routes_gen.Settings.destination()),
+);
 expect(
   "prefetch override",
   "off",
-  level(Routes.SettingsBilling.destination()),
+  level(Routes_gen.SettingsBilling.destination()),
 );
 expect(
   "prefetch hash",
   "viewport",
-  level(Routes.Settings.destination(~hash="top", ())),
+  level(Routes_gen.Settings.destination(~hash="top", ())),
 );
 
 let matches = (path, pathname) =>
