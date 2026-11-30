@@ -1,7 +1,7 @@
 module DOM = Webapi.Dom;
-module Location = DOM.Location;
-module Response = RouterTypes.NavigationResponse;
-module Navigation = RouterTypes.Navigation;
+module DomLocation = DOM.Location;
+module Response = Types.NavigationResponse;
+module Navigation = Types.Navigation;
 
 type navigationResult = Navigation.Result.t;
 type navigate =
@@ -66,7 +66,7 @@ let activeRule =
   | Subtree => "subtree";
 
 let isActive = (~activeWhen, ~location, href) =>
-  RouterPolicy.linkMatches(~rule=activeRule(activeWhen), ~location, href);
+  Links.linkMatches(~rule=activeRule(activeWhen), ~location, href);
 
 let pendingTarget = status =>
   switch (status) {
@@ -84,8 +84,8 @@ type contextValue = {
   updateSearch,
   updateSearchWith,
   updateHash,
-  blockers: RouterBlocker.t,
-  blocked: option(RouterBlocker.request),
+  blockers: Blocker.t,
+  blocked: option(Blocker.request),
 };
 
 type actions = {
@@ -100,7 +100,7 @@ type model = {
   navigationState: Navigation.state,
   metadata: React.element,
   element: React.element,
-  patchOperation: RouterOutlet.operation,
+  patchOperation: Outlet.operation,
   restore: option((Navigation.historyAction, string, string, bool)),
 };
 
@@ -123,59 +123,74 @@ type options = {
 
 [@mel.send]
 external addDocumentListener:
-  (DOM.Document.t, string, RouterPolicy.event => unit) => unit =
+  (DOM.Document.t, string, Links.event => unit) => unit =
   "addEventListener";
 [@mel.send]
 external removeDocumentListener:
-  (DOM.Document.t, string, RouterPolicy.event => unit) => unit =
+  (DOM.Document.t, string, Links.event => unit) => unit =
   "removeEventListener";
-[@mel.send]
-external preventDefault: RouterPolicy.event => unit = "preventDefault";
+[@mel.send] external preventDefault: Links.event => unit = "preventDefault";
 [@mel.set]
-external setReturnValue: (RouterPolicy.event, string) => unit = "returnValue";
-[@mel.get] external persisted: RouterPolicy.event => bool = "persisted";
+external setReturnValue: (Links.event, string) => unit = "returnValue";
+[@mel.get] external persisted: Links.event => bool = "persisted";
 [@mel.send]
-external addWindowListener:
-  (DOM.Window.t, string, RouterPolicy.event => unit) => unit =
+external addWindowListener: (DOM.Window.t, string, Links.event => unit) => unit =
   "addEventListener";
 [@mel.send]
 external removeWindowListener:
-  (DOM.Window.t, string, RouterPolicy.event => unit) => unit =
+  (DOM.Window.t, string, Links.event => unit) => unit =
   "removeEventListener";
 
 let context: React.Context.t(option(contextValue)) =
   React.createContext(None);
 let provider = React.Context.provider(context);
+
+let navigationErrorContext: React.Context.t(option(navigationError => unit)) =
+  React.createContext(None);
+let navigationErrorProvider = React.Context.provider(navigationErrorContext);
+
+module ClientOptions = {
+  [@react.component]
+  let make = (~onNavigationError=?, ~children) =>
+    React.createElement(
+      navigationErrorProvider,
+      {
+        "value": onNavigationError,
+        "children": children,
+      },
+    );
+};
+
 let outlet = (~owner, ~children, ()) =>
-  <RouterOutlet key=owner owner> children </RouterOutlet>;
+  <Outlet key=owner owner> children </Outlet>;
 
 let suspense = (~fallback, ~children, ()) =>
   <React.Suspense fallback> children </React.Suspense>;
 
 let errorBoundary = (~fallback, ~children, ()) =>
-  <RouterErrorBoundary fallback> children </RouterErrorBoundary>;
+  <ErrorBoundary fallback> children </ErrorBoundary>;
 
 let currentUrl = () => {
   let location = DOM.window->DOM.Window.location;
-  Location.pathname(location)
-  ++ Location.search(location)
-  ++ Location.hash(location);
+  DomLocation.pathname(location)
+  ++ DomLocation.search(location)
+  ++ DomLocation.hash(location);
 };
 
 let currentPage = () => {
   let location = DOM.window->DOM.Window.location;
-  RouterPolicy.{
-    href: Location.href(location),
-    origin: Location.origin(location),
-    pathname: Location.pathname(location),
-    search: Location.search(location),
+  Location.{
+    href: DomLocation.href(location),
+    origin: DomLocation.origin(location),
+    pathname: DomLocation.pathname(location),
+    search: DomLocation.search(location),
   };
 };
 
 let locationFromUrl = (~key, url) => {
   let browserLocation = DOM.window->DOM.Window.location;
   let parsed =
-    Webapi.Url.makeWith(url, ~base=Location.href(browserLocation));
+    Webapi.Url.makeWith(url, ~base=DomLocation.href(browserLocation));
   Navigation.{
     pathname: Webapi.Url.pathname(parsed),
     search: Webapi.Url.search(parsed),
@@ -186,19 +201,19 @@ let locationFromUrl = (~key, url) => {
 
 let clientErrorMessage = error =>
   switch (error) {
-  | RouterClient.MissingResponseKind => "navigation response kind is missing"
-  | RouterClient.InvalidResponseKind(_) => "navigation response kind is invalid"
-  | RouterClient.InvalidContentType(_) => "navigation response has an invalid content type"
-  | RouterClient.PrefetchRefused(_) => "the server refused a prefetch"
+  | NavigationFetch.MissingResponseKind => "navigation response kind is missing"
+  | NavigationFetch.InvalidResponseKind(_) => "navigation response kind is invalid"
+  | NavigationFetch.InvalidContentType(_) => "navigation response has an invalid content type"
+  | NavigationFetch.PrefetchRefused(_) => "the server refused a prefetch"
   };
 
 let replayLayers =
     (~protocolVersion, ~registryFingerprint, ~canonicalUrlAllowed, layers) =>
   layers
-  |> List.map((layer: RouterNavigationCache.layer(_)) =>
+  |> List.map((layer: Cache.layer(_)) =>
        layer.bytes
        |> Js.Promise.then_(bytes =>
-            RouterClient.decodeBytes(
+            NavigationFetch.decodeBytes(
               ~kind=
                 Option.is_some(layer.graftAt)
                   ? Response.PatchResponse : Response.FullResponse,
@@ -255,7 +270,7 @@ let replayLayers =
                        (patch.replaceFrom, patch.payload),
                      patches,
                    ),
-                   RouterTransaction.{
+                   Transaction.{
                      baseRevision: "",
                      canonicalUrl,
                      targetRevision,
@@ -285,15 +300,15 @@ module Provider = {
         ~routes=[||],
         ~interceptLinks=true,
         ~viewTransitions=false,
-        ~onNavigationError=?,
         ~metadata,
         ~children,
       ) => {
+    let onNavigationError = React.useContext(navigationErrorContext);
     let initialModel = {
       navigationState: Navigation.make(initial),
       metadata,
       element: children,
-      patchOperation: RouterOutlet.NoPatch,
+      patchOperation: Outlet.NoPatch,
       restore: None,
     };
     let (routePatterns, _) =
@@ -301,32 +316,31 @@ module Provider = {
         routes
         |> Array.to_list
         |> List.filter_map(route =>
-             switch (RouterPattern.parse(route)) {
+             switch (Pattern.parse(route)) {
              | Ok(pattern) => Some(pattern)
              | Error(_) => None
              }
            )
       );
-    let routed = RouterPolicy.routed(~basePath, ~patterns=routePatterns);
+    let routed = Location.routed(~basePath, ~patterns=routePatterns);
     let (cache, _) =
       React.useState(() =>
-        RouterNavigationCache.make(
+        Cache.make(
           ~capacity=pageCacheCapacity,
           ~maxAge=pageCacheMaxAge *. 1000.0,
         )
       );
-    let cacheScope =
-      RouterNavigationCache.scope(~protocolVersion, ~registryFingerprint);
+    let cacheScope = Cache.scope(~protocolVersion, ~registryFingerprint);
     let currentLayers = React.useRef(None);
     let (model, setModel) = React.useState(() => initialModel);
     let modelRef = React.useRef(initialModel);
     let activeRequest = React.useRef(None);
     let nextLocationKey = React.useRef(1);
     let position = React.useRef(0);
-    let (blockers, _) = React.useState(RouterBlocker.make);
+    let (blockers, _) = React.useState(Blocker.make);
     let (blocked, setBlocked) = React.useState(() => None);
     blockers.notify = (request => setBlocked(_ => request));
-    let (viewTransition, _) = React.useState(RouterViewTransition.make);
+    let (viewTransition, _) = React.useState(ViewTransition.make);
     let announcer = React.useRef(None);
     let unloadAllowed = React.useRef(false);
     let options =
@@ -341,24 +355,23 @@ module Provider = {
       onNavigationError,
     };
     let (contentIdentityPrefix, _) =
-      React.useState(RouterHistory.freshContentIdentity);
+      React.useState(History.freshContentIdentity);
     let contentIdentity = React.useRef(contentIdentityPrefix ++ "-0");
     let restoredContentIdentity = React.useRef("");
     let mutateHistory = (~action, ~key, ~position as next, ~url) => {
       let state =
-        RouterHistory.makeState(
+        History.makeState(
           ~key,
           ~revision=contentIdentity.current,
           ~position=next,
         );
       position.current = next;
       switch (Navigation.historyMutation(action)) {
-      | Navigation.PushEntry => RouterHistory.push(~state, ~url)
-      | Navigation.ReplaceEntry => RouterHistory.replace(~state, ~url)
+      | Navigation.PushEntry => History.push(~state, ~url)
+      | Navigation.ReplaceEntry => History.replace(~state, ~url)
       };
     };
-    let statePosition = () =>
-      Option.bind(RouterHistory.state(), RouterHistory.position);
+    let statePosition = () => Option.bind(History.state(), History.position);
     let nextPosition = action =>
       switch (action) {
       | Navigation.Push => position.current + 1
@@ -372,12 +385,12 @@ module Provider = {
       key;
     };
     let scrollId = key =>
-      RouterScroll.entryId(~revision=contentIdentity.current, ~key);
+      Scroll.entryId(~revision=contentIdentity.current, ~key);
     let rememberScroll = (committed: Navigation.committed) => {
       let window = DOM.window;
-      RouterScroll.save(
+      Scroll.save(
         scrollId(committed.location.key),
-        RouterScroll.capture((
+        Scroll.capture((
           DOM.Window.scrollX(window),
           DOM.Window.scrollY(window),
         )),
@@ -400,24 +413,23 @@ module Provider = {
       let document = DOM.Window.document(window);
       let saved =
         switch (action) {
-        | Navigation.Pop => RouterScroll.find(scrollId(key))
+        | Navigation.Pop => Scroll.find(scrollId(key))
         | Navigation.Push
         | Navigation.Replace => None
         };
-      Option.iter(RouterScroll.restoreContainers, saved);
-      let saved =
-        Option.map((saved: RouterScroll.saved) => saved.window, saved);
-      switch (RouterPolicy.scrollFor(~kind, ~resetScroll, ~saved, hash)) {
-      | RouterPolicy.ScrollTo(x, y) => DOM.Window.scrollTo(x, y, window)
-      | RouterPolicy.Fragment(id) =>
+      Option.iter(Scroll.restoreContainers, saved);
+      let saved = Option.map((saved: Scroll.saved) => saved.window, saved);
+      switch (Scroll.scrollFor(~kind, ~resetScroll, ~saved, hash)) {
+      | Scroll.ScrollTo(x, y) => DOM.Window.scrollTo(x, y, window)
+      | Scroll.Fragment(id) =>
         switch (DOM.Document.getElementById(id, document)) {
         | Some(element) =>
           focusElement(element);
           DOM.Element.scrollIntoView(element);
         | None => DOM.Window.scrollTo(0.0, 0.0, window)
         }
-      | RouterPolicy.Stay => ()
-      | RouterPolicy.Top =>
+      | Scroll.Stay => ()
+      | Scroll.Top =>
         switch (DOM.Document.getElementById("router-focus-root", document)) {
         | Some(element) => focusElement(element)
         | None => ()
@@ -465,13 +477,14 @@ module Provider = {
         pending.resolve(Navigation.Result.Canceled);
       | None => ()
       };
-      RouterViewTransition.supersede(viewTransition);
+      ViewTransition.supersede(viewTransition);
     };
     let hardNavigate = (~replace, url) => {
       let location = DOM.window->DOM.Window.location;
       unloadAllowed.current = true;
       replace
-        ? Location.replace(url, location) : Location.assign(url, location);
+        ? DomLocation.replace(url, location)
+        : DomLocation.assign(url, location);
       Navigation.Result.Redirected(url);
     };
     let failToDocument = (~replace, ~target, message) => {
@@ -492,7 +505,7 @@ module Provider = {
         | Navigation.Push => freshKey()
         | Navigation.Replace => currentCommitted.location.key
         | Navigation.Pop =>
-          switch (RouterHistory.state()) {
+          switch (History.state()) {
           | Some(state) => state.key
           | None => currentCommitted.location.key
           }
@@ -551,16 +564,13 @@ module Provider = {
     let updateSearch = (~owned, ~values, ~history=Navigation.Replace, ()) => {
       let current = Navigation.committed(modelRef.current.navigationState);
       let nextValues =
-        RouterTypes.Search.update(
+        Types.Search.update(
           ~owned,
           ~values,
-          RouterSearch.valuesFromString(current.location.search),
+          Search.valuesFromString(current.location.search),
         );
-      let search = RouterSearch.toString(nextValues);
-      if (RouterSearch.unchanged(
-            ~current=current.location.search,
-            ~next=nextValues,
-          )) {
+      let search = Search.toString(nextValues);
+      if (Search.unchanged(~current=current.location.search, ~next=nextValues)) {
         Navigation.Result.Committed(current);
       } else {
         commitSearch(
@@ -576,8 +586,7 @@ module Provider = {
       let current = Navigation.committed(modelRef.current.navigationState);
       updateSearch(
         ~owned,
-        ~values=
-          update(RouterSearch.valuesFromString(current.location.search)),
+        ~values=update(Search.valuesFromString(current.location.search)),
         ~history,
         (),
       );
@@ -609,7 +618,7 @@ module Provider = {
               target,
             ) => {
       abortActiveRequest();
-      let startedIn = RouterNavigationCache.generation(cache);
+      let startedIn = Cache.generation(cache);
       let current = modelRef.current;
       rememberScroll(Navigation.committed(current.navigationState));
       let targetLocation =
@@ -655,7 +664,7 @@ module Provider = {
           ) => {
         let current = modelRef.current;
         let currentCommitted = Navigation.committed(current.navigationState);
-        let currentHistoryState = RouterHistory.state();
+        let currentHistoryState = History.state();
         let historyKey =
           switch (currentHistoryState) {
           | Some(state) => Some(state.key)
@@ -670,7 +679,7 @@ module Provider = {
             contentIdentityPrefix ++ "-" ++ string_of_int(requestId)
           };
         switch (
-          RouterTransaction.prepare(
+          Transaction.prepare(
             ~action,
             ~requestId,
             ~validatedRequestId,
@@ -682,44 +691,44 @@ module Provider = {
             response,
           )
         ) {
-        | Error(RouterTransaction.InvalidGraft) =>
+        | Error(Transaction.InvalidGraft) =>
           failToDocument(
             ~replace=action != Navigation.Push,
             ~target,
             "navigation patch does not fit the current layouts",
           )
           |> Js.Promise.resolve
-        | Error(RouterTransaction.Canceled) =>
+        | Error(Transaction.Canceled) =>
           Js.Promise.resolve(Navigation.Result.Canceled)
         | Ok(prepared) =>
           let direction =
             switch (action) {
-            | Navigation.Push => RouterViewTransition.Push
-            | Navigation.Replace => RouterViewTransition.Replace
+            | Navigation.Push => ViewTransition.Push
+            | Navigation.Replace => ViewTransition.Replace
             | Navigation.Pop =>
               switch (statePosition()) {
-              | Some(target) when target < position.current => RouterViewTransition.Back
+              | Some(target) when target < position.current => ViewTransition.Back
               | Some(_)
-              | None => RouterViewTransition.Forward
+              | None => ViewTransition.Forward
               }
             };
           let (element, patchOperation) =
             switch (prepared.render) {
-            | RouterTransaction.ReplacePayload(element) => (
+            | Transaction.ReplacePayload(element) => (
                 element,
-                RouterOutlet.RefreshFull({
+                Outlet.RefreshFull({
                   serial: requestId,
                   grafts,
                 }),
               )
-            | RouterTransaction.GraftPayload({
+            | Transaction.GraftPayload({
                 serial,
                 graftAt,
                 targetLayouts,
                 payload,
               }) => (
                 current.element,
-                RouterOutlet.ApplyPatch({
+                Outlet.ApplyPatch({
                   serial,
                   graftAt,
                   targetLayouts,
@@ -746,7 +755,7 @@ module Provider = {
               ~url=prepared.url,
             );
             currentLayers.current =
-              RouterNavigationCache.invalidatedSince(
+              Cache.invalidatedSince(
                 cache,
                 ~startedIn,
                 prepared.committed.location.pathname,
@@ -756,7 +765,7 @@ module Provider = {
           };
           switch (layers) {
           | Some(layers) when !fromCache =>
-            RouterNavigationCache.store(
+            Cache.store(
               cache,
               ~scope=cacheScope,
               ~pathname=prepared.committed.location.pathname,
@@ -769,11 +778,10 @@ module Provider = {
           | None => ()
           };
           if (options.current.viewTransitions
-              && RouterViewTransition.supported()
-              && !RouterViewTransition.reducedMotion()) {
+              && ViewTransition.supported()
+              && !ViewTransition.reducedMotion()) {
             finish();
-            RouterViewTransition.run(
-              viewTransition, ~enabled=true, ~direction, () =>
+            ViewTransition.run(viewTransition, ~enabled=true, ~direction, () =>
               ReactDOM.flushSync(() => setModel(_ => modelRef.current))
             );
             Js.Promise.resolve(
@@ -794,13 +802,13 @@ module Provider = {
       };
       let fetchNetwork = () => {
         let pending =
-          RouterClient.fetch(
+          NavigationFetch.fetch(
             ~protocolVersion,
             ~registryFingerprint,
             ~requestId,
             ~baseRevision=committed.revision,
             ~from=
-              RouterNavigationCache.sendsPatchBase(
+              Cache.sendsPatchBase(
                 cache,
                 ~revalidate,
                 ~composable=Option.is_some(currentLayers.current),
@@ -818,7 +826,7 @@ module Provider = {
         |> Js.Promise.then_(decoded => {
              clearActiveRequest(requestId);
              switch (decoded) {
-             | Error(RouterClient.MissingResponseKind as error) =>
+             | Error(NavigationFetch.MissingResponseKind as error) =>
                Navigation.isActive(
                  modelRef.current.navigationState,
                  ~requestId,
@@ -833,7 +841,7 @@ module Provider = {
              | Error(error) =>
                failNavigation(clientErrorMessage(error))
                |> Js.Promise.resolve
-             | Ok(decoded: RouterClient.decoded) =>
+             | Ok(decoded: NavigationFetch.decoded) =>
                let current = modelRef.current;
                let currentCommitted =
                  Navigation.committed(current.navigationState);
@@ -852,7 +860,7 @@ module Provider = {
                    ~canonicalUrlAllowed=
                      url =>
                        Option.is_some(
-                         RouterPolicy.routerUrl(
+                         Location.routerUrl(
                            ~basePath,
                            ~page=currentPage(),
                            url,
@@ -863,17 +871,17 @@ module Provider = {
                  )
                ) {
                | Error(error) =>
-                 switch (RouterPolicy.validationOutcome(error)) {
-                 | RouterPolicy.Ignore =>
+                 switch (Location.validationOutcome(error)) {
+                 | Location.Ignore =>
                    Js.Promise.resolve(Navigation.Result.Canceled)
-                 | RouterPolicy.FullLoad(message) =>
+                 | Location.FullLoad(message) =>
                    failToDocument(
                      ~replace=action != Navigation.Push,
                      ~target,
                      message,
                    )
                    |> Js.Promise.resolve
-                 | RouterPolicy.Fail(message) =>
+                 | Location.Fail(message) =>
                    failNavigation(message) |> Js.Promise.resolve
                  }
                | Ok(validated) =>
@@ -883,14 +891,14 @@ module Provider = {
                    |> Js.Promise.resolve
                  | Response.Redirect(redirect) =>
                    switch (
-                     RouterPolicy.redirect(
+                     Location.redirect(
                        ~basePath,
                        ~page=currentPage(),
                        ~followed=redirects,
                        redirect.location,
                      )
                    ) {
-                   | RouterPolicy.FollowRedirect(url) =>
+                   | Location.FollowRedirect(url) =>
                      navigateTarget(
                        ~action,
                        ~revalidate,
@@ -898,10 +906,10 @@ module Provider = {
                        ~redirects=redirects + 1,
                        url,
                      )
-                   | RouterPolicy.LoadDocument(url) =>
+                   | Location.LoadDocument(url) =>
                      hardNavigate(~replace=action != Navigation.Push, url)
                      |> Js.Promise.resolve
-                   | RouterPolicy.RefuseRedirect(_) =>
+                   | Location.RefuseRedirect(_) =>
                      failNavigation(
                        "redirect target is not an http or https URL",
                      )
@@ -915,12 +923,12 @@ module Provider = {
                        switch (currentLayers.current, decoded.bytes) {
                        | (Some(layers), Some(bytes))
                            when
-                             RouterNavigationCache.storable(
+                             Cache.storable(
                                ~httpStatus=decoded.facts.status,
                                ~status=response.status,
                              ) =>
                          Some(
-                           RouterNavigationCache.compose(
+                           Cache.compose(
                              layers,
                              ~graftAt=response.replaceFrom,
                              ~layouts=
@@ -934,7 +942,7 @@ module Provider = {
                          )
                        | _ => None
                        },
-                     RouterTransaction.{
+                     Transaction.{
                        baseRevision: response.baseRevision,
                        canonicalUrl: response.canonicalUrl,
                        targetRevision: response.targetRevision,
@@ -952,14 +960,14 @@ module Provider = {
                      ~metadata=response.metadata,
                      ~validatedRequestId=validated.requestId,
                      ~layers=
-                       RouterNavigationCache.storable(
+                       Cache.storable(
                          ~httpStatus=decoded.facts.status,
                          ~status=response.status,
                        )
                          ? Option.map(
                              bytes =>
                                [
-                                 RouterNavigationCache.{
+                                 Cache.{
                                    graftAt: None,
                                    bytes,
                                  },
@@ -967,7 +975,7 @@ module Provider = {
                              decoded.bytes,
                            )
                          : None,
-                     RouterTransaction.{
+                     Transaction.{
                        baseRevision: validated.baseRevision,
                        canonicalUrl: response.canonicalUrl,
                        targetRevision: response.targetRevision,
@@ -989,7 +997,7 @@ module Provider = {
         Navigation.isActive(modelRef.current.navigationState, ~requestId)
           ? fetchNetwork() : Js.Promise.resolve(Navigation.Result.Canceled);
       switch (
-        RouterNavigationCache.read(
+        Cache.read(
           cache,
           ~scope=cacheScope,
           ~pathname=targetLocation.pathname,
@@ -1006,7 +1014,7 @@ module Provider = {
           ~canonicalUrlAllowed=
             url =>
               Option.is_some(
-                RouterPolicy.routerUrl(~basePath, ~page=currentPage(), url),
+                Location.routerUrl(~basePath, ~page=currentPage(), url),
               ),
           entry.layers,
         )
@@ -1021,7 +1029,7 @@ module Provider = {
                  ~layers=Some(entry.layers),
                  {
                    ...response,
-                   RouterTransaction.baseRevision: committed.revision,
+                   Transaction.baseRevision: committed.revision,
                  },
                )
              | None => fetchIfActive()
@@ -1032,9 +1040,9 @@ module Provider = {
       };
     };
     let guarded = (~action, ~target, run) =>
-      if (RouterBlocker.blocking(blockers)) {
+      if (Blocker.blocking(blockers)) {
         Js.Promise.make((~resolve, ~reject as _) =>
-          RouterBlocker.hold(
+          Blocker.hold(
             blockers,
             ~target,
             ~action,
@@ -1062,7 +1070,7 @@ module Provider = {
         (~action, ~revalidate, ~resetScroll=true, ~shallowKeys=[], target) => {
       let state = modelRef.current.navigationState;
       let committed = Navigation.committed(state);
-      if (RouterPolicy.unchangedTarget(
+      if (Location.unchangedTarget(
             ~location=committed.location,
             ~status=Navigation.status(state),
             ~action,
@@ -1072,13 +1080,13 @@ module Provider = {
         Js.Promise.resolve(Navigation.Result.Committed(committed));
       } else {
         switch (
-          RouterPolicy.hashOnlyTarget(
+          Location.hashOnlyTarget(
             ~location=committed.location,
             ~action,
             ~revalidate,
             target,
           ),
-          RouterPolicy.shallowSearchTarget(
+          Location.shallowSearchTarget(
             ~location=committed.location,
             ~action,
             ~revalidate,
@@ -1117,26 +1125,25 @@ module Provider = {
         ~action=history,
         ~revalidate,
         ~resetScroll,
-        ~shallowKeys=RouterTypes.shallowSearch(destination),
+        ~shallowKeys=Types.shallowSearch(destination),
         RouterRuntime.href(destination),
       );
-    let (prefetcher, _) =
-      React.useState(() => RouterPrefetch.make(~limit=4));
+    let (prefetcher, _) = React.useState(() => Prefetch.make(~limit=4));
     let prefetchAborts = React.useRef([]);
     let invalidate = invalidation => {
       let invalidation =
         switch (invalidation) {
-        | All => RouterNavigationCache.All
+        | All => Cache.All
         | Prefix(destination) =>
-          RouterNavigationCache.Prefix(
-            fst(RouterSearchKey.splitHref(RouterRuntime.href(destination))),
+          Cache.Prefix(
+            fst(SearchKey.splitHref(RouterRuntime.href(destination))),
           )
         };
-      RouterNavigationCache.invalidate(cache, invalidation);
-      RouterPrefetch.clear(prefetcher);
+      Cache.invalidate(cache, invalidation);
+      Prefetch.clear(prefetcher);
       List.iter(((_, abort)) => abort(), prefetchAborts.current);
       prefetchAborts.current = [];
-      if (RouterNavigationCache.matches(
+      if (Cache.matches(
             invalidation,
             Navigation.committed(modelRef.current.navigationState).location.
               pathname,
@@ -1146,13 +1153,13 @@ module Provider = {
     };
     let nextPrefetchId = React.useRef(0);
     let viewportObserver = React.useRef(None);
-    let runPrefetch = (request: RouterPrefetch.request, finish) => {
+    let runPrefetch = (request: Prefetch.request, finish) => {
       let committed = Navigation.committed(modelRef.current.navigationState);
-      let startedIn = RouterNavigationCache.generation(cache);
+      let startedIn = Cache.generation(cache);
       nextPrefetchId.current = nextPrefetchId.current + 1;
       let requestId = - nextPrefetchId.current;
       let pending =
-        RouterClient.fetch(
+        NavigationFetch.fetch(
           ~protocolVersion,
           ~registryFingerprint,
           ~requestId,
@@ -1176,9 +1183,9 @@ module Provider = {
         pending.response
         |> Js.Promise.then_(result => {
              switch (result) {
-             | Error(RouterClient.PrefetchRefused(level)) =>
-               RouterPrefetch.refuse(prefetcher, ~url=request.url, level)
-             | Ok(decoded: RouterClient.decoded) =>
+             | Error(NavigationFetch.PrefetchRefused(level)) =>
+               Prefetch.refuse(prefetcher, ~url=request.url, level)
+             | Ok(decoded: NavigationFetch.decoded) =>
                switch (
                  Response.validate(
                    ~expectedProtocolVersion=protocolVersion,
@@ -1188,7 +1195,7 @@ module Provider = {
                    ~canonicalUrlAllowed=
                      url =>
                        Option.is_some(
-                         RouterPolicy.routerUrl(
+                         Location.routerUrl(
                            ~basePath,
                            ~page=currentPage(),
                            url,
@@ -1201,12 +1208,12 @@ module Provider = {
                ) {
                | (Ok({ response: Response.Full(full), _ }), Some(bytes))
                    when
-                     RouterNavigationCache.storable(
+                     Cache.storable(
                        ~httpStatus=decoded.facts.status,
                        ~status=full.status,
                      ) =>
                  let location = locationFromUrl(~key="", full.canonicalUrl);
-                 RouterNavigationCache.store(
+                 Cache.store(
                    cache,
                    ~scope=cacheScope,
                    ~pathname=location.pathname,
@@ -1231,21 +1238,21 @@ module Provider = {
       ();
     };
     let prefetchUrl = (~trigger, ~level, url) =>
-      if (pageCacheCapacity > 0 && !RouterPolicy.saveData()) {
+      if (pageCacheCapacity > 0 && !Prefetch.saveData()) {
         let location = locationFromUrl(~key="", url);
         let committed =
           Navigation.committed(modelRef.current.navigationState).location;
         let url = location.pathname ++ location.search;
         if (!String.equal(url, committed.pathname ++ committed.search)
             && !
-                 RouterNavigationCache.hasFresh(
+                 Cache.hasFresh(
                    cache,
                    ~scope=cacheScope,
                    ~pathname=location.pathname,
                    ~search=location.search,
                    ~now=Js.Date.now(),
                  )) {
-          RouterPrefetch.request(
+          Prefetch.request(
             prefetcher,
             ~run=runPrefetch,
             ~url,
@@ -1255,9 +1262,7 @@ module Provider = {
         };
       };
     let prefetchAnchor = (~trigger, anchor) =>
-      switch (
-        RouterPolicy.prefetchTarget(~basePath, ~page=currentPage(), anchor)
-      ) {
+      switch (Prefetch.prefetchTarget(~basePath, ~page=currentPage(), anchor)) {
       | Some((url, level)) when routed(url) =>
         prefetchUrl(~trigger, ~level, url)
       | Some(_)
@@ -1269,7 +1274,7 @@ module Provider = {
           if (Option.is_none(viewportObserver.current)) {
             viewportObserver.current =
               Js.Nullable.toOption(
-                RouterPolicy.observeAnchors(
+                Prefetch.observeAnchors(
                   prefetchAnchor(
                     ~trigger=RouterRuntime.PrefetchLevel.Viewport,
                   ),
@@ -1279,16 +1284,16 @@ module Provider = {
           switch (viewportObserver.current) {
           | Some(observer) =>
             Array.iter(
-              RouterPolicy.observe(observer),
-              RouterPolicy.anchorsWithLevels([|"viewport", "idle"|]),
+              Prefetch.observe(observer),
+              Prefetch.anchorsWithLevels([|"viewport", "idle"|]),
             )
           | None => ()
           };
           let cancelIdle =
-            RouterPolicy.onIdle(() =>
-              RouterPolicy.anchorsWithLevels([|"idle"|])
+            Prefetch.onIdle(() =>
+              Prefetch.anchorsWithLevels([|"idle"|])
               |> Array.to_list
-              |> RouterPrefetch.take(15)
+              |> Prefetch.take(15)
               |> List.iter(
                    prefetchAnchor(~trigger=RouterRuntime.PrefetchLevel.Idle),
                  )
@@ -1300,17 +1305,17 @@ module Provider = {
       [|Navigation.committed(model.navigationState)|],
     );
     React.useEffect0(() => {
-      RouterHistory.scrollRestoration("manual");
+      History.scrollRestoration("manual");
       let window = DOM.window;
       let document = DOM.Window.document(window);
       let current = modelRef.current;
       let committed = Navigation.committed(current.navigationState);
-      let browserHash = window->DOM.Window.location->Location.hash;
-      let previousEntry = RouterHistory.state();
+      let browserHash = window->DOM.Window.location->DomLocation.hash;
+      let previousEntry = History.state();
       position.current = (
-        switch (Option.bind(previousEntry, RouterHistory.position)) {
+        switch (Option.bind(previousEntry, History.position)) {
         | Some(previous) => previous
-        | None => RouterHistory.length() - 1
+        | None => History.length() - 1
         }
       );
       let committed =
@@ -1337,12 +1342,12 @@ module Provider = {
       switch (previousEntry) {
       | Some(state) when String.equal(browserHash, "") =>
         switch (
-          RouterScroll.find(
-            RouterScroll.entryId(~revision=state.revision, ~key=state.key),
+          Scroll.find(
+            Scroll.entryId(~revision=state.revision, ~key=state.key),
           )
         ) {
         | Some(saved) =>
-          RouterScroll.restoreContainers(saved);
+          Scroll.restoreContainers(saved);
           let (x, y) = saved.window;
           DOM.Window.scrollTo(x, y, window);
         | None => ()
@@ -1356,7 +1361,7 @@ module Provider = {
         ~position=position.current,
         ~url=currentUrl(),
       );
-      announcer.current = Some(RouterAnnouncer.mount());
+      announcer.current = Some(Announcer.mount());
       let stopServerCalls =
         ReactServerDOMEsbuild.onServerCallSuccess(() => invalidate(All));
       let stopActionRedirects =
@@ -1364,18 +1369,18 @@ module Provider = {
           invalidate(All);
           let _ =
             switch (
-              RouterPolicy.actionRedirect(
+              Location.actionRedirect(
                 ~basePath,
                 ~patterns=routePatterns,
                 ~page=currentPage(),
                 href,
               )
             ) {
-            | RouterPolicy.FollowRedirect(url) =>
+            | Location.FollowRedirect(url) =>
               guardedNavigate(~action=Navigation.Push, ~revalidate=false, url)
-            | RouterPolicy.LoadDocument(url) =>
+            | Location.LoadDocument(url) =>
               Js.Promise.resolve(hardNavigate(~replace=false, url))
-            | RouterPolicy.RefuseRedirect(target) =>
+            | Location.RefuseRedirect(target) =>
               reportError(
                 ~target,
                 ~recovery=StayOnPage,
@@ -1387,9 +1392,7 @@ module Provider = {
         });
       let onClick = event =>
         if (options.current.interceptLinks) {
-          switch (
-            RouterPolicy.clickedUrl(~basePath, ~page=currentPage(), event)
-          ) {
+          switch (Links.clickedUrl(~basePath, ~page=currentPage(), event)) {
           | Some(url) when routed(url) =>
             preventDefault(event);
             let _ =
@@ -1400,19 +1403,19 @@ module Provider = {
           };
         };
       let onBeforeUnload = event =>
-        if (RouterBlocker.blocking(blockers) && !unloadAllowed.current) {
+        if (Blocker.blocking(blockers) && !unloadAllowed.current) {
           preventDefault(event);
           setReturnValue(event, "");
         };
       let onPageHide = _event => {
-        RouterHistory.scrollRestoration("auto");
+        History.scrollRestoration("auto");
         rememberScroll(
           Navigation.committed(modelRef.current.navigationState),
         );
       };
       let onPageShow = event =>
         if (persisted(event)) {
-          RouterHistory.scrollRestoration("manual");
+          History.scrollRestoration("manual");
         };
       let hoverTimer = ref(None);
       let cancelHover = _event =>
@@ -1423,7 +1426,7 @@ module Provider = {
         | None => ()
         };
       let onIntent = (~delay, event) =>
-        switch (RouterPolicy.eventAnchor(event)) {
+        switch (Links.eventAnchor(event)) {
         | Some(anchor) =>
           cancelHover(event);
           let run = () =>
@@ -1447,10 +1450,10 @@ module Provider = {
       addWindowListener(window, "pagehide", onPageHide);
       addWindowListener(window, "pageshow", onPageShow);
       let stopListening =
-        RouterHistory.listen(() => {
+        History.listen(() => {
           let current =
             Navigation.committed(modelRef.current.navigationState);
-          let historyState = RouterHistory.state();
+          let historyState = History.state();
           let key =
             switch (historyState) {
             | Some(state) => state.key
@@ -1463,7 +1466,7 @@ module Provider = {
             | None => None
             };
           let kind =
-            RouterPolicy.popKind(~search=target.search) @@
+            Location.popKind(~search=target.search) @@
             (
               switch (historyState) {
               | None
@@ -1480,13 +1483,13 @@ module Provider = {
                 )
               }
             );
-          RouterBlocker.pop(
+          Blocker.pop(
             blockers,
             ~current=Some(position.current),
-            ~target=Option.bind(historyState, RouterHistory.position),
+            ~target=Option.bind(historyState, History.position),
             ~content=kind == Navigation.Content,
             ~url=currentUrl(),
-            ~traverse=RouterHistory.traverse,
+            ~traverse=History.traverse,
             ~handle=() =>
             switch (kind) {
             | Navigation.HashOnly =>
@@ -1514,7 +1517,7 @@ module Provider = {
         });
       Some(
         () => {
-          RouterHistory.scrollRestoration("auto");
+          History.scrollRestoration("auto");
           stopListening();
           removeDocumentListener(document, "click", onClick);
           removeDocumentListener(document, "pointerover", onHover);
@@ -1523,9 +1526,9 @@ module Provider = {
           removeDocumentListener(document, "focusout", cancelHover);
           removeDocumentListener(document, "touchstart", onTouch);
           cancelHover();
-          Option.iter(RouterPolicy.disconnect, viewportObserver.current);
+          Option.iter(Prefetch.disconnect, viewportObserver.current);
           viewportObserver.current = None;
-          RouterPrefetch.clear(prefetcher);
+          Prefetch.clear(prefetcher);
           List.iter(((_, abort)) => abort(), prefetchAborts.current);
           prefetchAborts.current = [];
           removeWindowListener(window, "beforeunload", onBeforeUnload);
@@ -1533,7 +1536,7 @@ module Provider = {
           removeWindowListener(window, "pageshow", onPageShow);
           stopServerCalls();
           stopActionRedirects();
-          Option.iter(RouterAnnouncer.unmount, announcer.current);
+          Option.iter(Announcer.unmount, announcer.current);
           announcer.current = None;
           abortActiveRequest();
         },
@@ -1576,7 +1579,7 @@ module Provider = {
             hash,
             key,
           );
-          Option.iter(RouterAnnouncer.announce, announcer.current);
+          Option.iter(Announcer.announce, announcer.current);
         | Some(_)
         | None => ()
         };
@@ -1586,9 +1589,9 @@ module Provider = {
     );
     React.useLayoutEffect1(
       () => {
-        RouterPolicy.markCurrentLinks(
+        Links.markCurrentLinks(
           ~location=Navigation.committed(model.navigationState).location,
-          RouterPolicy.routerLinks(),
+          Links.routerLinks(),
         );
         None;
       },
@@ -1596,9 +1599,9 @@ module Provider = {
     );
     React.useLayoutEffect1(
       () => {
-        RouterPolicy.markPendingLinks(
+        Links.markPendingLinks(
           ~target=pendingTarget(Navigation.status(model.navigationState)),
-          RouterPolicy.routerLinks(),
+          Links.routerLinks(),
         );
         None;
       },
@@ -1641,7 +1644,7 @@ module Provider = {
       );
     let committed = Navigation.committed(model.navigationState);
     React.createElement(
-      RouterOutlet.provider,
+      Outlet.provider,
       {
         "value": model.patchOperation,
         "children":
@@ -1654,8 +1657,7 @@ module Provider = {
                   invalidate: stable.invalidate,
                   navigation: Navigation.status(model.navigationState),
                   committed,
-                  search:
-                    RouterSearch.valuesFromString(committed.location.search),
+                  search: Search.valuesFromString(committed.location.search),
                   updateSearch: stable.updateSearch,
                   updateSearchWith: stable.updateSearchWith,
                   updateHash: stable.updateHash,
@@ -1707,7 +1709,7 @@ let locationScope = (~committed as _, ~children, ()) => children;
 let useInvalidate = () => useContextValue().invalidate;
 
 let useIsCurrent = destination =>
-  RouterPolicy.isCurrent(
+  Location.isCurrent(
     ~location=useLocation(),
     RouterRuntime.href(destination),
   );
@@ -1729,7 +1731,7 @@ let useIsPending = (~activeWhen=Route, destination) =>
 let useBlocker = shouldBlock => {
   let value = useContextValue();
   React.useEffect2(
-    () => shouldBlock ? Some(RouterBlocker.retain(value.blockers)) : None,
+    () => shouldBlock ? Some(Blocker.retain(value.blockers)) : None,
     (shouldBlock, value.blockers),
   );
   let request = shouldBlock ? value.blocked : None;
@@ -1740,8 +1742,8 @@ let useBlocker = shouldBlock => {
         Blocked({
           target: request.target,
           action: request.action,
-          proceed: () => RouterBlocker.proceed(value.blockers, request.id),
-          cancel: () => RouterBlocker.cancel(value.blockers, request.id),
+          proceed: () => Blocker.proceed(value.blockers, request.id),
+          cancel: () => Blocker.cancel(value.blockers, request.id),
         })
       | None => Unblocked
       },
@@ -1884,7 +1886,7 @@ module Link = {
     let extra = Js.Dict.empty();
     List.iter(
       ((name, value)) =>
-        if (RouterTypes.validAttributeName(name)) {
+        if (Types.validAttributeName(name)) {
           Js.Dict.set(extra, "data-" ++ name, value);
         },
       attributes.data @ data,
@@ -1894,11 +1896,7 @@ module Link = {
       dataRouterPrefetch,
     );
     if (Option.is_none(explicitAriaCurrent)) {
-      Js.Dict.set(
-        extra,
-        RouterPolicy.routerLinkAttribute,
-        activeRule(activeWhen),
-      );
+      Js.Dict.set(extra, Links.routerLinkAttribute, activeRule(activeWhen));
     };
     Js.Array.length(Js.Dict.keys(extra)) == 0
       ? link : React.cloneElement(link, extra);

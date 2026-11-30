@@ -178,3 +178,35 @@ let save = (id, saved) => {
 };
 
 let find = id => List.assoc_opt(id, entries());
+
+type scroll =
+  | ScrollTo(float, float)
+  | Fragment(string)
+  | Top
+  | Stay;
+
+let scrollFor = (~kind, ~resetScroll, ~saved, hash) =>
+  switch (saved) {
+  | Some((x, y)) => ScrollTo(x, y)
+  | None =>
+    let fragment =
+      if (String.equal(hash, "")) {
+        None;
+      } else {
+        try(
+          Some(
+            Js.Global.decodeURIComponent(
+              String.sub(hash, 1, String.length(hash) - 1),
+            ),
+          )
+        ) {
+        | _ => None
+        };
+      };
+    switch (fragment, kind) {
+    | (Some(id), _) => Fragment(id)
+    | (None, Types.Navigation.Shallow) => Stay
+    | (None, Types.Navigation.Content)
+    | (None, Types.Navigation.HashOnly) => resetScroll ? Top : Stay
+    };
+  };

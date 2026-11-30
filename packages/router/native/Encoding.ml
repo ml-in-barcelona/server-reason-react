@@ -1,13 +1,13 @@
-type pattern = RouterPattern.t
+type pattern = Pattern.t
 
 let encode = Js.Global.encodeURIComponent
 
 let encodeSegment value =
-  if not (RouterPattern.validSegment value) then invalid_arg "route parameters must be valid non-empty path segments";
+  if not (Pattern.validSegment value) then invalid_arg "route parameters must be valid non-empty path segments";
   encode value
 
 let pattern path =
-  match RouterPattern.parseTemplate path with
+  match Pattern.parseTemplate path with
   | Ok pattern -> pattern
   | Error _ -> invalid_arg ("invalid generated route pattern " ^ path)
 
@@ -18,6 +18,6 @@ let encodeSearch search =
   |> String.concat "&"
 
 let destinationFromPattern ~pattern ~parameters ~search =
-  RouterTypes.renderDestination ~pattern ~parameters ~search ~encodeParameter:encodeSegment ~encodeSearch
+  Types.renderDestination ~pattern ~parameters ~search ~encodeParameter:encodeSegment ~encodeSearch
 
-let withHash = RouterTypes.destinationWithHash ~encode
+let withHash = Types.destinationWithHash ~encode

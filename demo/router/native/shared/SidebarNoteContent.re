@@ -23,12 +23,12 @@ let make =
       ~children: React.element,
       ~expandedChildren: React.element,
     ) => {
-  let (search, _) = Router.useSearch();
+  let (search, _) = Routes.useSearch();
   let (isExpanded, setIsExpanded) = RR.useStateValue(false);
   let isActive =
-    switch (Router.useRoute()) {
-    | Some(Router.Note({ id: activeId }))
-    | Some(Router.EditNote({ id: activeId })) => activeId == id
+    switch (Routes.useRoute()) {
+    | Some(Routes.Note({ id: activeId }))
+    | Some(Routes.EditNote({ id: activeId })) => activeId == id
     | _ => false
     };
   let ariaCurrent = isActive ? Some("page") : None;
@@ -41,13 +41,13 @@ let make =
       isActive
         ? Theme.border(Theme.Color.Gray14) : Theme.border(Theme.Color.Gray4),
     ])}>
-    <Router.Note
+    <Routes.Note
       id
       search
       className="relative p-4 w-full justify-between items-start flex-wrap transition-[max-height] duration-250 ease-out scale-100 flex flex-col gap-1 cursor-pointer"
       ?ariaCurrent>
       children
-    </Router.Note>
+    </Routes.Note>
     <div id=detailsId className="px-4" hidden={!isExpanded}>
       expandedChildren
     </div>

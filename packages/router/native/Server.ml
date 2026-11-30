@@ -1,4 +1,18 @@
-open RouterEngine
+open Engine
+module Path = Engine.Path
+module TrailingSlash = Engine.TrailingSlash
+module Route = Engine.Route
+module Registry = Engine.Registry
+module Match = Engine.Match
+module Search = Engine.Search
+module Input = Engine.Input
+module Decode = Engine.Decode
+module Execution = Engine.Execution
+module Branch = Engine.Branch
+module Plan = Engine.Plan
+module Endpoint = Engine.Endpoint
+module EndpointRegistry = Engine.EndpointRegistry
+module ServerEngine = Engine.ServerEngine
 
 type signal = NotFound | Redirect of RouterRuntime.destination | PermanentRedirect of RouterRuntime.destination
 
@@ -78,7 +92,7 @@ let metadataElement (metadata : RouterRuntime.Metadata.t) =
             (fun (name, value) ->
               match String.lowercase_ascii name with
               | "rel" | "href" -> None
-              | _ when not (RouterTypes.validAttributeName name) -> None
+              | _ when not (Types.validAttributeName name) -> None
               | _ -> Some (attribute name value))
             attrs
         in
@@ -91,9 +105,9 @@ let ssr_marker =
     [ React.JSX.String ("id", "id", "ssr-query-param"); React.JSX.Style [ ("display", "display", "none") ] ]
     []
 
-let committed ~canonical_url ~revision ~matches ~layouts : RouterTypes.Navigation.committed =
+let committed ~canonical_url ~revision ~matches ~layouts : Types.Navigation.committed =
   let pathname, search = Path.splitLocation canonical_url in
-  { location = { RouterTypes.Navigation.pathname; search; hash = ""; key = "server" }; revision; matches; layouts }
+  { location = { Types.Navigation.pathname; search; hash = ""; key = "server" }; revision; matches; layouts }
 
 let scoped_element ~committed resolved =
   RouterReact.locationScope ~committed
@@ -120,7 +134,7 @@ let document_element server ?pageCacheCapacity ~document (response : (React.elem
   document ~head (React.list [ ssr_marker; root ])
 
 let full_model (response : (React.element, 'error) ServerEngine.full) =
-  let full : React.element RouterTypes.NavigationResponse.full =
+  let full : React.element Types.NavigationResponse.full =
     {
       protocolVersion = response.protocol_version;
       registryFingerprint = response.registry_fingerprint;
@@ -138,10 +152,10 @@ let full_model (response : (React.element, 'error) ServerEngine.full) =
           response.resolved;
     }
   in
-  RouterTypes.NavigationResponse.full_to_rsc RSC.Primitives.react_element_to_rsc full |> RSC.to_model
+  Types.NavigationResponse.full_to_rsc RSC.Primitives.react_element_to_rsc full |> RSC.to_model
 
 let patch_model (response : (React.element, 'error) ServerEngine.patch) =
-  let patch : React.element RouterTypes.NavigationResponse.patch =
+  let patch : React.element Types.NavigationResponse.patch =
     {
       protocolVersion = response.protocol_version;
       registryFingerprint = response.registry_fingerprint;
@@ -161,13 +175,13 @@ let patch_model (response : (React.element, 'error) ServerEngine.patch) =
           response.resolved;
     }
   in
-  RouterTypes.NavigationResponse.patch_to_rsc RSC.Primitives.react_element_to_rsc patch |> RSC.to_model
+  Types.NavigationResponse.patch_to_rsc RSC.Primitives.react_element_to_rsc patch |> RSC.to_model
 
 let redirect_model ~protocolVersion ~registryFingerprint destination =
-  let redirect : RouterTypes.NavigationResponse.redirect =
+  let redirect : Types.NavigationResponse.redirect =
     { protocolVersion; registryFingerprint; location = RouterRuntime.href destination; status = 200 }
   in
-  RouterTypes.NavigationResponse.redirect_to_rsc redirect |> RSC.to_model
+  Types.NavigationResponse.redirect_to_rsc redirect |> RSC.to_model
 
 type request = { engine : ServerEngine.request; prefetch : RouterRuntime.PrefetchLevel.t option }
 type body = Empty | Html of React.element | Model of { location : string; model : React.model_value }
@@ -509,8 +523,10 @@ let run server ~diagnosticId ?revision ?actionError ~context (request : request)
 type ('view, 'error, 'context) t = ('view, 'error, 'context) Server.t
 type ('view, 'error) outcome = ('view, 'error) ServerEngine.outcome
 
+let make = Server.make
 let basePath = Server.basePath
-let clientRoot = Server.clientRoot
-let clientRootWith = Server.clientRootWith
+let protocolVersion = Server.protocolVersion
+let fingerprint = Server.fingerprint
+let routes = Server.routes
 let statusOfError = statusOfError
 let redirectLocation = redirectLocation

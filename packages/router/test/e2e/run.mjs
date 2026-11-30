@@ -864,6 +864,24 @@ check("a script URL in Router-Redirect is refused", async ({ page, origin }) => 
   return `header ${JSON.stringify(response.headers()["router-redirect"])}, script did not run, URL unchanged`;
 });
 
+check("a failed navigation reaches ClientOptions onNavigationError", async ({ page, origin }) => {
+  await page.route("**/demo/router/1", async (route) => {
+    if (!(route.request().headers().accept ?? "").includes("application/react.component")) return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), "router-response": "bogus" } });
+  });
+  await page.goto(`${origin}/demo/router`);
+  await ready(page, 'a[href="/demo/router/1"]');
+  await page.click('a[href="/demo/router/1"]');
+  await page.waitForFunction(() => (window.__routerNavigationErrors ?? []).length > 0, null, { timeout: 5_000 });
+  const errors = await page.evaluate(() => window.__routerNavigationErrors);
+  assert.equal(errors.length, 1, "expected one navigation error");
+  assert.equal(new URL(errors[0].target, origin).pathname, "/demo/router/1");
+  assert.equal(errors[0].recovery, "stay-on-page");
+  assert.equal(pathOf(page), "/demo/router");
+  return `error: ${errors[0].message}, recovery ${errors[0].recovery}`;
+});
+
 check("a shallow entry with a malformed pair stays on the client", async ({ page, net, origin }) => {
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, "#e2e-page");

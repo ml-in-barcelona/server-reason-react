@@ -1,35 +1,35 @@
 (rule
- (targets Router.ml Router.mli RouterRegistry.ml)
- (deps Routes.ml)
+ (targets Routes.ml Routes.mli RoutesRegistry.ml)
+ (deps RouteManifest.ml)
  (action
   (progn
    (with-stdout-to
-    Router.ml
+    Routes.ml
     (with-stdin-from
-     %{dep:Routes.ml}
+     %{dep:RouteManifest.ml}
      (run
       %{bin:server-reason-react.router-gen}
       --mode
       handles
       --source
-      %{dep:Routes.ml})))
+      %{dep:RouteManifest.ml})))
    (with-stdout-to
-    Router.mli
+    Routes.mli
     (with-stdin-from
-     %{dep:Routes.ml}
+     %{dep:RouteManifest.ml}
      (run
       %{bin:server-reason-react.router-gen}
       --mode
       interface
       --source
-      %{dep:Routes.ml})))
+      %{dep:RouteManifest.ml})))
    (with-stdout-to
-    RouterRegistry.ml
+    RoutesRegistry.ml
     (with-stdin-from
-     %{dep:Routes.ml}
+     %{dep:RouteManifest.ml}
      (run
       %{bin:server-reason-react.router-gen}
       --mode
       registry
       --source
-      %{dep:Routes.ml}))))))
+      %{dep:RouteManifest.ml}))))))

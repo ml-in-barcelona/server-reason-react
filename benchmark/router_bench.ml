@@ -4,10 +4,10 @@ type result = { name : string; nanoseconds : float; words : float }
 let sink = ref 0
 let samples = 7
 let sample_seconds = 0.03
-let route ~id ~path = RouterEngine.Route.make ~id ~path
+let route ~id ~path = Router.Server.Route.make ~id ~path
 
 let registry routes =
-  match RouterEngine.Registry.make routes with
+  match Router.Server.Registry.make routes with
   | Ok registry -> registry
   | Error _ -> failwith "invalid benchmark registry"
 
@@ -24,96 +24,95 @@ let dynamic_registry count =
   |> registry
 
 let endpoint ~id ~path =
-  RouterEngine.Endpoint.make ~id ~path ~activeRoutes:[] ~fingerprint:id ~decode:(fun _ ->
+  Router.Server.Endpoint.make ~id ~path ~activeRoutes:[] ~fingerprint:id ~decode:(fun _ ->
       Ok
-        (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-             RouterEngine.Execution.done_ (RouterEngine.Plan.success ~scopes:[] ~page:()))))
+        (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+             Router.Server.Execution.done_ (Router.Server.Plan.success ~scopes:[] ~page:()))))
 
 let static_endpoint_registry count =
   List.init count (fun index ->
       let value = Printf.sprintf "%04d" index in
       endpoint ~id:("static-" ^ value) ~path:("/static/" ^ value))
-  |> RouterEngine.EndpointRegistry.makeExn
+  |> Router.Server.EndpointRegistry.makeExn
 
 let dynamic_endpoint_registry count =
   List.init count (fun index ->
       let value = Printf.sprintf "%04d" index in
       endpoint ~id:("dynamic-" ^ value) ~path:("/resource/" ^ value ^ "/:id<string>"))
-  |> RouterEngine.EndpointRegistry.makeExn
+  |> Router.Server.EndpointRegistry.makeExn
 
 let consume_match registry pathname () =
-  match RouterEngine.Match.find registry ~pathname with
-  | Ok (Some matched) -> sink := !sink + String.length (RouterEngine.Route.id matched.route)
+  match Router.Server.Match.find registry ~pathname with
+  | Ok (Some matched) -> sink := !sink + String.length (Router.Server.Route.id matched.route)
   | Ok None -> sink := !sink + 1
   | Error _ -> sink := !sink + 2
 
 let consume_path pathname () =
-  match RouterEngine.Path.decodePathname pathname with
+  match Router.Server.Path.decodePathname pathname with
   | Ok segments -> sink := !sink + List.length segments
   | Error _ -> sink := !sink + 1
 
 let consume_endpoint_match registry pathname () =
-  match RouterEngine.EndpointRegistry.find registry ~pathname with
+  match Router.Server.EndpointRegistry.find registry ~pathname with
   | Ok (Some matched) ->
-      sink := !sink + String.length (RouterEngine.EndpointRegistry.route matched |> RouterEngine.Route.id)
+      sink := !sink + String.length (Router.Server.EndpointRegistry.route matched |> Router.Server.Route.id)
   | Ok None -> sink := !sink + 1
   | Error _ -> sink := !sink + 2
 
 let consume_search search () =
-  match RouterEngine.Search.parse search with
-  | Ok parsed -> sink := !sink + List.length (RouterEngine.Search.values parsed "tag")
+  match Router.Server.Search.parse search with
+  | Ok parsed -> sink := !sink + List.length (Router.Server.Search.values parsed "tag")
   | Error _ -> sink := !sink + 1
 
 let page_registry () =
-  let root_branch = RouterEngine.Branch.Scope.make ~id:"root" ~parameters:[] ~search:[] ~reusable:true in
-  let headers values = match RouterRuntime.Headers.make values with Ok headers -> headers | Error _ -> assert false in
+  let root_branch = Router.Server.Branch.Scope.make ~id:"root" ~parameters:[] ~search:[] ~reusable:true in
+  let headers values = match Router.Headers.make values with Ok headers -> headers | Error _ -> assert false in
   let root =
-    RouterEngine.Plan.Scope.make
+    Router.Server.Plan.Scope.make
       ~layout:(fun child -> child)
-      ~metadata:(fun () -> Lwt.return (RouterRuntime.Metadata.make ~title:"App" ~description:"Root" ()))
+      ~metadata:(fun () -> Lwt.return (Router.Metadata.make ~title:"App" ~description:"Root" ()))
       ~headers:(fun () -> Lwt.return (headers [ ("Vary", "Cookie"); ("Cache-Control", "private") ]))
       ()
   in
   let leaf id =
-    RouterEngine.Plan.Scope.make
+    Router.Server.Plan.Scope.make
       ~metadata:(fun () ->
-        Lwt.return
-          (RouterRuntime.Metadata.make ~title:id ~entries:[ RouterRuntime.Metadata.meta ~name:"robots" "noindex" ] ()))
+        Lwt.return (Router.Metadata.make ~title:id ~entries:[ Router.Metadata.meta ~name:"robots" "noindex" ] ()))
       ~headers:(fun () -> Lwt.return (headers [ ("X-Route", id) ]))
       ()
   in
   let endpoint id =
-    RouterEngine.Endpoint.make ~id
+    Router.Server.Endpoint.make ~id
       ~path:("/" ^ id ^ "/:id<string>")
       ~activeRoutes:[ (id, [ "id" ]) ]
       ~fingerprint:id
       ~decode:(fun input ->
-        match RouterEngine.Decode.path ~input ~name:"id" ~parse:(fun value -> Ok value) with
+        match Router.Server.Decode.path ~input ~name:"id" ~parse:(fun value -> Ok value) with
         | Error error -> Error error
         | Ok value ->
             Ok
-              (RouterEngine.Endpoint.prepared
+              (Router.Server.Endpoint.prepared
                  ~branch:
                    [
                      root_branch;
-                     RouterEngine.Branch.Scope.make ~id ~parameters:[ ("id", value) ] ~search:[] ~reusable:true;
+                     Router.Server.Branch.Scope.make ~id ~parameters:[ ("id", value) ] ~search:[] ~reusable:true;
                    ]
                  ~execution:(fun () ->
-                   RouterEngine.Execution.load
-                     (fun () -> Lwt.return (RouterRuntime.Loader.Data value))
+                   Router.Server.Execution.load
+                     (fun () -> Lwt.return (Router.Loader.Data value))
                      (fun data ->
-                       RouterEngine.Execution.done_
-                         (RouterEngine.Plan.success ~scopes:[ root; leaf id ] ~page:(String.length data))))))
+                       Router.Server.Execution.done_
+                         (Router.Server.Plan.success ~scopes:[ root; leaf id ] ~page:(String.length data))))))
   in
-  RouterEngine.EndpointRegistry.makeExn [ endpoint "notes"; endpoint "teams" ]
+  Router.Server.EndpointRegistry.makeExn [ endpoint "notes"; endpoint "teams" ]
 
 let engine_outcome registry request =
   match
     Lwt.state
-      (RouterEngine.ServerEngine.run ~context:() ~registry ~basePath:"/"
-         ~trailingSlash:RouterEngine.TrailingSlash.Redirect
-         ~fallback:(fun ~context:() ~search:_ ~error -> RouterEngine.Plan.failure ~scopes:[] ~error ())
-         ~applicationStatus:(fun () -> RouterRuntime.Status.InternalServerError)
+      (Router.Server.ServerEngine.run ~context:() ~registry ~basePath:"/"
+         ~trailingSlash:Router.Server.TrailingSlash.Redirect
+         ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
+         ~applicationStatus:(fun () -> Router.Status.InternalServerError)
          ~diagnosticId:(fun _ -> "diagnostic")
          ~protocolVersion:1 request)
   with
@@ -122,8 +121,8 @@ let engine_outcome registry request =
 
 let consume_engine registry request () =
   match engine_outcome registry request with
-  | RouterEngine.ServerEngine.Full full -> sink := !sink + List.length full.matches
-  | RouterEngine.ServerEngine.Patch patch -> sink := !sink + String.length patch.replace_from
+  | Router.Server.ServerEngine.Full full -> sink := !sink + List.length full.matches
+  | Router.Server.ServerEngine.Patch patch -> sink := !sink + String.length patch.replace_from
   | _ -> sink := !sink + 1
 
 let run_iterations iterations run =
@@ -205,21 +204,21 @@ let () =
   let large_static_endpoints = static_endpoint_registry 512 in
   let large_dynamic_endpoints = dynamic_endpoint_registry 512 in
   let pages = page_registry () in
-  let page_request ?navigation kind : RouterEngine.ServerEngine.request =
+  let page_request ?navigation kind : Router.Server.ServerEngine.request =
     { pathname = "/notes/42"; search = "?tab=a"; hash = ""; kind; navigation }
   in
   let patch_navigation =
     {
-      RouterEngine.ServerEngine.from = Some "/teams/7?tab=a";
-      registry = Some ("1." ^ RouterEngine.EndpointRegistry.fingerprint pages);
+      Router.Server.ServerEngine.from = Some "/teams/7?tab=a";
+      registry = Some ("1." ^ Router.Server.EndpointRegistry.fingerprint pages);
       base_revision = Some "base";
     }
   in
   (match engine_outcome pages (page_request Document) with
-  | RouterEngine.ServerEngine.Full _ -> ()
+  | Router.Server.ServerEngine.Full _ -> ()
   | _ -> failwith "engine/full-document must give a full response");
   (match engine_outcome pages (page_request ~navigation:patch_navigation Rsc) with
-  | RouterEngine.ServerEngine.Patch _ -> ()
+  | Router.Server.ServerEngine.Patch _ -> ()
   | _ -> failwith "engine/patch-rsc must give a patch");
   let benchmarks =
     [

@@ -1,4 +1,4 @@
-let committed : RouterRuntime.Navigation.committed =
+let committed : Router.Navigation.committed =
   {
     location = { pathname = "/app/notes"; search = ""; hash = ""; key = "server" };
     matches = [];
@@ -7,10 +7,9 @@ let committed : RouterRuntime.Navigation.committed =
   }
 
 let link () =
-  RouterReact.Link.make
-    (RouterReact.Link.makeProps
-       ~destination:(RouterRuntime.destination ~path:"/app/notes")
-       ~children:(React.string "Notes") ())
+  Router.React.Link.make
+    (Router.React.Link.makeProps ~destination:(Router.destination ~path:"/app/notes") ~children:(React.string "Notes")
+       ())
 
 let model element =
   let rows = Buffer.create 256 in
@@ -30,7 +29,7 @@ let contains text needle =
   loop 0
 
 let () =
-  let scoped = RouterReact.locationScope ~committed ~children:(link ()) () in
+  let scoped = Router.React.locationScope ~committed ~children:(link ()) () in
   if not (contains (model scoped) "aria-current") then
     failwith "a scoped Link had no aria-current in the Flight payload";
   if not (contains (ReactDOM.renderToString scoped) "aria-current=\"page\"") then

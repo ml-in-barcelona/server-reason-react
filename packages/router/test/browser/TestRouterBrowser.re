@@ -7,12 +7,12 @@ expect(
   "content identities were reused across documents",
   !
     String.equal(
-      RouterHistory.freshContentIdentity(),
-      RouterHistory.freshContentIdentity(),
+      History.freshContentIdentity(),
+      History.freshContentIdentity(),
     ),
 );
 
-module Cache = RouterNavigationCache;
+module Cache = Cache;
 let scope = Cache.scope(~protocolVersion=1, ~registryFingerprint="f1");
 let full = name =>
   Cache.[
@@ -260,24 +260,19 @@ expect(
 
 let original = React.string("original");
 let firstPayload = React.string("first patch");
-let initial: RouterOutlet.saved = {
+let initial: Outlet.saved = {
   serial: 0,
   child: original,
 };
 let firstPatch =
-  RouterOutlet.ApplyPatch({
+  Outlet.ApplyPatch({
     serial: 1,
     graftAt: "root",
     targetLayouts: ["root", "nested"],
     payload: firstPayload,
   });
 let (firstVisible, firstSaved) =
-  RouterOutlet.transition(
-    ~owner="root",
-    ~children=original,
-    initial,
-    firstPatch,
-  );
+  Outlet.transition(~owner="root", ~children=original, initial, firstPatch);
 expect("the first patch was not rendered", firstVisible == firstPayload);
 let firstSaved =
   switch (firstSaved) {
@@ -285,14 +280,14 @@ let firstSaved =
   | None => failwith("the first patch was not saved")
   };
 let secondPatch =
-  RouterOutlet.ApplyPatch({
+  Outlet.ApplyPatch({
     serial: 2,
     graftAt: "nested",
     targetLayouts: ["root", "nested"],
     payload: React.string("second patch"),
   });
 let (secondVisible, secondSaved) =
-  RouterOutlet.transition(
+  Outlet.transition(
     ~owner="root",
     ~children=original,
     firstSaved,
@@ -313,17 +308,12 @@ switch (secondSaved) {
 
 let cachedGraft = React.string("cached workspace patch");
 let refresh =
-  RouterOutlet.RefreshFull({
+  Outlet.RefreshFull({
     serial: 5,
     grafts: [("workspace", cachedGraft)],
   });
 let (graftedVisible, graftedSaved) =
-  RouterOutlet.transition(
-    ~owner="workspace",
-    ~children=original,
-    initial,
-    refresh,
-  );
+  Outlet.transition(~owner="workspace", ~children=original, initial, refresh);
 expect(
   "a cached page did not show its grafted payload",
   graftedVisible == cachedGraft
@@ -335,12 +325,7 @@ expect(
   ),
 );
 let (ungraftedVisible, _) =
-  RouterOutlet.transition(
-    ~owner="root",
-    ~children=original,
-    initial,
-    refresh,
-  );
+  Outlet.transition(~owner="root", ~children=original, initial, refresh);
 expect(
   "an outlet without a cached graft did not show its children",
   ungraftedVisible == original,
@@ -367,27 +352,27 @@ let searchTarget = {
 };
 expect(
   "different content identities were classified as shallow",
-  RouterEngine.Navigation.classifyPopByContentIdentity(
+  Generated.Navigation.classifyPopByContentIdentity(
     committed,
     ~target=searchTarget,
     ~currentIdentity="content-2",
     ~targetIdentity=Some("content-1"),
   )
-  == RouterEngine.Navigation.Content,
+  == Generated.Navigation.Content,
 );
 expect(
   "a shallow search entry was classified as content",
-  RouterEngine.Navigation.classifyPopByContentIdentity(
+  Generated.Navigation.classifyPopByContentIdentity(
     committed,
     ~target=searchTarget,
     ~currentIdentity="content-2",
     ~targetIdentity=Some("content-2"),
   )
-  == RouterEngine.Navigation.Shallow,
+  == Generated.Navigation.Shallow,
 );
 expect(
   "a hash entry was not classified as hash-only",
-  RouterEngine.Navigation.classifyPopByContentIdentity(
+  Generated.Navigation.classifyPopByContentIdentity(
     committed,
     ~target={
       ...location,
@@ -396,39 +381,39 @@ expect(
     ~currentIdentity="content-2",
     ~targetIdentity=Some("content-2"),
   )
-  == RouterEngine.Navigation.HashOnly,
+  == Generated.Navigation.HashOnly,
 );
 
-let navigationState = RouterEngine.Navigation.make(committed);
+let navigationState = Generated.Navigation.make(committed);
 let (firstState, firstRequest) =
-  RouterEngine.Navigation.start(
+  Generated.Navigation.start(
     navigationState,
     ~to_=searchTarget,
     ~action=RouterRuntime.Navigation.Pop,
   );
 expect(
   "a loading request was not active",
-  RouterEngine.Navigation.isActive(firstState, ~requestId=firstRequest),
+  Generated.Navigation.isActive(firstState, ~requestId=firstRequest),
 );
 let (secondState, secondRequest) =
-  RouterEngine.Navigation.start(
+  Generated.Navigation.start(
     firstState,
     ~to_=searchTarget,
     ~action=RouterRuntime.Navigation.Push,
   );
 expect(
   "a superseded request was still active",
-  !RouterEngine.Navigation.isActive(secondState, ~requestId=firstRequest),
+  !Generated.Navigation.isActive(secondState, ~requestId=firstRequest),
 );
 expect(
   "the newest request was not active",
-  RouterEngine.Navigation.isActive(secondState, ~requestId=secondRequest),
+  Generated.Navigation.isActive(secondState, ~requestId=secondRequest),
 );
 expect(
   "a request was active after the navigation went idle",
   !
-    RouterEngine.Navigation.isActive(
-      RouterEngine.Navigation.shallow(
+    Generated.Navigation.isActive(
+      Generated.Navigation.shallow(
         secondState,
         ~location=searchTarget,
         ~action=RouterRuntime.Navigation.Push,
@@ -439,7 +424,7 @@ expect(
 
 expect(
   "the removed failed response kind was still accepted",
-  RouterEngine.NavigationResponse.kindOfString("failed") == None,
+  Generated.NavigationResponse.kindOfString("failed") == None,
 );
 
 let encodingTable = [
@@ -457,17 +442,17 @@ let encodingTable = [
   ({js|😀|js}, "%F0%9F%98%80"),
   ("a-b_c.d~e!*'()", "a-b_c.d~e!*'()"),
 ];
-let encodingPattern = RouterEngine.pattern("/:v<string>");
+let encodingPattern = Generated.pattern("/:v<string>");
 List.iter(
   ((input, expected)) => {
     expect(
       "search encoding differs for " ++ input,
-      RouterEngine.encodeSearch([("k", [input])]) == "k=" ++ expected,
+      Generated.encodeSearch([("k", [input])]) == "k=" ++ expected,
     );
     expect(
       "destination search encoding differs for " ++ input,
       RouterRuntime.href(
-        RouterEngine.destinationFromPattern(
+        Generated.destinationFromPattern(
           ~pattern=encodingPattern,
           ~parameters=[("v", "x")],
           ~search=[("k", [input])],
@@ -480,7 +465,7 @@ List.iter(
       expect(
         "path encoding differs for " ++ input,
         RouterRuntime.href(
-          RouterEngine.destinationFromPattern(
+          Generated.destinationFromPattern(
             ~pattern=encodingPattern,
             ~parameters=[("v", input)],
             ~search=[],
@@ -495,13 +480,13 @@ List.iter(
 );
 expect(
   "search is not sorted by name",
-  RouterEngine.encodeSearch([("b", ["1"]), ("a", ["2", "3"])])
+  Generated.encodeSearch([("b", ["1"]), ("a", ["2", "3"])])
   == "a=2&a=3&b=1",
 );
 
 expect(
   "search names are not sorted by code point",
-  RouterEngine.encodeSearch([
+  Generated.encodeSearch([
     (Js.String.fromCodePoint(0x1f600), ["2"]),
     (Js.String.fromCodePoint(0xff21), ["1"]),
   ])
@@ -520,25 +505,25 @@ let rejects = encode =>
 expect(
   "a lone surrogate in a search value was printed",
   rejects(() =>
-    RouterEngine.encodeSearch([("k", [Js.String.fromCharCode(0xd800)])])
+    Generated.encodeSearch([("k", [Js.String.fromCharCode(0xd800)])])
   ),
 );
 expect(
   "a lone surrogate in a search name was printed",
   rejects(() =>
-    RouterEngine.encodeSearch([(Js.String.fromCharCode(0xdc00), ["v"])])
+    Generated.encodeSearch([(Js.String.fromCharCode(0xdc00), ["v"])])
   ),
 );
 expect(
   "a surrogate pair in a search value was replaced",
-  RouterEngine.encodeSearch([("k", [{js|😀|js}])]) == "k=%F0%9F%98%80",
+  Generated.encodeSearch([("k", [{js|😀|js}])]) == "k=%F0%9F%98%80",
 );
 
 List.iter(
   ((input, expected)) =>
     expect(
       "parseInt differs for " ++ input,
-      RouterEngine.SearchValues.parseInt(input) == expected,
+      Generated.SearchValues.parseInt(input) == expected,
     ),
   [
     ("2147483647", Ok(2147483647)),
@@ -561,15 +546,15 @@ let badSearch = [
   ("o", ["nope"]),
   ("r", ["nope"]),
 ];
-let parseInt = RouterEngine.SearchValues.parseInt;
+let parseInt = Generated.SearchValues.parseInt;
 expect(
   "a bad optional search value was not read as None",
-  RouterEngine.SearchValues.optional(~name="o", ~parse=parseInt, badSearch)
+  Generated.SearchValues.optional(~name="o", ~parse=parseInt, badSearch)
   == None,
 );
 expect(
   "a bad defaulted search value did not fall back to the default",
-  RouterEngine.SearchValues.default(
+  Generated.SearchValues.default(
     ~name="page",
     ~parse=parseInt,
     ~fallback=1,
@@ -579,26 +564,22 @@ expect(
 );
 expect(
   "bad repeated search values were not skipped",
-  RouterEngine.SearchValues.many(~name="n", ~parse=parseInt, badSearch)
+  Generated.SearchValues.many(~name="n", ~parse=parseInt, badSearch)
   == [1, 3],
 );
 expect(
   "a bad required search value was not read as None",
-  RouterEngine.SearchValues.required(~name="r", ~parse=parseInt, badSearch)
+  Generated.SearchValues.required(~name="r", ~parse=parseInt, badSearch)
   == None,
 );
 expect(
   "a missing required search value was not read as None",
-  RouterEngine.SearchValues.required(
-    ~name="missing",
-    ~parse=parseInt,
-    badSearch,
-  )
+  Generated.SearchValues.required(~name="missing", ~parse=parseInt, badSearch)
   == None,
 );
 expect(
   "a good required search value was not read",
-  RouterEngine.SearchValues.required(
+  Generated.SearchValues.required(
     ~name="r",
     ~parse=parseInt,
     [("r", ["7", "8"])],
@@ -606,7 +587,7 @@ expect(
   == Some(7),
 );
 
-let sameSearch = (current, next) => RouterSearch.unchanged(~current, ~next);
+let sameSearch = (current, next) => Search.unchanged(~current, ~next);
 expect(
   "a plus-encoded space counted as a search change",
   sameSearch("?q=a+b", [("q", ["a b"])]),
@@ -652,7 +633,7 @@ let storedScrollEntry: string => string = [%mel.raw
 ];
 let onlyWindow = window =>
   Some(
-    RouterScroll.{
+    Scroll.{
       window,
       containers: [],
     },
@@ -668,29 +649,27 @@ let breakStorage: unit => unit = [%mel.raw
 
 installStorage();
 writeStorage(
-  RouterScroll.storageKey,
+  Scroll.storageKey,
   {|[["content-previous server",0,480],["with-containers",0,20,[["sidebar",0,300],["broken",1],["panel",5,60]]]]|},
 );
 expect(
   "a scroll position saved by a previous document was not restored",
-  RouterScroll.find(
-    RouterScroll.entryId(~revision="content-previous", ~key="server"),
-  )
+  Scroll.find(Scroll.entryId(~revision="content-previous", ~key="server"))
   == onlyWindow((0.0, 480.0)),
 );
 expect(
   "stored container positions were not decoded",
-  RouterScroll.find("with-containers")
+  Scroll.find("with-containers")
   == Some(
-       RouterScroll.{
+       Scroll.{
          window: (0.0, 20.0),
          containers: [("sidebar", (0.0, 300.0)), ("panel", (5.0, 60.0))],
        },
      ),
 );
-RouterScroll.save(
+Scroll.save(
   "saved-containers",
-  RouterScroll.{
+  Scroll.{
     window: (0.0, 10.0),
     containers: [("list", (0.0, 250.0))],
   },
@@ -702,9 +681,9 @@ expect(
     {|["saved-containers",0,10,[["list",0,250]]]|},
   ),
 );
-RouterScroll.save(
+Scroll.save(
   "saved-window",
-  RouterScroll.{
+  Scroll.{
     window: (0.0, 10.0),
     containers: [],
   },
@@ -714,9 +693,9 @@ expect(
   String.equal(storedScrollEntry("saved-window"), {|["saved-window",0,10]|}),
 );
 for (index in 0 to 149) {
-  RouterScroll.save(
+  Scroll.save(
     "entry-" ++ string_of_int(index),
-    RouterScroll.{
+    Scroll.{
       window: (0.0, float_of_int(index)),
       containers: [],
     },
@@ -724,29 +703,29 @@ for (index in 0 to 149) {
 };
 expect(
   "stored scroll positions were not bounded",
-  storedScrollCount() == RouterScroll.limit,
+  storedScrollCount() == Scroll.limit,
 );
 expect(
   "the oldest scroll position was kept past the bound",
-  RouterScroll.find("entry-0") == None,
+  Scroll.find("entry-0") == None,
 );
 expect(
   "the newest scroll position was not stored",
-  RouterScroll.find("entry-149") == onlyWindow((0.0, 149.0)),
+  Scroll.find("entry-149") == onlyWindow((0.0, 149.0)),
 );
 breakStorage();
-RouterScroll.save(
+Scroll.save(
   "unstored",
-  RouterScroll.{
+  Scroll.{
     window: (3.0, 4.0),
     containers: [("list", (0.0, 7.0))],
   },
 );
 expect(
   "a scroll position was lost when sessionStorage threw",
-  RouterScroll.find("unstored")
+  Scroll.find("unstored")
   == Some(
-       RouterScroll.{
+       Scroll.{
          window: (3.0, 4.0),
          containers: [("list", (0.0, 7.0))],
        },
@@ -754,14 +733,14 @@ expect(
 );
 
 let page =
-  RouterPolicy.{
+  Location.{
     href: "https://app.test/app/notes?view=list",
     origin: "https://app.test",
     pathname: "/app/notes",
     search: "?view=list",
   };
 let redirectTo = (~followed=0, location) =>
-  RouterPolicy.redirect(~basePath="/app", ~page, ~followed, location);
+  Location.redirect(~basePath="/app", ~page, ~followed, location);
 expect(
   "a same-origin redirect under the base path was not followed on the client",
   redirectTo("/app/login?next=%2Fapp")
@@ -782,7 +761,7 @@ expect(
 );
 expect(
   "a redirect chain was followed past the limit",
-  redirectTo(~followed=RouterPolicy.maxRedirects, "/app/login")
+  redirectTo(~followed=Location.maxRedirects, "/app/login")
   == LoadDocument("https://app.test/app/login"),
 );
 
@@ -791,7 +770,7 @@ List.iter(
     expect(
       "a redirect to a script URL was not refused: " ++ location,
       redirectTo(location) == RefuseRedirect(location)
-      && RouterPolicy.actionRedirect(
+      && Location.actionRedirect(
            ~basePath="/app",
            ~patterns=[],
            ~page,
@@ -813,7 +792,7 @@ expect(
   redirectTo("../other?x=1") == LoadDocument("https://app.test/other?x=1"),
 );
 
-let click: (Js.Dict.t(string), Js.Dict.t(bool)) => RouterPolicy.event = [%mel.raw
+let click: (Js.Dict.t(string), Js.Dict.t(bool)) => Links.event = [%mel.raw
   {|(attributes, flags) => {
   const anchor = {
     getAttribute: (name) => (name in attributes ? attributes[name] : null),
@@ -833,7 +812,7 @@ let click: (Js.Dict.t(string), Js.Dict.t(bool)) => RouterPolicy.event = [%mel.ra
 }|}
 ];
 let clickedUrl = (~flags=[], attributes) =>
-  RouterPolicy.clickedUrl(
+  Links.clickedUrl(
     ~basePath="/app",
     ~page,
     click(Js.Dict.fromList(attributes), Js.Dict.fromList(flags)),
@@ -932,8 +911,7 @@ let currentLocation =
     hash: "#top",
     key: "k",
   };
-let isCurrent = href =>
-  RouterPolicy.isCurrent(~location=currentLocation, href);
+let isCurrent = href => Location.isCurrent(~location=currentLocation, href);
 expect(
   "a link with the same path and reordered search was not current",
   isCurrent("/app/notes?q=a%20b&b=1"),
@@ -950,11 +928,11 @@ expect(
 
 expect(
   "a superseded response was reported",
-  RouterPolicy.validationOutcome(SupersededResponse) == Ignore,
+  Location.validationOutcome(SupersededResponse) == Ignore,
 );
 expect(
   "a registry mismatch did not fall back to a full load",
-  switch (RouterPolicy.validationOutcome(RegistryFingerprintMismatch)) {
+  switch (Location.validationOutcome(RegistryFingerprintMismatch)) {
   | FullLoad(_) => true
   | Ignore
   | Fail(_) => false
@@ -962,7 +940,7 @@ expect(
 );
 expect(
   "an invalid content type did not fail the navigation",
-  switch (RouterPolicy.validationOutcome(InvalidContentType(None))) {
+  switch (Location.validationOutcome(InvalidContentType(None))) {
   | Fail(_) => true
   | Ignore
   | FullLoad(_) => false
@@ -970,7 +948,7 @@ expect(
 );
 
 let searchKey = (search, href) =>
-  RouterSearchKey.isCurrent(~pathname="/app/notes", ~search, href);
+  SearchKey.isCurrent(~pathname="/app/notes", ~search, href);
 expect(
   "a malformed UTF-8 escape matched its replacement character",
   !searchKey("?q=%FF", "/app/notes?q=%EF%BF%BD"),
@@ -1000,7 +978,7 @@ expect(
   searchKey("?flag", "/app/notes?flag="),
 );
 
-let mutableAnchor: (string, Js.Nullable.t(string)) => RouterPolicy.anchor = [%mel.raw
+let mutableAnchor: (string, Js.Nullable.t(string)) => Links.anchor = [%mel.raw
   {|(href, current) => {
   const attributes = { href };
   if (current !== null) attributes["aria-current"] = current;
@@ -1012,14 +990,14 @@ let mutableAnchor: (string, Js.Nullable.t(string)) => RouterPolicy.anchor = [%me
   };
 }|}
 ];
-let ariaCurrentOf: RouterPolicy.anchor => Js.Nullable.t(string) = [%mel.raw
+let ariaCurrentOf: Links.anchor => Js.Nullable.t(string) = [%mel.raw
   {|(anchor) => anchor.getAttribute("aria-current")|}
 ];
 let layoutNotes =
   mutableAnchor("/app/notes?q=a%20b&b=1", Js.Nullable.return("page"));
 let layoutTeams = mutableAnchor("/app/teams", Js.Nullable.null);
 let markAt = (pathname, search) =>
-  RouterPolicy.markCurrentLinks(
+  Links.markCurrentLinks(
     ~location={
       pathname,
       search,
@@ -1047,7 +1025,7 @@ expect(
 
 let hashOnly =
     (~action=RouterRuntime.Navigation.Push, ~revalidate=false, href) =>
-  RouterPolicy.hashOnlyTarget(
+  Location.hashOnlyTarget(
     ~location=currentLocation,
     ~action,
     ~revalidate,
@@ -1097,7 +1075,7 @@ let unchanged =
       ~status=RouterRuntime.Navigation.Idle,
       href,
     ) =>
-  RouterPolicy.unchangedTarget(
+  Location.unchangedTarget(
     ~location=currentLocation,
     ~status,
     ~action,
@@ -1174,9 +1152,9 @@ expect(
 
 expect(
   "a content navigation with a hash did not scroll to the fragment",
-  RouterPolicy.scrollFor(
+  Scroll.scrollFor(
     ~resetScroll=true,
-    ~kind=RouterEngine.Navigation.Content,
+    ~kind=Generated.Navigation.Content,
     ~saved=None,
     "#details",
   )
@@ -1184,9 +1162,9 @@ expect(
 );
 expect(
   "an encoded fragment was not decoded",
-  RouterPolicy.scrollFor(
+  Scroll.scrollFor(
     ~resetScroll=true,
-    ~kind=RouterEngine.Navigation.Content,
+    ~kind=Generated.Navigation.Content,
     ~saved=None,
     "#caf%C3%A9",
   )
@@ -1194,9 +1172,9 @@ expect(
 );
 expect(
   "a content navigation without a hash did not scroll to the top",
-  RouterPolicy.scrollFor(
+  Scroll.scrollFor(
     ~resetScroll=true,
-    ~kind=RouterEngine.Navigation.Content,
+    ~kind=Generated.Navigation.Content,
     ~saved=None,
     "",
   )
@@ -1204,9 +1182,9 @@ expect(
 );
 expect(
   "a shallow navigation without a hash scrolled",
-  RouterPolicy.scrollFor(
+  Scroll.scrollFor(
     ~resetScroll=true,
-    ~kind=RouterEngine.Navigation.Shallow,
+    ~kind=Generated.Navigation.Shallow,
     ~saved=None,
     "",
   )
@@ -1214,9 +1192,9 @@ expect(
 );
 expect(
   "a content navigation that keeps its scroll scrolled to the top",
-  RouterPolicy.scrollFor(
+  Scroll.scrollFor(
     ~resetScroll=false,
-    ~kind=RouterEngine.Navigation.Content,
+    ~kind=Generated.Navigation.Content,
     ~saved=None,
     "",
   )
@@ -1224,9 +1202,9 @@ expect(
 );
 expect(
   "a content navigation that keeps its scroll ignored the fragment",
-  RouterPolicy.scrollFor(
+  Scroll.scrollFor(
     ~resetScroll=false,
-    ~kind=RouterEngine.Navigation.Content,
+    ~kind=Generated.Navigation.Content,
     ~saved=None,
     "#details",
   )
@@ -1234,9 +1212,9 @@ expect(
 );
 expect(
   "a saved position did not win over the fragment",
-  RouterPolicy.scrollFor(
+  Scroll.scrollFor(
     ~resetScroll=true,
-    ~kind=RouterEngine.Navigation.Content,
+    ~kind=Generated.Navigation.Content,
     ~saved=Some((0.0, 9.0)),
     "#details",
   )
@@ -1244,15 +1222,15 @@ expect(
 );
 
 module Level = RouterRuntime.PrefetchLevel;
-let prefetcher = RouterPrefetch.make(~limit=2);
+let prefetcher = Prefetch.make(~limit=2);
 let started = ref([]);
 let finishers = ref([]);
-let run = (request: RouterPrefetch.request, finish) => {
+let run = (request: Prefetch.request, finish) => {
   started := started^ @ [(request.url, request.trigger)];
   finishers := finishers^ @ [(request.url, finish)];
 };
 let prefetch = (~level=Level.Intent, ~trigger, url) =>
-  RouterPrefetch.request(prefetcher, ~run, ~url, ~level, ~trigger);
+  Prefetch.request(prefetcher, ~run, ~url, ~level, ~trigger);
 let finish = url => List.assoc(url, finishers^, ());
 prefetch(~trigger=Level.Intent, "/a");
 expect(
@@ -1290,7 +1268,7 @@ expect(
 );
 finish("/d");
 finish("/c");
-RouterPrefetch.refuse(prefetcher, ~url="/e", Level.Intent);
+Prefetch.refuse(prefetcher, ~url="/e", Level.Intent);
 prefetch(~level=Level.Viewport, ~trigger=Level.Viewport, "/e");
 expect(
   "a refused prefetch was asked for again",
@@ -1303,21 +1281,21 @@ expect(
 );
 expect(
   "prefetch levels did not parse from the attribute",
-  RouterPrefetch.levelOfAttribute(None) == Level.Intent
-  && RouterPrefetch.levelOfAttribute(Some("viewport")) == Level.Viewport
-  && RouterPrefetch.levelOfAttribute(Some("idle")) == Level.Idle
-  && RouterPrefetch.levelOfAttribute(Some("off")) == Level.Off
-  && RouterPrefetch.levelOfAttribute(Some("eager")) == Level.Intent,
+  Prefetch.levelOfAttribute(None) == Level.Intent
+  && Prefetch.levelOfAttribute(Some("viewport")) == Level.Viewport
+  && Prefetch.levelOfAttribute(Some("idle")) == Level.Idle
+  && Prefetch.levelOfAttribute(Some("off")) == Level.Off
+  && Prefetch.levelOfAttribute(Some("eager")) == Level.Intent,
 );
 
-let fakeAnchor: Js.Dict.t(string) => RouterPolicy.anchor = [%mel.raw
+let fakeAnchor: Js.Dict.t(string) => Links.anchor = [%mel.raw
   {|(attributes) => ({
   getAttribute: (name) => (name in attributes ? attributes[name] : null),
   hasAttribute: (name) => name in attributes,
 })|}
 ];
 let prefetchTarget = attributes =>
-  RouterPolicy.prefetchTarget(
+  Prefetch.prefetchTarget(
     ~basePath="/app",
     ~page,
     fakeAnchor(Js.Dict.fromList(attributes)),
@@ -1417,12 +1395,12 @@ expect(
 let routePatterns =
   ["/notes", "/notes/:id<int>", "/files/:rest<string...>"]
   |> List.map(route =>
-       switch (RouterPattern.parse(route)) {
+       switch (Pattern.parse(route)) {
        | Ok(pattern) => pattern
        | Error(_) => failwith("a test route did not parse")
        }
      );
-let routed = RouterPolicy.routed(~basePath="/app", ~patterns=routePatterns);
+let routed = Location.routed(~basePath="/app", ~patterns=routePatterns);
 expect(
   "a URL of a route was not routed",
   routed("/app/notes/42?view=a#top"),
@@ -1458,11 +1436,7 @@ List.iter(
   ],
 );
 let actionRedirect =
-  RouterPolicy.actionRedirect(
-    ~basePath="/app",
-    ~patterns=routePatterns,
-    ~page,
-  );
+  Location.actionRedirect(~basePath="/app", ~patterns=routePatterns, ~page);
 expect(
   "an action redirect to a route was not a client navigation",
   actionRedirect("/app/notes/7?from=action")
@@ -1480,16 +1454,16 @@ expect(
 );
 expect(
   "without routes, a URL was not routed",
-  RouterPolicy.routed(~basePath="/app", ~patterns=[], "/app/anything"),
+  Location.routed(~basePath="/app", ~patterns=[], "/app/anything"),
 );
 
-let blocker = RouterBlocker.make();
+let blocker = Blocker.make();
 let notified = ref([]);
 blocker.notify = (request => notified := [request, ...notified^]);
 let resumed = ref(0);
 let dropped = ref(0);
 let guardNavigation = () =>
-  RouterBlocker.guard(
+  Blocker.guard(
     blocker,
     ~target="/app/next",
     ~action=RouterRuntime.Navigation.Push,
@@ -1498,7 +1472,7 @@ let guardNavigation = () =>
   );
 guardNavigation();
 expect("an unblocked navigation did not run", resumed^ == 1);
-let release = RouterBlocker.retain(blocker);
+let release = Blocker.retain(blocker);
 guardNavigation();
 expect("a blocked navigation ran", resumed^ == 1);
 let pendingId = () =>
@@ -1514,14 +1488,14 @@ expect(
   },
 );
 let first = pendingId();
-RouterBlocker.proceed(blocker, first);
-RouterBlocker.proceed(blocker, first);
+Blocker.proceed(blocker, first);
+Blocker.proceed(blocker, first);
 expect("a resumed navigation did not run exactly once", resumed^ == 2);
 expect("a resumed navigation stayed pending", blocker.pending == None);
 guardNavigation();
 let second = pendingId();
-RouterBlocker.cancel(blocker, second);
-RouterBlocker.proceed(blocker, second);
+Blocker.cancel(blocker, second);
+Blocker.proceed(blocker, second);
 expect("a canceled navigation ran", resumed^ == 2 && dropped^ == 1);
 guardNavigation();
 guardNavigation();
@@ -1532,12 +1506,12 @@ expect(
   "releasing the last blocker did not cancel the pending navigation",
   dropped^ == 3,
 );
-expect("a released blocker still blocked", !RouterBlocker.blocking(blocker));
+expect("a released blocker still blocked", !Blocker.blocking(blocker));
 
 let traversed = ref([]);
 let handled = ref(0);
 let popTo = (~content=true, ~current=Some(4), target) =>
-  RouterBlocker.pop(
+  Blocker.pop(
     blocker,
     ~current,
     ~target,
@@ -1546,13 +1520,13 @@ let popTo = (~content=true, ~current=Some(4), target) =>
     ~traverse=delta => traversed := [delta, ...traversed^],
     ~handle=() => incr(handled),
   );
-let releasePop = RouterBlocker.retain(blocker);
+let releasePop = Blocker.retain(blocker);
 popTo(Some(2));
 expect("a blocked pop was handled", handled^ == 0);
 expect("a blocked pop was not undone", traversed^ == [2]);
 popTo(Some(4));
 expect("the undo pop was handled", handled^ == 0);
-RouterBlocker.proceed(blocker, pendingId());
+Blocker.proceed(blocker, pendingId());
 expect("a resumed pop did not go back again", traversed^ == [(-2), 2]);
 popTo(Some(2));
 expect("the resumed pop was not handled", handled^ == 1);
@@ -1591,7 +1565,7 @@ let regionFacts: fakeRegion => (string, string, string) = [%mel.raw
 ];
 
 let regions = installAnnouncerDocument();
-let region = RouterAnnouncer.mount();
+let region = Announcer.mount();
 expect(
   "the announcer region was not mounted once",
   Array.length(regions) == 1,
@@ -1600,12 +1574,12 @@ expect(
   "the announcer region is not a polite atomic live region",
   regionFacts(regions[0]) == ("polite", "true", ""),
 );
-RouterAnnouncer.announce(region);
+Announcer.announce(region);
 expect(
   "the document title was not announced",
   regionFacts(regions[0]) == ("polite", "true", "Note 42"),
 );
-RouterAnnouncer.unmount(region);
+Announcer.unmount(region);
 expect("the announcer region was not removed", Array.length(regions) == 0);
 
 type fakeTransition;
@@ -1654,10 +1628,10 @@ let removeViewTransitions: unit => unit = [%mel.raw
 ];
 
 let transitions = installViewTransitions();
-let viewTransition = RouterViewTransition.make();
+let viewTransition = ViewTransition.make();
 let applied = ref([]);
 let apply = (~direction, name) =>
-  RouterViewTransition.run(viewTransition, ~enabled=true, ~direction, () =>
+  ViewTransition.run(viewTransition, ~enabled=true, ~direction, () =>
     applied := [name, ...applied^]
   );
 apply(~direction=Push, "first");
@@ -1674,7 +1648,7 @@ expect(
 runUpdate(transitions, 0);
 runUpdate(transitions, 1);
 expect("a stale transition applied its update", applied^ == ["second"]);
-RouterViewTransition.run(viewTransition, ~enabled=false, ~direction=Push, () =>
+ViewTransition.run(viewTransition, ~enabled=false, ~direction=Push, () =>
   applied := ["disabled", ...applied^]
 );
 expect(
@@ -1702,7 +1676,7 @@ let _ =
                   navAttribute() == Js.Nullable.null,
                 );
                 apply(~direction=Replace, "fourth");
-                RouterViewTransition.supersede(viewTransition);
+                ViewTransition.supersede(viewTransition);
                 runUpdate(transitions, 3);
                 expect(
                   "a transition superseded by a navigation applied its update",
@@ -1728,7 +1702,7 @@ let _ =
 
 switch (
   SearchKeyCases.failures((~pathname, ~search, href) =>
-    RouterPolicy.isCurrent(
+    Location.isCurrent(
       ~location={
         pathname,
         search,
@@ -1746,7 +1720,7 @@ switch (
 
 switch (
   SearchKeyCases.activeFailures((~prefix, ~pathname, href) =>
-    RouterPolicy.linkMatches(
+    Links.linkMatches(
       ~rule=prefix ? "subtree" : "route",
       ~location={
         pathname,
@@ -1767,9 +1741,9 @@ switch (
   SearchParseCases.failures(
     ~parse=
       search =>
-        switch (RouterSearch.parse(search)) {
+        switch (Search.parse(search)) {
         | Ok(values) => Ok(values)
-        | Error(RouterSearchParse.QueryTooLong) => Error("too long")
+        | Error(SearchParse.QueryTooLong) => Error("too long")
         },
     ~encode=Js.Global.encodeURIComponent,
   )
@@ -1783,34 +1757,34 @@ switch (
 };
 expect(
   "a raw non-ASCII search was not read as its UTF-8 escapes",
-  RouterSearch.parse("?q=caf" ++ Js.String.fromCharCode(0xe9))
+  Search.parse("?q=caf" ++ Js.String.fromCharCode(0xe9))
   == Ok([("q", ["caf" ++ Js.String.fromCharCode(0xe9)])]),
 );
 expect(
   "a lone surrogate in a raw search was kept",
-  RouterSearch.parse("?a=1&q=" ++ Js.String.fromCharCode(0xd800))
+  Search.parse("?a=1&q=" ++ Js.String.fromCharCode(0xd800))
   == Ok([("a", ["1"])]),
 );
 expect(
   "a shallow pop to an unreadable search stayed on the client",
-  RouterPolicy.popKind(
+  Location.popKind(
     ~search="?text=" ++ String.make(8190, 'a'),
-    RouterEngine.Navigation.Shallow,
+    Generated.Navigation.Shallow,
   )
-  == RouterEngine.Navigation.Content,
+  == Generated.Navigation.Content,
 );
 expect(
   "a shallow pop to a search with a malformed pair went to the server",
-  RouterPolicy.popKind(~search="?text=%FF", RouterEngine.Navigation.Shallow)
-  == RouterEngine.Navigation.Shallow,
+  Location.popKind(~search="?text=%FF", Generated.Navigation.Shallow)
+  == Generated.Navigation.Shallow,
 );
 expect(
   "a hash-only pop on a page with an unreadable search went to the server",
-  RouterPolicy.popKind(~search="?text=%ZZ", RouterEngine.Navigation.HashOnly)
-  == RouterEngine.Navigation.HashOnly,
+  Location.popKind(~search="?text=%ZZ", Generated.Navigation.HashOnly)
+  == Generated.Navigation.HashOnly,
 );
 expect(
   "a shallow pop to a readable search went to the server",
-  RouterPolicy.popKind(~search="?text=a+b", RouterEngine.Navigation.Shallow)
-  == RouterEngine.Navigation.Shallow,
+  Location.popKind(~search="?text=a+b", Generated.Navigation.Shallow)
+  == Generated.Navigation.Shallow,
 );

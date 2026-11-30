@@ -31,7 +31,7 @@ module OptRest = struct
 end
 
 module L = struct
-  let load () : (string, string) RouterRuntime.Loader.result Lwt.t = Lwt.return (RouterRuntime.Loader.Data "")
+  let load () : (string, string) Router.Loader.result Lwt.t = Lwt.return (Router.Loader.Data "")
 end
 
 module Loaded = struct

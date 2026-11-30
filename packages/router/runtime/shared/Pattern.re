@@ -404,15 +404,15 @@ let render = (pattern, ~parameter, ~encodeStatic, ~encodeParameter) => {
   loop([], pattern);
 };
 
-let utf8 = RouterUrl.utf8;
+let utf8 = Url.utf8;
 
-let validUtf8 = RouterUrl.validUtf8;
+let validUtf8 = Url.validUtf8;
 
 let validSegment = value =>
-  !String.contains(value, '/') && RouterUrl.validSegment(value);
+  !String.contains(value, '/') && Url.validSegment(value);
 
 let decodeSegment = segment =>
-  RouterUrl.decodeSegment(utf8(segment)) |> Result.to_option;
+  Url.decodeSegment(utf8(segment)) |> Result.to_option;
 
 let matchesShape = (pattern, pathSegments) => {
   let rec loop = (pattern, pathSegments) =>

@@ -1,5 +1,5 @@
-/** Internals that generated code and the router libraries share on both platforms. Applications use
-    {!RouterRuntime}; {!RouterEngine} includes this module. */
+/** [Router.Generated]: internals that generated code and the router libraries share on both platforms. Not a
+    stable API. */
 
 type pattern;
 let pattern: string => pattern;
@@ -32,12 +32,12 @@ let encodeSearch: list((string, list(string))) => string;
 module Navigation: {
   open RouterRuntime.Navigation;
 
-  type kind = RouterTypes.Navigation.kind = | Content | Shallow | HashOnly;
+  type kind = Types.Navigation.kind = | Content | Shallow | HashOnly;
 
-  type state = RouterTypes.Navigation.state;
+  type state = Types.Navigation.state;
 
   type commitError =
-    RouterTypes.Navigation.commitError = | Superseded | StaleRevision;
+    Types.Navigation.commitError = | Superseded | StaleRevision;
 
   let make: committed => state;
   let committed: state => committed;
@@ -60,7 +60,7 @@ module Navigation: {
     kind;
 
   type historyMutation =
-    RouterTypes.Navigation.historyMutation = | PushEntry | ReplaceEntry;
+    Types.Navigation.historyMutation = | PushEntry | ReplaceEntry;
 
   let historyMutation: historyAction => historyMutation;
 };
@@ -75,9 +75,7 @@ module CatchAll: {
 
 module SearchValues: {
   type options =
-    RouterTypes.Search.options = {
-      history: RouterRuntime.Navigation.historyAction,
-    };
+    Types.Search.options = {history: RouterRuntime.Navigation.historyAction};
 
   let defaultOptions: options;
   let parseString: string => result(string, string);
@@ -125,7 +123,7 @@ module SearchValues: {
 
 module NavigationResponse: {
   type kind =
-    RouterTypes.NavigationResponse.kind =
+    Types.NavigationResponse.kind =
       | FullResponse
       | PatchResponse
       | RedirectResponse
@@ -133,7 +131,7 @@ module NavigationResponse: {
 
   [@deriving rsc]
   type full('payload) =
-    RouterTypes.NavigationResponse.full('payload) = {
+    Types.NavigationResponse.full('payload) = {
       protocolVersion: int,
       registryFingerprint: string,
       canonicalUrl: string,
@@ -147,7 +145,7 @@ module NavigationResponse: {
 
   [@deriving rsc]
   type patch('payload) =
-    RouterTypes.NavigationResponse.patch('payload) = {
+    Types.NavigationResponse.patch('payload) = {
       protocolVersion: int,
       registryFingerprint: string,
       baseRevision: string,
@@ -163,7 +161,7 @@ module NavigationResponse: {
 
   [@deriving rsc]
   type redirect =
-    RouterTypes.NavigationResponse.redirect = {
+    Types.NavigationResponse.redirect = {
       protocolVersion: int,
       registryFingerprint: string,
       location: string,
@@ -171,14 +169,14 @@ module NavigationResponse: {
     };
 
   type t('payload) =
-    RouterTypes.NavigationResponse.t('payload) =
+    Types.NavigationResponse.t('payload) =
       | Full(full('payload))
       | Patch(patch('payload))
       | Redirect(redirect)
       | ReloadRequired;
 
   type facts =
-    RouterTypes.NavigationResponse.facts = {
+    Types.NavigationResponse.facts = {
       requestId: int,
       baseRevision: string,
       status: int,
@@ -187,14 +185,14 @@ module NavigationResponse: {
     };
 
   type validated('payload) =
-    RouterTypes.NavigationResponse.validated('payload) = {
+    Types.NavigationResponse.validated('payload) = {
       requestId: int,
       baseRevision: string,
       response: t('payload),
     };
 
   type validationError =
-    RouterTypes.NavigationResponse.validationError =
+    Types.NavigationResponse.validationError =
       | SupersededResponse
       | StaleResponse
       | InvalidHttpStatus(int)

@@ -4,7 +4,7 @@ let readNotesCached = React.cache(sleep => DB.readNotes(~sleep, ()));
 module NoteList = {
   [@react.client.component]
   let make = (~notes: list(SidebarNote.notePreview)) => {
-    let ({ Router.text }, _) = Router.useSearch();
+    let ({ Routes.text }, _) = Routes.useSearch();
     let text = text |> Option.value(~default="");
     let needle = String.lowercase_ascii(text);
 
