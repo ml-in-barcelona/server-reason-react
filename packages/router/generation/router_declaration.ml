@@ -51,8 +51,9 @@ type scope = {
 
 type leaf = { name : string; page : expression; scope : scope; loc : Location.t }
 type redirect_leaf = { id : string; target : expression; permanent : bool; scope : scope; loc : Location.t }
+type index = IndexRoute of leaf | IndexRedirect of redirect_leaf
 
-type group = { scope : scope; children : node list }
+type group = { scope : scope; index : index option; children : node list }
 and node = Group of group | Route of leaf | Redirect of redirect_leaf
 
 type route = {
@@ -404,37 +405,101 @@ let reject_context ~callee arguments =
   | Some context -> error ~loc:context.pexp_loc "%s cannot declare ~context; declare it on Router.make" callee
   | None -> ()
 
+let route_of_expression ~index expression =
+  let _, arguments = arguments expression in
+  let () = reject_context ~callee:"Router.route" arguments in
+  let () =
+    validate_arguments ~loc:expression.pexp_loc
+      ~allowed:([ "page"; "path"; "search"; "prefetch" ] @ attachment_labels)
+      ~unlabelled:1 arguments
+  in
+  let name =
+    match argument Nolabel arguments with
+    | Some name -> name_of_route name
+    | None -> error ~loc:expression.pexp_loc "route requires a name"
+  in
+  let page =
+    match argument (Labelled "page") arguments with
+    | Some page -> component_attachment ~label:"page" page
+    | None -> error ~loc:expression.pexp_loc "route requires ~page"
+  in
+  let path =
+    match (argument (Labelled "path") arguments, index) with
+    | Some path, true ->
+        error ~loc:path.pexp_loc
+          "an ~index route takes no ~path; it renders at the path of its Router.group or Router.make"
+    | Some path, false ->
+        let path = string_of_expression path in
+        if Pattern.segments (pattern_of_path ~loc:expression.pexp_loc path) = [] then
+          error ~loc:expression.pexp_loc
+            "route path / is the path of its scope; declare this route with ~index on the enclosing Router.group or \
+             Router.make";
+        path
+    | None, true -> "/"
+    | None, false -> error ~loc:expression.pexp_loc "route requires ~path"
+  in
+  let optional = List.length (Pattern.optional (pattern_of_path ~loc:expression.pexp_loc path)) in
+  if optional > max_optional_segments then
+    error ~loc:expression.pexp_loc
+      "route path %s has %d optional segments, and a route can have at most %d because each one doubles the patterns \
+       it matches. Declare one route per shape, or move the optional values to ~search"
+      path optional max_optional_segments;
+  { name; page; scope = scope ~id:("route:" ^ name) ~path arguments expression; loc = expression.pexp_loc }
+
+let redirect_of_expression ~index ~id expression =
+  let _, arguments = arguments expression in
+  let () = reject_context ~callee:"Router.redirect" arguments in
+  let () =
+    validate_arguments ~loc:expression.pexp_loc
+      ~allowed:[ "path"; "search"; "target"; "permanent" ]
+      ~unlabelled:0 arguments
+  in
+  let path =
+    match (argument (Labelled "path") arguments, index) with
+    | Some path, true ->
+        error ~loc:path.pexp_loc
+          "an ~index redirect takes no ~path; it answers at the path of its Router.group or Router.make"
+    | Some path, false ->
+        let path = string_of_expression path in
+        if Pattern.segments (pattern_of_path ~loc:expression.pexp_loc path) = [] then
+          error ~loc:expression.pexp_loc
+            "redirect path / is the path of its scope; declare it with ~index=Router.redirect(...) on the enclosing \
+             Router.group or Router.make";
+        path
+    | None, true -> "/"
+    | None, false -> error ~loc:expression.pexp_loc "redirect requires ~path"
+  in
+  if Pattern.optional (pattern_of_path ~loc:expression.pexp_loc path) <> [] then
+    error ~loc:expression.pexp_loc "redirect path %s cannot contain an optional segment" path;
+  let target =
+    match argument (Labelled "target") arguments with
+    | Some target -> target
+    | None -> error ~loc:expression.pexp_loc "redirect requires ~target"
+  in
+  let permanent =
+    match argument (Labelled "permanent") arguments with
+    | None -> false
+    | Some { pexp_desc = Pexp_construct ({ txt = Longident.Lident "true"; _ }, None); _ } -> true
+    | Some { pexp_desc = Pexp_construct ({ txt = Longident.Lident "false"; _ }, None); _ } -> false
+    | Some expression -> error ~loc:expression.pexp_loc "~permanent must be true or false"
+  in
+  { id; target; permanent; scope = scope ~id ~path arguments expression; loc = expression.pexp_loc }
+
+let index_of_arguments ~address arguments =
+  Option.map
+    (fun expression ->
+      match expression.pexp_desc with
+      | Pexp_apply (({ pexp_desc = Pexp_ident _; _ } as callee), _) when is_identifier [ "Router"; "route" ] callee ->
+          IndexRoute (route_of_expression ~index:true expression)
+      | Pexp_apply (({ pexp_desc = Pexp_ident _; _ } as callee), _) when is_identifier [ "Router"; "redirect" ] callee
+        ->
+          IndexRedirect (redirect_of_expression ~index:true ~id:("redirect:" ^ address) expression)
+      | _ -> error ~loc:expression.pexp_loc "~index takes Router.route or Router.redirect")
+    (argument (Labelled "index") arguments)
+
 let rec node_of_expression ~address expression =
   let callee, arguments = arguments expression in
-  if is_identifier [ "Router"; "route" ] callee then (
-    let () = reject_context ~callee:"Router.route" arguments in
-    let () =
-      validate_arguments ~loc:expression.pexp_loc
-        ~allowed:([ "page"; "path"; "search"; "prefetch" ] @ attachment_labels)
-        ~unlabelled:1 arguments
-    in
-    let name =
-      match argument Nolabel arguments with
-      | Some name -> name_of_route name
-      | None -> error ~loc:expression.pexp_loc "route requires a name"
-    in
-    let page =
-      match argument (Labelled "page") arguments with
-      | Some page -> component_attachment ~label:"page" page
-      | None -> error ~loc:expression.pexp_loc "route requires ~page"
-    in
-    let path =
-      match argument (Labelled "path") arguments with
-      | Some path -> string_of_expression path
-      | None -> error ~loc:expression.pexp_loc "route requires ~path"
-    in
-    let optional = List.length (Pattern.optional (pattern_of_path ~loc:expression.pexp_loc path)) in
-    if optional > max_optional_segments then
-      error ~loc:expression.pexp_loc
-        "route path %s has %d optional segments, and a route can have at most %d because each one doubles the patterns \
-         it matches. Declare one route per shape, or move the optional values to ~search"
-        path optional max_optional_segments;
-    Route { name; page; scope = scope ~id:("route:" ^ name) ~path arguments expression; loc = expression.pexp_loc })
+  if is_identifier [ "Router"; "route" ] callee then Route (route_of_expression ~index:false expression)
   else if is_identifier [ "Router"; "group" ] callee then
     let () = reject_context ~callee:"Router.group" arguments in
     let () =
@@ -445,7 +510,7 @@ let rec node_of_expression ~address expression =
     in
     let () =
       validate_arguments ~loc:expression.pexp_loc
-        ~allowed:([ "path"; "prefetch" ] @ attachment_labels)
+        ~allowed:([ "path"; "prefetch"; "index" ] @ attachment_labels)
         ~unlabelled:1 arguments
     in
     let local_path =
@@ -464,48 +529,21 @@ let rec node_of_expression ~address expression =
     in
     match List.rev arguments with
     | (Nolabel, children) :: _ ->
+        let children = list_of_expression children in
+        if children = [] && Option.is_none (argument (Labelled "index") arguments) then
+          error ~loc:expression.pexp_loc "Router.group needs ~index or at least one child";
         Group
           {
             scope = scope ~id:("group:" ^ address) ~path:local_path arguments expression;
+            index = index_of_arguments ~address:(address ^ ".index") arguments;
             children =
-              list_of_expression children
-              |> List.mapi (fun index child -> node_of_expression ~address:(address ^ "." ^ Int.to_string index) child);
+              List.mapi
+                (fun index child -> node_of_expression ~address:(address ^ "." ^ Int.to_string index) child)
+                children;
           }
     | _ -> error ~loc:expression.pexp_loc "group requires a child list"
-  else if is_identifier [ "Router"; "redirect" ] callee then (
-    let () = reject_context ~callee:"Router.redirect" arguments in
-    let () =
-      validate_arguments ~loc:expression.pexp_loc
-        ~allowed:[ "path"; "search"; "target"; "permanent" ]
-        ~unlabelled:0 arguments
-    in
-    let path =
-      match argument (Labelled "path") arguments with
-      | Some path -> string_of_expression path
-      | None -> error ~loc:expression.pexp_loc "redirect requires ~path"
-    in
-    if Pattern.optional (pattern_of_path ~loc:expression.pexp_loc path) <> [] then
-      error ~loc:expression.pexp_loc "redirect path %s cannot contain an optional segment" path;
-    let target =
-      match argument (Labelled "target") arguments with
-      | Some target -> target
-      | None -> error ~loc:expression.pexp_loc "redirect requires ~target"
-    in
-    let permanent =
-      match argument (Labelled "permanent") arguments with
-      | None -> false
-      | Some { pexp_desc = Pexp_construct ({ txt = Longident.Lident "true"; _ }, None); _ } -> true
-      | Some { pexp_desc = Pexp_construct ({ txt = Longident.Lident "false"; _ }, None); _ } -> false
-      | Some expression -> error ~loc:expression.pexp_loc "~permanent must be true or false"
-    in
-    Redirect
-      {
-        id = "redirect:" ^ address;
-        target;
-        permanent;
-        scope = scope ~id:("redirect:" ^ address) ~path arguments expression;
-        loc = expression.pexp_loc;
-      })
+  else if is_identifier [ "Router"; "redirect" ] callee then
+    Redirect (redirect_of_expression ~index:false ~id:("redirect:" ^ address) expression)
   else error ~loc:expression.pexp_loc "expected Router.route, Router.group, or Router.redirect"
 
 let root_search declaration = declaration.root.scope.search
@@ -599,13 +637,19 @@ let endpoints declaration =
           RedirectTo
             { id = leaf.id; target = leaf.target; permanent = leaf.permanent; path; parameters; search; loc = leaf.loc };
         ]
-    | Group group -> List.concat_map (flatten ~parent_path:path ~parameters ~search ~scopes) group.children
+    | Group group -> flatten_group ~parent_path:path ~parameters ~search ~scopes group
+  and flatten_group ~parent_path ~parameters ~search ~scopes group =
+    let index =
+      match group.index with
+      | Some (IndexRoute leaf) -> [ Route leaf ]
+      | Some (IndexRedirect leaf) -> [ Redirect leaf ]
+      | None -> []
+    in
+    List.concat_map (flatten ~parent_path ~parameters ~search ~scopes) (index @ group.children)
   in
   let endpoints =
-    List.concat_map
-      (flatten ~parent_path:"" ~parameters:declaration.root.scope.parameters ~search:declaration.root.scope.search
-         ~scopes:[ declaration.root.scope ])
-      declaration.root.children
+    flatten_group ~parent_path:"" ~parameters:declaration.root.scope.parameters ~search:declaration.root.scope.search
+      ~scopes:[ declaration.root.scope ] declaration.root
   in
   List.iter
     (fun endpoint ->
@@ -712,6 +756,7 @@ let declaration_of_expression expression =
         ~allowed:
           ([
              "basePath";
+             "index";
              "trailingSlash";
              "search";
              "invalidSearch";
@@ -739,6 +784,8 @@ let declaration_of_expression expression =
       | (Nolabel, children) :: _ -> list_of_expression children
       | _ -> error ~loc:expression.pexp_loc "Router.make requires a route list"
     in
+    if children = [] && Option.is_none (argument (Labelled "index") arguments) then
+      error ~loc:expression.pexp_loc "Router.make needs ~index or at least one route";
     let error_status = argument (Labelled "errorStatus") arguments in
     let invalid_search =
       Option.map (component_attachment ~label:"invalidSearch") (argument (Labelled "invalidSearch") arguments)
@@ -765,6 +812,7 @@ let declaration_of_expression expression =
         root =
           {
             scope = root_scope;
+            index = index_of_arguments ~address:"index" arguments;
             children = List.mapi (fun index child -> node_of_expression ~address:(Int.to_string index) child) children;
           };
         loc = expression.pexp_loc;
@@ -799,12 +847,18 @@ let user_expressions declaration =
           attachments.headers;
         ]
   in
-  let rec node = function
-    | Group group -> scope_expressions group.scope @ List.concat_map node group.children
-    | Route leaf -> leaf.page :: scope_expressions leaf.scope
-    | Redirect leaf -> leaf.target :: scope_expressions leaf.scope
+  let leaf_expressions (leaf : leaf) = leaf.page :: scope_expressions leaf.scope in
+  let redirect_expressions (leaf : redirect_leaf) = leaf.target :: scope_expressions leaf.scope in
+  let rec group (group : group) =
+    scope_expressions group.scope
+    @ (match group.index with
+      | Some (IndexRoute leaf) -> leaf_expressions leaf
+      | Some (IndexRedirect leaf) -> redirect_expressions leaf
+      | None -> [])
+    @ List.concat_map node group.children
+  and node = function
+    | Group child -> group child
+    | Route leaf -> leaf_expressions leaf
+    | Redirect leaf -> redirect_expressions leaf
   in
-  Option.to_list declaration.error_status
-  @ Option.to_list declaration.invalid_search
-  @ scope_expressions declaration.root.scope
-  @ List.concat_map node declaration.root.children
+  Option.to_list declaration.error_status @ Option.to_list declaration.invalid_search @ group declaration.root

@@ -60,8 +60,8 @@ Router.make(
       ~layout=Attachments.TeamLayout,
       ~error=Attachments.TeamBoundary,
       ~notFound=Attachments.TeamNotFound,
+      ~index=Router.route(Team, ~page=TeamPage),
       [
-        Router.route(Team, ~page=TeamPage, ~path="/"),
         Router.route(
           TeamMember,
           ~page=TeamMemberPage,

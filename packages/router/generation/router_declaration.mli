@@ -51,8 +51,9 @@ type scope = {
 
 type leaf = { name : string; page : expression; scope : scope; loc : Location.t }
 type redirect_leaf = { id : string; target : expression; permanent : bool; scope : scope; loc : Location.t }
+type index = IndexRoute of leaf | IndexRedirect of redirect_leaf
 
-type group = { scope : scope; children : node list }
+type group = { scope : scope; index : index option; children : node list }
 and node = Group of group | Route of leaf | Redirect of redirect_leaf
 
 type route = {

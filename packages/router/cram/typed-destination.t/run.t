@@ -254,7 +254,7 @@ use the names of runtime modules.
   $ server-reason-react.router-gen --mode registry --source helper-names.ml < helper-names.ml > /dev/null
 
   $ server-reason-react.router-gen --mode registry --source required-root-error.ml < required-root-error.ml
-  File "required-root-error.ml", lines 1-2, characters 0-44:
+  File "required-root-error.ml", lines 1-2, characters 0-42:
   Error: router: Router.make with required root search and ~error also requires ~invalidSearch
   [2]
 
@@ -479,7 +479,7 @@ Router.prefetchLevel.
   val destination : ?hash:string -> unit -> destination
   module ActiveSearch : sig
   $ server-reason-react.router-gen --mode handles --source prefetch-invalid.ml < prefetch-invalid.ml
-  File "prefetch-invalid.ml", line 1, characters 84-89:
+  File "prefetch-invalid.ml", line 1, characters 80-85:
   Error: router: ~prefetch must be Off, Intent, Viewport or Idle
   [2]
   $ server-reason-react.router-gen --mode handles --source prefetch-redirect.ml < prefetch-redirect.ml
@@ -765,3 +765,95 @@ keyword label is rejected.
   $ server-reason-react.router-gen --mode registry --source collision-capture.ml < collision-capture.ml | tr -s ' \n' ' ' | grep -Eo 'fun max_int[_0-9]* ->|fallback:max_int[_0-9]*'
   fun max_int_1 ->
   fallback:max_int
+
+`~index` on Router.make or Router.group declares the route at the scope's own
+path. It takes no `~path`.
+
+  $ server-reason-react.router-gen --mode handles --source index.ml < index.ml | grep -o 'Router.Generated.pattern "[^"]*"'
+  Router.Generated.pattern "/app"
+  Router.Generated.pattern "/app/:id<int>"
+  Router.Generated.pattern "/app/:id<int>/edit"
+  $ server-reason-react.router-gen --mode registry --source index.ml < index.ml | tr -d ' \n' | grep -Eo 'id:"[^"]*"~path:"[^"]*"~activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
+  id:"Home"~path:"/"~activeRoutes:[("Home",[])]
+  id:"Note"~path:"/:id<int>"~activeRoutes:[("Home",[]);("Note",["id"])]
+  id:"EditNote"~path:"/:id<int>/edit"~activeRoutes:[("Home",[]);("Note",["id"]);("EditNote",["id"])]
+  $ server-reason-react.router-gen --mode handles --source index-root.ml < index-root.ml | grep -o 'Router.Generated.pattern "[^"]*"'
+  Router.Generated.pattern "/"
+  Router.Generated.pattern "/about"
+
+An index redirect answers at the scope's path and is in no route's matches.
+
+  $ server-reason-react.router-gen --mode registry --source index-redirect.ml < index-redirect.ml | tr -d ' \n' | grep -Eo 'id:"[^"]*"~path:"[^"]*"~activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]|Router.Server.Execution.redirect'
+  id:"redirect:0.index"~path:"/settings"~activeRoutes:[]
+  Router.Server.Execution.redirect
+  id:"Profile"~path:"/settings/profile"~activeRoutes:[("Profile",[])]
+
+A group may have only an index. A pathless group under a scope with an index
+adds its children to that scope.
+
+  $ server-reason-react.router-gen --mode registry --source index-only-group.ml < index-only-group.ml | tr -d ' \n' | grep -Eo 'id:"[^"]*"~path:"[^"]*"~activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
+  id:"X"~path:"/x"~activeRoutes:[("X",[])]
+  $ server-reason-react.router-gen --mode registry --source index-pathless-group.ml < index-pathless-group.ml | tr -d ' \n' | grep -Eo 'id:"[^"]*"~path:"[^"]*"~activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
+  id:"X"~path:"/x"~activeRoutes:[("X",[])]
+  id:"A"~path:"/x/a"~activeRoutes:[("X",[]);("A",[])]
+
+An index route takes the arguments of Router.route except `~path`. They apply
+to the index page only.
+
+  $ server-reason-react.router-gen --mode handles --source index-attachments.ml < index-attachments.ml > IndexAttachments.ml
+  $ server-reason-react.router-gen --mode interface --source index-attachments.ml < index-attachments.ml > IndexAttachments.mli
+  $ ocamlc -c IndexAttachments.mli
+  $ ocamlc -c IndexAttachments.ml
+  $ tr -s ' \n' ' ' < IndexAttachments.mli | grep -Eo 'module [A-Za-z]+ : sig|val useSearch : unit -> \(search'
+  module Notes : sig
+  val useSearch : unit -> (search
+  module Note : sig
+  module ActiveSearch : sig
+  $ server-reason-react.router-gen --mode registry --source index-attachments.ml < index-attachments.ml | tr -d ' \n' | grep -Eo 'Endpoint.make~id:"[A-Za-z]+"|Notes[A-Z][a-z]+\.(make|load)|PrefetchLevel\.[A-Za-z]+' | awk '/^Endpoint/ { if (id) print id ":" seen; id = $0; seen = ""; next } index(seen, " " $0) == 0 { seen = seen " " $0 } END { print id ":" seen }'
+  Endpoint.make~id:"Notes": NotesLoader.load NotesError.make NotesLayout.make NotesMetadata.make NotesHeaders.make PrefetchLevel.Viewport
+  Endpoint.make~id:"Note":
+
+Errors.
+
+  $ for name in path group redirect-path optional catch-all pathless-duplicate twice on-route duplicate-name context; do
+  >   server-reason-react.router-gen --mode registry --source index-$name.ml < index-$name.ml > /dev/null
+  > done
+  File "index-path.ml", line 1, characters 69-72:
+  Error: router: an ~index route takes no ~path; it renders at the path of its Router.group or Router.make
+  File "index-group.ml", line 1, characters 33-94:
+  Error: router: ~index takes Router.route or Router.redirect
+  File "index-redirect-path.ml", line 4, characters 36-40:
+  Error: router: an ~index redirect takes no ~path; it answers at the path of its Router.group or Router.make
+  File "index-optional.ml", line 2, characters 65-117:
+  Error: router: duplicate route path /x (from /x/:lang?<string>)
+  File "index-catch-all.ml", line 2, characters 65-120:
+  Error: router: duplicate route path /x (from /x/:rest?<string...>)
+  File "index-pathless-duplicate.ml", line 4, characters 53-80:
+  Error: router: duplicate route path /x
+  File "index-twice.ml", line 1, characters 0-105:
+  Error: router: duplicate router argument ~index
+  File "index-on-route.ml", line 1, characters 28-99:
+  Error: router: unknown router argument ~index
+  File "index-duplicate-name.ml", lines 1-2, characters 0-105:
+  Error: router: duplicate generated route name X
+  File "index-context.ml", line 1, characters 72-81:
+  Error: router: Router.route cannot declare ~context; declare it on Router.make
+  [2]
+
+A route or redirect cannot have the path of its scope; that is the `~index`.
+A group or Router.make needs `~index` or at least one child.
+
+  $ for name in slash-route empty-route-path slash-redirect empty-group empty-make; do
+  >   server-reason-react.router-gen --mode registry --source $name.ml < $name.ml > /dev/null
+  > done
+  File "slash-route.ml", line 1, characters 54-89:
+  Error: router: route path / is the path of its scope; declare this route with ~index on the enclosing Router.group or Router.make
+  File "empty-route-path.ml", line 1, characters 28-62:
+  Error: router: route path / is the path of its scope; declare this route with ~index on the enclosing Router.group or Router.make
+  File "slash-redirect.ml", line 5, characters 8-83:
+  Error: router: redirect path / is the path of its scope; declare it with ~index=Router.redirect(...) on the enclosing Router.group or Router.make
+  File "empty-group.ml", line 1, characters 28-69:
+  Error: router: Router.group needs ~index or at least one child
+  File "empty-make.ml", line 1, characters 0-31:
+  Error: router: Router.make needs ~index or at least one route
+  [2]
