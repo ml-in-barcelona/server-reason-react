@@ -465,8 +465,6 @@ module ServerEngine : sig
       [~headers] as [~context]. *)
 end
 
-(** Configured facade shared by the HTTP adapter and the generated client root. *)
-
 val make :
   basePath:string ->
   registry:(('view, 'error) Plan.t, 'error, 'context) EndpointRegistry.t ->
