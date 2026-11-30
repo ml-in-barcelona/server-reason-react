@@ -71,7 +71,6 @@ let committed =
         instanceKey: "root",
       },
     ],
-    revision: "r1",
   };
 let (loading, requestId) =
   Router.Generated.Navigation.start(
@@ -84,9 +83,7 @@ let (loading, requestId) =
   );
 let response =
   Transaction.{
-    baseRevision: "r1",
     canonicalUrl: "/to",
-    targetRevision: "r2",
     matches: [],
     layouts: [
       {
@@ -116,7 +113,7 @@ switch (
   )
 ) {
 | Ok(prepared) =>
-  if (prepared.committed.revision != "r2"
+  if (prepared.committed.location.pathname != "/to"
       || prepared.key != "navigation-"
       ++ string_of_int(requestId)) {
     failwith("router transaction did not commit the normalized response");

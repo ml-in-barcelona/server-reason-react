@@ -13,7 +13,7 @@ expect(
 );
 
 module Cache = Cache;
-let scope = Cache.scope(~protocolVersion=2, ~registryFingerprint="f1");
+let scope = Cache.scope(~protocolVersion=2, ~revision="f1");
 let full = name =>
   Cache.[
     {
@@ -73,19 +73,13 @@ expect(
   read(~revalidate=true, "/one") == None,
 );
 expect(
-  "an entry was shared across registry fingerprints",
-  read(
-    ~scope=Cache.scope(~protocolVersion=2, ~registryFingerprint="f2"),
-    "/one",
-  )
+  "an entry was shared across revisions",
+  read(~scope=Cache.scope(~protocolVersion=2, ~revision="f2"), "/one")
   == None,
 );
 expect(
   "an entry was shared across protocol versions",
-  read(
-    ~scope=Cache.scope(~protocolVersion=3, ~registryFingerprint="f1"),
-    "/one",
-  )
+  read(~scope=Cache.scope(~protocolVersion=3, ~revision="f1"), "/one")
   == None,
 );
 let disabled = Cache.make(~capacity=0, ~maxAge=0.0);
@@ -338,7 +332,6 @@ let committed =
     location,
     matches: [],
     layouts: [],
-    revision: "reused-server-revision",
   };
 let searchTarget = {
   ...location,
@@ -638,7 +631,9 @@ writeStorage(
 );
 expect(
   "a scroll position saved by a previous document was not restored",
-  Scroll.find(Scroll.entryId(~revision="content-previous", ~key="server"))
+  Scroll.find(
+    Scroll.entryId(~contentIdentity="content-previous", ~key="server"),
+  )
   == onlyWindow((0.0, 480.0)),
 );
 expect(
@@ -915,8 +910,8 @@ expect(
   Location.validationOutcome(CanceledResponse) == Ignore,
 );
 expect(
-  "a registry mismatch did not fall back to a document load",
-  switch (Location.validationOutcome(RegistryFingerprintMismatch)) {
+  "a revision mismatch did not fall back to a document load",
+  switch (Location.validationOutcome(RevisionMismatch)) {
   | DocumentLoad(_) => true
   | Ignore
   | Fail(_) => false
@@ -1062,7 +1057,6 @@ expect(
       ~status=
         RouterRuntime.Navigation.Loading({
           requestId: 2,
-          fromRevision: "r",
           to_: {
             ...currentLocation,
             pathname: "/app/other",

@@ -86,7 +86,7 @@ module Provider: {
     (
       ~initial: RouterRuntime.Navigation.committed,
       ~protocolVersion: int=?,
-      ~registryFingerprint: string,
+      ~revision: string,
       ~basePath: string,
       ~pageCacheCapacity: int=?,
       ~pageCacheMaxAge: float=?,

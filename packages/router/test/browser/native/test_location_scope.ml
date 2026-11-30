@@ -1,10 +1,5 @@
 let committed : Router.Navigation.committed =
-  {
-    location = { pathname = "/app/notes"; search = ""; hash = ""; key = "server" };
-    matches = [];
-    layouts = [];
-    revision = "r1";
-  }
+  { location = { pathname = "/app/notes"; search = ""; hash = ""; key = "server" }; matches = []; layouts = [] }
 
 let destination = Router.destination ~path:"/app/notes"
 let link () = Router.React.Link.make (Router.React.Link.makeProps ~destination ~children:(React.string "Notes") ())

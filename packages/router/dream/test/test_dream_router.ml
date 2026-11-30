@@ -28,6 +28,9 @@ let registry seen : ((React.element, string) Router.Server.Plan.t, string, unit)
 
 let server ?(basePath = "/app") registry =
   Router.Server.make ~basePath ~registry ~fallback ~applicationStatus:(fun _ -> Router.Status.InternalServerError) ()
+  |> Router.Server.withRevision "test"
+
+let revision_header = ("Router-Revision", "3.test")
 
 let document ~head children =
   React.createElement "html" []
@@ -46,7 +49,6 @@ let handler seen request =
       ~server:(server (registry seen))
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~diagnosticId:(fun _ -> "diagnostic")
-      ~revision:(fun () -> "revision")
       ~ssr ~document ()
   in
   Dream.router routes request
@@ -55,7 +57,7 @@ let rsc_request_uses_context_and_headers () =
   let seen = ref None in
   let request =
     Dream.request ~target:"/app/item?tag=one"
-      ~headers:[ ("Accept", "application/react.component"); ("X-Test", "context") ]
+      ~headers:[ ("Accept", "application/react.component"); revision_header; ("X-Test", "context") ]
       ""
   in
   let response = Dream.test (handler seen) request in
@@ -282,16 +284,13 @@ let rejected_action_discards_cookie_and_streams_error () =
   Alcotest.(check bool) "error reference" true (contains ~needle:"0:\"$Z1\"" body);
   Alcotest.(check bool) "error message" true (contains ~needle:"Failure(\\\"Action failed\\\")" body)
 
-let registry_mismatch_returns_reload_required () =
+let revision_mismatch_returns_reload_required () =
   let seen = ref None in
   let request =
     Dream.request ~target:"/app/item"
       ~headers:
         [
-          ("Accept", "application/react.component");
-          ("Router-Registry", "2.wrong");
-          ("Router-Navigation-From", "/app");
-          ("Router-Base-Revision", "base");
+          ("Accept", "application/react.component"); ("Router-Revision", "2.wrong"); ("Router-Navigation-From", "/app");
         ]
       ""
   in
@@ -330,7 +329,6 @@ let patch_handler registry request =
       ~server:(server registry)
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~diagnosticId:(fun _ -> "diagnostic")
-      ~revision:(fun () -> "revision")
       ~document:(fun ~head:_ children -> children)
       ()
   in
@@ -338,17 +336,12 @@ let patch_handler registry request =
 
 let patch_payload_is_smaller_than_full () =
   let registry = patch_registry () in
-  let full_request = Dream.request ~target:"/app/detail" ~headers:[ ("Accept", "application/react.component") ] "" in
-  let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
+  let full_request =
+    Dream.request ~target:"/app/detail" ~headers:[ ("Accept", "application/react.component"); revision_header ] ""
+  in
   let patch_request =
     Dream.request ~target:"/app/detail"
-      ~headers:
-        [
-          ("Accept", "application/react.component");
-          ("Router-Registry", "2." ^ fingerprint);
-          ("Router-Navigation-From", "/app");
-          ("Router-Base-Revision", "base");
-        ]
+      ~headers:[ ("Accept", "application/react.component"); revision_header; ("Router-Navigation-From", "/app") ]
       ""
   in
   let full_response = Dream.test (patch_handler registry) full_request in
@@ -362,13 +355,7 @@ let empty_query_keeps_the_patch () =
   let registry = patch_registry () in
   let request =
     Dream.request ~target:"/app/detail?"
-      ~headers:
-        [
-          ("Accept", "application/react.component");
-          ("Router-Registry", "2." ^ Router.Server.EndpointRegistry.fingerprint registry);
-          ("Router-Navigation-From", "/app");
-          ("Router-Base-Revision", "base");
-        ]
+      ~headers:[ ("Accept", "application/react.component"); revision_header; ("Router-Navigation-From", "/app") ]
       ""
   in
   let response = Dream.test (patch_handler registry) request in
@@ -389,16 +376,9 @@ let rsc_redirect_uses_navigation_envelope () =
                    Router.Server.Execution.done_ (Router.Server.Plan.success ~scopes:[] ~page:React.null)))))
   in
   let registry = Router.Server.EndpointRegistry.makeExn [ endpoint ] in
-  let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
   let request =
     Dream.request ~target:"/app/redirect"
-      ~headers:
-        [
-          ("Accept", "application/react.component");
-          ("Router-Registry", "2." ^ fingerprint);
-          ("Router-Navigation-From", "/app");
-          ("Router-Base-Revision", "base");
-        ]
+      ~headers:[ ("Accept", "application/react.component"); revision_header; ("Router-Navigation-From", "/app") ]
       ""
   in
   let response = Dream.test (patch_handler registry) request in
@@ -425,17 +405,10 @@ let loader_permanent_redirect_answers_308_and_rsc_envelope () =
   let document = Dream.test (patch_handler registry) (Dream.request ~target:"/app/redirect" "") in
   Alcotest.(check int) "document status" 308 (Dream.status document |> Dream.status_to_int);
   Alcotest.(check (option string)) "location" (Some "/outside") (Dream.header document "Location");
-  let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
   let rsc =
     Dream.test (patch_handler registry)
       (Dream.request ~target:"/app/redirect"
-         ~headers:
-           [
-             ("Accept", "application/react.component");
-             ("Router-Registry", "2." ^ fingerprint);
-             ("Router-Navigation-From", "/app");
-             ("Router-Base-Revision", "base");
-           ]
+         ~headers:[ ("Accept", "application/react.component"); revision_header; ("Router-Navigation-From", "/app") ]
          "")
   in
   Alcotest.(check int) "rsc status" 200 (Dream.status rsc |> Dream.status_to_int);
@@ -451,7 +424,9 @@ let trailing_slash_document_redirects_permanently () =
 
 let trailing_slash_rsc_uses_navigation_envelope () =
   let seen = ref None in
-  let request = Dream.request ~target:"/app/item/" ~headers:[ ("Accept", "application/react.component") ] "" in
+  let request =
+    Dream.request ~target:"/app/item/" ~headers:[ ("Accept", "application/react.component"); revision_header ] ""
+  in
   let response = Dream.test (handler seen) request in
   Alcotest.(check int) "status" 200 (Dream.status response |> Dream.status_to_int);
   Alcotest.(check (option string)) "kind" (Some "redirect") (Dream.header response "Router-Response");
@@ -472,7 +447,6 @@ let trailing_slash_reject_returns_not_found () =
       ~server:router
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~diagnosticId:(fun _ -> "diagnostic")
-      ~revision:(fun () -> "revision")
       ~ssr ~document ()
   in
   let request = Dream.request ~target:"/app/item/" "" in
@@ -504,20 +478,41 @@ let other_methods_answer_with_allow () =
   Alcotest.(check (option string)) "decode skipped" None !seen
 
 let default_ids_do_not_use_the_global_generator () =
+  let failing =
+    Router.Server.Endpoint.make ~id:"item" ~path:"/item"
+      ~activeRoutes:[ ("item", []) ]
+      ~fingerprint:"item"
+      ~decode:(fun _ -> failwith "decode failed")
+  in
+  let fallback ~context:_ ~search:_ ~error =
+    match error with
+    | Router.Error.Internal { diagnosticId } -> Router.Server.Plan.success ~scopes:[] ~page:(React.string diagnosticId)
+    | error -> Router.Server.Plan.failure ~scopes:[] ~error ()
+  in
+  let server =
+    Router.Server.make ~basePath:"/app"
+      ~registry:(Router.Server.EndpointRegistry.makeExn [ failing ])
+      ~fallback
+      ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
+      ()
+    |> Router.Server.withRevision "test"
+  in
   let routes =
     DreamRouter.routes
       ~context:(fun _ -> ())
-      ~server:(server (registry (ref None)))
+      ~server
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~document:(fun ~head:_ children -> children)
       ()
   in
   let body () =
     Random.init 7;
-    let request = Dream.request ~target:"/app/item" ~headers:[ ("Accept", "application/react.component") ] "" in
+    let request =
+      Dream.request ~target:"/app/item" ~headers:[ ("Accept", "application/react.component"); revision_header ] ""
+    in
     Lwt_main.run (Dream.body (Dream.test (Dream.router routes) request))
   in
-  Alcotest.(check bool) "revisions differ" false (String.equal (body ()) (body ()))
+  Alcotest.(check bool) "diagnostic ids differ" false (String.equal (body ()) (body ()))
 
 let action_routes_check_origin () =
   let calls = ref 0 in
@@ -547,7 +542,25 @@ let action_routes_check_origin () =
   Alcotest.(check int) "calls" 2 !calls
 
 let rsc_request ?(headers = []) target =
-  Dream.request ~target ~headers:(("Accept", "application/react.component") :: headers) ""
+  Dream.request ~target ~headers:(("Accept", "application/react.component") :: revision_header :: headers) ""
+
+let revision_reaches_the_document_and_the_model () =
+  let seen = ref None in
+  let document = Dream.test (handler seen) (Dream.request ~target:"/app/item" "") in
+  let html = Lwt_main.run (Dream.body document) in
+  Alcotest.(check bool) "client root prop" true (contains ~needle:{|"revision":"test"|} html);
+  let navigation = Dream.test (handler seen) (rsc_request "/app/item") in
+  Alcotest.(check int) "status" 200 (Dream.status navigation |> Dream.status_to_int);
+  Alcotest.(check (option string)) "header" (Some "3.test") (Dream.header navigation "Router-Revision");
+  let model = Lwt_main.run (Dream.body navigation) in
+  Alcotest.(check bool) "model field" true (contains ~needle:{|"revision":"test"|} model);
+  let stale =
+    Dream.test (handler seen)
+      (Dream.request ~target:"/app/item"
+         ~headers:[ ("Accept", "application/react.component"); ("Router-Revision", "3.old") ]
+         "")
+  in
+  Alcotest.(check int) "stale status" 409 (Dream.status stale |> Dream.status_to_int)
 
 let prefetch_matches_navigation () =
   let seen = ref None in
@@ -929,7 +942,9 @@ let server_links_see_the_location () =
   in
   let body request = Lwt_main.run (Dream.body (Dream.test (Dream.router routes) request)) in
   let document = body (Dream.request ~target:"/app/item" "") in
-  let navigation = body (Dream.request ~target:"/app/item" ~headers:[ ("Accept", "application/react.component") ] "") in
+  let navigation =
+    body (Dream.request ~target:"/app/item" ~headers:[ ("Accept", "application/react.component"); revision_header ] "")
+  in
   Alcotest.(check bool) "html" true (contains ~needle:{|aria-current="page"|} document);
   Alcotest.(check bool) "document payload" true (contains ~needle:{|"aria-current":"page"|} document);
   Alcotest.(check bool) "navigation payload" true (contains ~needle:{|"aria-current":"page"|} navigation);
@@ -1012,7 +1027,7 @@ let () =
           test "successful action preserves cookie and wire output" successful_action_preserves_cookie_and_wire_output;
           test "action shares one request cache" action_shares_request_cache;
           test "rejected action discards cookie and streams error" rejected_action_discards_cookie_and_streams_error;
-          test "registry mismatch returns reload-required" registry_mismatch_returns_reload_required;
+          test "revision mismatch returns reload-required" revision_mismatch_returns_reload_required;
           test "patch payload is smaller than full" patch_payload_is_smaller_than_full;
           test "empty query keeps the patch" empty_query_keeps_the_patch;
           test "RSC redirect uses navigation envelope" rsc_redirect_uses_navigation_envelope;
@@ -1024,6 +1039,7 @@ let () =
           test "HEAD request has no body" head_request_has_no_body;
           test "other methods answer with Allow" other_methods_answer_with_allow;
           test "default ids do not use the global generator" default_ids_do_not_use_the_global_generator;
+          test "revision reaches the document and the model" revision_reaches_the_document_and_the_model;
           test "prefetch matches navigation" prefetch_matches_navigation;
           test "prefetch above route level is refused" prefetch_above_route_level_is_refused;
           test "loaders see their own request" loaders_see_their_own_request;

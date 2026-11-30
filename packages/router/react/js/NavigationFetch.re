@@ -54,24 +54,11 @@ let decodeBytes = (~kind, bytes) =>
      );
 
 let fetch =
-    (
-      ~protocolVersion,
-      ~registryFingerprint,
-      ~requestId,
-      ~baseRevision,
-      ~from,
-      ~prefetch=?,
-      ~target,
-      (),
-    ) => {
+    (~protocolVersion, ~revision, ~requestId, ~from, ~prefetch=?, ~target, ()) => {
   let controller = Fetch.AbortController.make();
   let baseHeaders = [|
     ("Accept", "application/react.component"),
-    (
-      "Router-Registry",
-      string_of_int(protocolVersion) ++ "." ++ registryFingerprint,
-    ),
-    ("Router-Base-Revision", baseRevision),
+    ("Router-Revision", string_of_int(protocolVersion) ++ "." ++ revision),
   |];
   let headers =
     Fetch.HeadersInit.makeWithArray(
@@ -131,7 +118,6 @@ let fetch =
                Ok({
                  facts: {
                    requestId,
-                   baseRevision,
                    status,
                    contentType,
                    kind,
@@ -162,7 +148,6 @@ let fetch =
                       Ok({
                         facts: {
                           requestId,
-                          baseRevision,
                           status,
                           contentType,
                           kind,

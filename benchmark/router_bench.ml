@@ -114,7 +114,7 @@ let engine_outcome registry request =
          ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
          ~applicationStatus:(fun () -> Router.Status.InternalServerError)
          ~diagnosticId:(fun _ -> "diagnostic")
-         ~protocolVersion:2 request)
+         ~protocolVersion:2 ~revision:"r" request)
   with
   | Lwt.Return outcome -> outcome
   | Lwt.Fail _ | Lwt.Sleep -> failwith "engine benchmark did not resolve synchronously"
@@ -207,13 +207,7 @@ let () =
   let page_request ?navigation kind : Router.Server.ServerEngine.request =
     { pathname = "/notes/42"; search = "?tab=a"; hash = ""; kind; navigation }
   in
-  let patch_navigation =
-    {
-      Router.Server.ServerEngine.from = Some "/teams/7?tab=a";
-      registry = Some ("2." ^ Router.Server.EndpointRegistry.fingerprint pages);
-      base_revision = Some "base";
-    }
-  in
+  let patch_navigation = { Router.Server.ServerEngine.from = Some "/teams/7?tab=a"; revision = Some "2.r" } in
   (match engine_outcome pages (page_request Document) with
   | Router.Server.ServerEngine.Full _ -> ()
   | _ -> failwith "engine/full-document must give a full response");

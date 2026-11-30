@@ -101,7 +101,6 @@ val routes :
   actionHandler:(Dream.request -> Dream.response Lwt.t) ->
   ?lookup:(string -> ReactServerDOM.server_function option) ->
   ?diagnosticId:(exn -> string) ->
-  ?revision:(unit -> string) ->
   ?ssr:(Dream.request -> bool) ->
   ?bootstrapModules:string list ->
   ?pageCacheCapacity:int ->
@@ -129,7 +128,6 @@ val routes :
       go to [actionHandler]. Without it, every [POST] goes to [actionHandler]
     @param diagnosticId
       produce a safe identifier for an internal exception (default: 12 random bytes from {!Dream.random}, base64url)
-    @param revision produce the revision attached to a successful response (default: as [diagnosticId])
     @param ssr
       decide whether to include the routed root markup in each document response (default: always true). An empty hidden
       [div#ssr-query-param] marker renders next to the root markup, so the bootstrap module can check the DOM for it:

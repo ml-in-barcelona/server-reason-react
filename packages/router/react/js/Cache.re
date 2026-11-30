@@ -39,8 +39,8 @@ let generation = cache => cache.generation;
 let storable = (~httpStatus, ~status) =>
   httpStatus >= 200 && httpStatus < 300 && status >= 200 && status < 300;
 
-let scope = (~protocolVersion, ~registryFingerprint) =>
-  string_of_int(protocolVersion) ++ "." ++ registryFingerprint;
+let scope = (~protocolVersion, ~revision) =>
+  string_of_int(protocolVersion) ++ "." ++ revision;
 
 let same = (~scope, ~pathname, ~search, entry) =>
   String.equal(entry.scope, scope)

@@ -462,7 +462,7 @@ let rejected_loader_uses_nearest_boundary () =
            Router.Server.Plan.failure ~scopes:[] ~error ~errorBoundary:(boundary "fallback") ())
          ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
          ~diagnosticId:(fun _ -> "diagnostic-1")
-         ~protocolVersion:2 request)
+         ~protocolVersion:2 ~revision:"r" request)
   in
   match outcome with
   | Router.Server.ServerEngine.Full full ->
@@ -654,14 +654,9 @@ let header_composition () =
 
 let location key pathname search = Router.Navigation.{ pathname; search; hash = ""; key }
 
-let initial_commit revision pathname =
+let initial_commit key pathname =
   Router.Navigation.
-    {
-      location = location revision pathname "";
-      matches = [ { routeId = pathname; parameters = [] } ];
-      layouts = [];
-      revision;
-    }
+    { location = location key pathname ""; matches = [ { routeId = pathname; parameters = [] } ]; layouts = [] }
 
 let latest_navigation_wins () =
   let open Router.Navigation in
@@ -669,21 +664,124 @@ let latest_navigation_wins () =
   let state = make (initial_commit "r1" "/") in
   let state, first = start state ~to_:(location "first" "/one" "") ~action:Push in
   let state, second = start state ~to_:(location "second" "/two" "") ~action:Push in
-  (match commit state ~requestId:first ~baseRevision:"r1" ~next:(initial_commit "r2" "/one") with
+  (match commit state ~requestId:first ~next:(initial_commit "r2" "/one") with
   | Error Canceled -> ()
   | _ -> Alcotest.fail "expected the first navigation to be canceled");
-  match commit state ~requestId:second ~baseRevision:"r1" ~next:(initial_commit "r3" "/two") with
+  match commit state ~requestId:second ~next:(initial_commit "r3" "/two") with
   | Ok state -> Alcotest.(check string) "committed" "/two" (committed state).location.pathname
   | Error _ -> Alcotest.fail "expected latest navigation commit"
 
-let stale_revision_rejected () =
-  let open Router.Navigation in
+let race_full : string Router.Generated.NavigationResponse.t =
+  Full
+    {
+      protocolVersion = 2;
+      revision = "registry";
+      canonicalUrl = "/one";
+      status = 200;
+      matches = [];
+      layouts = [];
+      metadata = "metadata";
+      payload = "payload";
+    }
+
+let race_patch : string Router.Generated.NavigationResponse.t =
+  Patch
+    {
+      protocolVersion = 2;
+      revision = "registry";
+      outlet = "root";
+      canonicalUrl = "/one";
+      status = 200;
+      matches = [];
+      layouts = [];
+      metadata = "metadata";
+      payload = "payload";
+    }
+
+let arrive state ~requestId response =
+  let open Router.Generated in
+  let activeRequestId =
+    match Navigation.status state with Router.Navigation.Loading active -> active.requestId | _ -> -1
+  in
+  let kind =
+    match response with
+    | NavigationResponse.Patch _ -> NavigationResponse.PatchResponse
+    | _ -> NavigationResponse.FullResponse
+  in
+  NavigationResponse.validate ~expectedProtocolVersion:2 ~expectedRevision:"registry" ~activeRequestId
+    ~canonicalUrlAllowed:(fun _ -> true)
+    { requestId; status = 200; contentType = Some "application/react.component"; kind }
+    response
+
+let expect_canceled_response label result =
+  match result with
+  | Error Router.Generated.NavigationResponse.CanceledResponse -> ()
+  | Error _ -> Alcotest.failf "%s: expected CanceledResponse, got another error" label
+  | Ok _ -> Alcotest.failf "%s: expected CanceledResponse, got a valid response" label
+
+let expect_canceled_commit label state ~requestId =
+  match Router.Generated.Navigation.commit state ~requestId ~next:(initial_commit "late" "/one") with
+  | Error Router.Generated.Navigation.Canceled -> ()
+  | Ok _ -> Alcotest.failf "%s: expected Canceled, got a commit" label
+
+let race_newer_navigation () =
   let open Router.Generated.Navigation in
   let state = make (initial_commit "r1" "/") in
-  let state, requestId = start state ~to_:(location "next" "/next" "") ~action:Push in
-  match commit state ~requestId ~baseRevision:"old" ~next:(initial_commit "r2" "/next") with
-  | Error StaleRevision -> ()
-  | _ -> Alcotest.fail "expected stale revision"
+  let state, first = start state ~to_:(location "a" "/one" "") ~action:Push in
+  let state, _second = start state ~to_:(location "b" "/two" "") ~action:Push in
+  expect_canceled_response "response" (arrive state ~requestId:first race_full);
+  expect_canceled_commit "commit" state ~requestId:first
+
+let race_search_only () =
+  let open Router.Generated.Navigation in
+  let state = make (initial_commit "r1" "/") in
+  let state, requestId = start state ~to_:(location "a" "/one" "") ~action:Push in
+  let state = searchOnly state ~location:(location "s" "/" "?q=1") ~action:Replace in
+  expect_canceled_response "response" (arrive state ~requestId race_full);
+  expect_canceled_commit "commit" state ~requestId
+
+let race_hash_only () =
+  let open Router.Generated.Navigation in
+  let state = make (initial_commit "r1" "/") in
+  let state, requestId = start state ~to_:(location "a" "/one" "") ~action:Push in
+  let state = hashOnly state ~location:{ (location "h" "/" "") with hash = "#x" } ~action:Push in
+  expect_canceled_response "response" (arrive state ~requestId race_full);
+  expect_canceled_commit "commit" state ~requestId
+
+let race_failed_navigation () =
+  let open Router.Generated.Navigation in
+  let state = make (initial_commit "r1" "/") in
+  let state, requestId = start state ~to_:(location "a" "/one" "") ~action:Push in
+  let state = fail state ~requestId ~message:"failed" in
+  expect_canceled_response "response" (arrive state ~requestId race_full);
+  expect_canceled_commit "commit" state ~requestId
+
+let race_second_response_after_commit () =
+  let open Router.Generated.Navigation in
+  let state = make (initial_commit "r1" "/") in
+  let state, requestId = start state ~to_:(location "a" "/one" "") ~action:Push in
+  let state =
+    match commit state ~requestId ~next:(initial_commit "r2" "/one") with
+    | Ok state -> state
+    | Error _ -> Alcotest.fail "expected the first response to commit"
+  in
+  expect_canceled_response "response" (arrive state ~requestId race_full);
+  expect_canceled_commit "commit" state ~requestId
+
+let race_patch_from_older_page () =
+  let open Router.Generated.Navigation in
+  let state = make (initial_commit "r1" "/") in
+  let state, first = start state ~to_:(location "a" "/one" "") ~action:Push in
+  let state, second = start state ~to_:(location "b" "/two" "") ~action:Push in
+  let state =
+    match commit state ~requestId:second ~next:(initial_commit "r3" "/two") with
+    | Ok state -> state
+    | Error _ -> Alcotest.fail "expected the second navigation to commit"
+  in
+  expect_canceled_response "idle" (arrive state ~requestId:first race_patch);
+  let state, _third = start state ~to_:(location "c" "/three" "") ~action:Push in
+  expect_canceled_response "loading" (arrive state ~requestId:first race_patch);
+  expect_canceled_commit "commit" state ~requestId:first
 
 let search_only_location_commit () =
   let open Router.Navigation in
@@ -691,8 +789,7 @@ let search_only_location_commit () =
   let state = make (initial_commit "r1" "/notes") in
   let state = searchOnly state ~location:(location "search" "/notes" "?q=cat") ~action:Replace in
   let committed = committed state in
-  Alcotest.(check string) "search" "?q=cat" committed.location.search;
-  Alcotest.(check string) "revision" "r1" committed.revision
+  Alcotest.(check string) "search" "?q=cat" committed.location.search
 
 let valid_full_navigation_response () =
   let open Router.Generated.NavigationResponse in
@@ -700,23 +797,20 @@ let valid_full_navigation_response () =
     Full
       {
         protocolVersion = 2;
-        registryFingerprint = "registry";
+        revision = "registry";
         canonicalUrl = "/notes?page=2";
         status = 200;
         matches = [ { Router.Navigation.routeId = "root"; parameters = [] }; { routeId = "notes"; parameters = [] } ];
         layouts = [];
-        targetRevision = "r2";
         metadata = "metadata";
         payload = "payload";
       }
   in
   match
-    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
-      ~committedRevision:"r1"
+    validate ~expectedProtocolVersion:2 ~expectedRevision:"registry" ~activeRequestId:7
       ~canonicalUrlAllowed:(fun url -> String.equal url "/notes?page=2")
       {
         requestId = 7;
-        baseRevision = "r1";
         status = 200;
         contentType = Some "application/react.component; charset=utf-8";
         kind = FullResponse;
@@ -730,12 +824,11 @@ let navigation_response_rsc_round_trip () =
   let original : string Router.Generated.NavigationResponse.full =
     {
       protocolVersion = 2;
-      registryFingerprint = "registry";
+      revision = "registry";
       canonicalUrl = "/notes?page=2";
       status = 200;
       matches = [ { Router.Navigation.routeId = "notes"; parameters = [ ("id", "2") ] } ];
       layouts = [ { Router.Navigation.id = "root"; instanceKey = "root" } ];
-      targetRevision = "r2";
       metadata = "metadata";
       payload = "payload";
     }
@@ -748,60 +841,13 @@ let older_navigation_response_is_canceled () =
   let open Router.Generated.NavigationResponse in
   let response = ReloadRequired in
   match
-    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:8
-      ~committedRevision:"r1"
+    validate ~expectedProtocolVersion:2 ~expectedRevision:"registry" ~activeRequestId:8
       ~canonicalUrlAllowed:(fun _ -> true)
-      { requestId = 7; baseRevision = "r1"; status = 409; contentType = None; kind = ReloadRequiredResponse }
+      { requestId = 7; status = 409; contentType = None; kind = ReloadRequiredResponse }
       response
   with
   | Error CanceledResponse -> ()
   | _ -> Alcotest.fail "expected a canceled response"
-
-let stale_navigation_response_is_rejected () =
-  let open Router.Generated.NavigationResponse in
-  match
-    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
-      ~committedRevision:"r2"
-      ~canonicalUrlAllowed:(fun _ -> true)
-      { requestId = 7; baseRevision = "r1"; status = 409; contentType = None; kind = ReloadRequiredResponse }
-      ReloadRequired
-  with
-  | Error StaleResponse -> ()
-  | _ -> Alcotest.fail "expected stale response"
-
-let stale_patch_base_is_rejected () =
-  let open Router.Generated.NavigationResponse in
-  let response =
-    Patch
-      {
-        protocolVersion = 2;
-        registryFingerprint = "registry";
-        baseRevision = "old";
-        targetRevision = "r2";
-        outlet = "root";
-        canonicalUrl = "/notes/2";
-        status = 200;
-        matches = [];
-        layouts = [];
-        metadata = "metadata";
-        payload = "payload";
-      }
-  in
-  match
-    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
-      ~committedRevision:"r1"
-      ~canonicalUrlAllowed:(fun _ -> true)
-      {
-        requestId = 7;
-        baseRevision = "r1";
-        status = 200;
-        contentType = Some "application/react.component";
-        kind = PatchResponse;
-      }
-      response
-  with
-  | Error StaleResponse -> ()
-  | _ -> Alcotest.fail "expected stale patch response"
 
 let redirect_and_reload_response_kinds () =
   let open Router.Generated.NavigationResponse in
@@ -811,14 +857,13 @@ let redirect_and_reload_response_kinds () =
 let redirect_and_reload_navigation_responses () =
   let open Router.Generated.NavigationResponse in
   let validateResponse facts response =
-    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
-      ~committedRevision:"r1"
+    validate ~expectedProtocolVersion:2 ~expectedRevision:"registry" ~activeRequestId:7
       ~canonicalUrlAllowed:(fun _ -> true)
       facts response
   in
-  let facts kind contentType = { requestId = 7; baseRevision = "r1"; status = 200; contentType; kind } in
+  let facts kind contentType = { requestId = 7; status = 200; contentType; kind } in
   let redirect =
-    Redirect { protocolVersion = 2; registryFingerprint = "registry"; location = "https://example.com"; status = 200 }
+    Redirect { protocolVersion = 2; revision = "registry"; location = "https://example.com"; status = 200 }
   in
   (match validateResponse (facts RedirectResponse (Some "application/react.component")) redirect with
   | Ok _ -> ()
@@ -841,8 +886,7 @@ let hash_only_location_commit () =
   let location = { (location "hash" "/notes" "?q=cat") with hash = "#details" } in
   let state = hashOnly state ~location ~action:Push in
   let committed = committed state in
-  Alcotest.(check string) "hash" "#details" committed.location.hash;
-  Alcotest.(check string) "revision" "r1" committed.revision
+  Alcotest.(check string) "hash" "#details" committed.location.hash
 
 let builtin_bool_codec () =
   let open Router.Generated.SearchValues in
@@ -973,7 +1017,7 @@ let run_trailing_slash_engine ~trailingSlash ~basePath ~pathname ?(search = "") 
        ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
        ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
        ~diagnosticId:(fun _ -> "diagnostic")
-       ~protocolVersion:2
+       ~protocolVersion:2 ~revision:"r"
        { pathname; search; hash = ""; kind = Document; navigation = None })
 
 let run_redirect_engine ~kind execution =
@@ -988,8 +1032,8 @@ let run_redirect_engine ~kind execution =
        ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
        ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
        ~diagnosticId:(fun _ -> "diagnostic")
-       ~protocolVersion:2
-       { pathname = "/old"; search = ""; hash = ""; kind; navigation = None })
+       ~protocolVersion:2 ~revision:"r"
+       { pathname = "/old"; search = ""; hash = ""; kind; navigation = Some { from = None; revision = Some "2.r" } })
 
 let loader_permanent_redirect_reaches_engine () =
   let destination = Router.destination ~path:"/new" in
@@ -1166,8 +1210,7 @@ let adapter_reply ?(registry = None) ?(search = "") ~kind pathname =
         Some
           {
             Router.Server.ServerEngine.from = Some "/app";
-            registry = Some (Option.value registry ~default:("2." ^ Router.Server.fingerprint server));
-            base_revision = Some "base";
+            revision = Some (Option.value registry ~default:("3." ^ Router.Server.revision server));
           }
   in
   let outcome =
@@ -1181,25 +1224,6 @@ let adapter_reply ?(registry = None) ?(search = "") ~kind pathname =
       React.createElement "html" []
         [ React.createElement "head" [] [ head ]; React.createElement "body" [] [ children ] ])
     ~kind outcome
-
-let revision_defaults_to_empty () =
-  let server = adapter_server () in
-  let revision ?revision () =
-    match
-      Lwt_main.run
-        (Router.Server.run ~context:() server
-           ~diagnosticId:(fun _ -> "diagnostic")
-           ?revision
-           {
-             engine = { pathname = "/app/item"; search = ""; hash = ""; kind = Document; navigation = None };
-             prefetch = None;
-           })
-    with
-    | Router.Server.ServerEngine.Full full -> full.revision
-    | _ -> Alcotest.fail "expected full response"
-  in
-  Alcotest.(check string) "default" "" (revision ());
-  Alcotest.(check string) "given" "r2" (revision ~revision:(fun () -> "r2") ())
 
 let header name (reply : Router.Server.reply) = List.assoc_opt name reply.headers
 let check_header reply name expected = Alcotest.(check (option string)) name expected (header name reply)
@@ -1223,23 +1247,18 @@ let parse_request_reads_router_headers () =
       [
         ("accept", "application/react.component");
         ("ROUTER-NAVIGATION-FROM", "/app");
-        ("router-registry", "2.abc");
-        ("Router-Base-Revision", "r1");
+        ("router-revision", "2.abc");
         ("router-prefetch", "viewport");
       ]
   in
   Alcotest.(check string) "pathname" "/app/item" rsc.engine.pathname;
   Alcotest.(check string) "search" "?q=1" rsc.engine.search;
   Alcotest.(check bool) "rsc" true (rsc.engine.kind = Navigation);
-  Alcotest.(check bool)
-    "navigation" true
-    (rsc.engine.navigation = Some { from = Some "/app"; registry = Some "2.abc"; base_revision = Some "r1" });
+  Alcotest.(check bool) "navigation" true (rsc.engine.navigation = Some { from = Some "/app"; revision = Some "2.abc" });
   Alcotest.(check bool) "prefetch" true (rsc.prefetch = Some Router.PrefetchLevel.Viewport);
   let unknown_level = parse [ ("Accept", "application/react.component"); ("Router-Prefetch", "Viewport") ] in
   Alcotest.(check bool) "unknown level" true (unknown_level.prefetch = None);
-  Alcotest.(check bool)
-    "missing facts" true
-    (unknown_level.engine.navigation = Some { from = None; registry = None; base_revision = None });
+  Alcotest.(check bool) "missing facts" true (unknown_level.engine.navigation = Some { from = None; revision = None });
   List.iter
     (fun (name, headers) ->
       let document = parse headers in
@@ -1271,6 +1290,115 @@ let handle ?(allow = None) ?(headers = []) method_ target =
        ~diagnosticId:(fun _ -> "diagnostic")
        ~document:html_document ?allow ~method_ ~target ~headers ())
 
+let default_protocol_version_is_3 () =
+  let server = adapter_server () in
+  Alcotest.(check int) "protocol version" 3 (Router.Server.protocolVersion server);
+  let sent = "3." ^ Router.Server.revision server in
+  let reply =
+    handle ~headers:[ ("Accept", "application/react.component"); ("Router-Revision", sent) ] "GET" "/app/item"
+  in
+  Alcotest.(check int) "status" 200 reply.status;
+  check_header reply "Router-Revision" (Some sent)
+
+let navigate_on server headers =
+  Lwt_main.run
+    (Router.Server.handle
+       ~context:(fun () -> ())
+       server
+       ~diagnosticId:(fun _ -> "diagnostic")
+       ~document:html_document ~method_:"GET" ~target:"/app/item"
+       ~headers:(("Accept", "application/react.component") :: headers)
+       ())
+
+let check_reload label (reply : Router.Server.reply) =
+  Alcotest.(check int) (label ^ " status") 409 reply.status;
+  check_header reply "Router-Response" (Some "reload-required")
+
+let check_served label (reply : Router.Server.reply) =
+  Alcotest.(check int) (label ^ " status") 200 reply.status;
+  check_header reply "Router-Response" (Some "full")
+
+let revision_mismatch_with_the_same_manifest_reloads () =
+  let first = adapter_server () |> Router.Server.withRevision "a" in
+  let second = adapter_server () |> Router.Server.withRevision "b" in
+  check_served "same revision" (navigate_on first [ ("Router-Revision", "3.a") ]);
+  check_reload "other revision" (navigate_on second [ ("Router-Revision", "3.a") ]);
+  check_reload "fingerprint"
+    (navigate_on second [ ("Router-Revision", "3." ^ Router.Server.revision (adapter_server ())) ])
+
+let revision_with_dots_is_compared () =
+  let server = adapter_server () |> Router.Server.withRevision "1.2.3" in
+  let reply = navigate_on server [ ("Router-Revision", "3.1.2.3") ] in
+  check_served "same" reply;
+  check_header reply "Router-Revision" (Some "3.1.2.3");
+  check_reload "other" (navigate_on server [ ("Router-Revision", "3.1.2.4") ]);
+  check_reload "other protocol" (navigate_on server [ ("Router-Revision", "2.1.2.3") ])
+
+let missing_revision_header_reloads () =
+  check_reload "missing" (navigate_on (adapter_server ()) []);
+  check_reload "with origin" (navigate_on (adapter_server ()) [ ("Router-Navigation-From", "/app") ]);
+  check_reload "prefetch" (navigate_on (adapter_server ()) [ ("Router-Prefetch", "intent") ])
+
+let fallback_revision_is_the_registry_fingerprint () =
+  let registry =
+    Router.Server.EndpointRegistry.makeExn
+      [
+        Router.Server.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
+            Ok
+              (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+                   Router.Server.Execution.done_ (Router.Server.Plan.success ~scopes:[] ~page:React.null))));
+      ]
+  in
+  let server =
+    Router.Server.make ~basePath:"/app" ~registry
+      ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
+      ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
+      ()
+  in
+  let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
+  Alcotest.(check string) "revision" fingerprint (Router.Server.revision server);
+  let reply = navigate_on server [ ("Router-Revision", "3." ^ fingerprint) ] in
+  check_served "served" reply;
+  check_header reply "Router-Revision" (Some ("3." ^ fingerprint))
+
+let invalid_revision_is_refused () =
+  let refused revision =
+    match Router.Server.withRevision revision (adapter_server ()) with
+    | _ -> Alcotest.failf "accepted %S" revision
+    | exception Invalid_argument _ -> ()
+  in
+  List.iter refused [ ""; String.make 129 'a'; "a b"; "a\nb"; "a,b"; "caf\xc3\xa9" ];
+  List.iter
+    (fun revision ->
+      Alcotest.(check string)
+        revision revision
+        (Router.Server.revision (Router.Server.withRevision revision (adapter_server ()))))
+    [ "1.2.3+build.4"; String.make 128 'a'; "0f3c2a9d"; "Zm9v-YmFy_" ]
+
+let client_revision_mismatch_is_reported () =
+  let open Router.Generated.NavigationResponse in
+  let response revision =
+    Full
+      {
+        protocolVersion = 3;
+        revision;
+        canonicalUrl = "/notes";
+        status = 200;
+        matches = [];
+        layouts = [];
+        metadata = "metadata";
+        payload = "payload";
+      }
+  in
+  let check revision =
+    validate ~expectedProtocolVersion:3 ~expectedRevision:"build-a" ~activeRequestId:1
+      ~canonicalUrlAllowed:(fun _ -> true)
+      { requestId = 1; status = 200; contentType = Some "application/react.component"; kind = FullResponse }
+      (response revision)
+  in
+  (match check "build-a" with Ok _ -> () | Error _ -> Alcotest.fail "expected the same revision to validate");
+  match check "build-b" with Error RevisionMismatch -> () | _ -> Alcotest.fail "expected RevisionMismatch"
+
 let adapter_handle () =
   let document = handle "GET" "/app/item" in
   Alcotest.(check int) "document status" 200 document.status;
@@ -1286,8 +1414,7 @@ let adapter_handle () =
         [
           ("accept", "application/react.component");
           ("router-navigation-from", "/app");
-          ("router-registry", "2." ^ Router.Server.fingerprint (adapter_server ()));
-          ("router-base-revision", "");
+          ("router-revision", "3." ^ Router.Server.revision (adapter_server ()));
         ]
       "GET" "/app/item"
   in
@@ -1295,7 +1422,14 @@ let adapter_handle () =
   check_header rsc "Router-Response" (Some "full");
   Alcotest.(check bool) "rsc body" true (match rsc.body with Model _ -> true | Empty | Html _ -> false);
   let refused =
-    handle ~headers:[ ("Accept", "application/react.component"); ("Router-Prefetch", "idle") ] "GET" "/app/item"
+    handle
+      ~headers:
+        [
+          ("Accept", "application/react.component");
+          ("Router-Prefetch", "idle");
+          ("Router-Revision", "3." ^ Router.Server.revision (adapter_server ()));
+        ]
+      "GET" "/app/item"
   in
   Alcotest.(check int) "refused prefetch" 204 refused.status;
   check_header refused "Router-Prefetch-Refused" (Some "intent");
@@ -1498,8 +1632,8 @@ let adapter_response () =
   Alcotest.(check int) "one model content type" 1 (count_header "content-type" model);
   Alcotest.(check (option string))
     "registry kept"
-    (List.assoc_opt "Router-Registry" (adapter_reply ~kind:Navigation "/app/item").headers)
-    (List.assoc_opt "Router-Registry" model.headers);
+    (List.assoc_opt "Router-Revision" (adapter_reply ~kind:Navigation "/app/item").headers)
+    (List.assoc_opt "Router-Revision" model.headers);
   (match collect model with
   | Some flight ->
       Alcotest.(check bool)
@@ -1574,7 +1708,7 @@ let adapter_rsc_reply () =
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "full");
-  check_header reply "Router-Registry" (Some ("2." ^ Router.Server.fingerprint (adapter_server ())));
+  check_header reply "Router-Revision" (Some ("3." ^ Router.Server.revision (adapter_server ())));
   check_header reply "Cache-Control" (Some "private, no-store");
   match reply.body with
   | Model { location; _ } -> Alcotest.(check string) "x-location" "/app/item" location
@@ -1603,7 +1737,7 @@ let adapter_rsc_redirect_reply () =
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "redirect");
-  check_header reply "Router-Registry" (Some ("2." ^ Router.Server.fingerprint (adapter_server ())));
+  check_header reply "Router-Revision" (Some ("3." ^ Router.Server.revision (adapter_server ())));
   check_header reply "Cache-Control" (Some "private, no-store");
   check_header reply "Content-Type" (Some "application/react.component");
   match reply.body with
@@ -1775,7 +1909,7 @@ let prefetch_registry ran =
     [ endpoint ~id:"viewport" ~prefetch:Router.PrefetchLevel.Viewport (); endpoint ~id:"default" () ]
 
 let prefetch_request pathname : Router.Server.ServerEngine.request =
-  { pathname; search = ""; hash = ""; kind = Navigation; navigation = None }
+  { pathname; search = ""; hash = ""; kind = Navigation; navigation = Some { from = None; revision = Some "2.r" } }
 
 let run_prefetch ~ran ?prefetch pathname =
   Lwt_main.run
@@ -1784,7 +1918,7 @@ let run_prefetch ~ran ?prefetch pathname =
        ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
        ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
        ~diagnosticId:(fun _ -> "diagnostic")
-       ~protocolVersion:2 ?prefetch (prefetch_request pathname))
+       ~protocolVersion:2 ~revision:"r" ?prefetch (prefetch_request pathname))
 
 let vary outcome =
   match outcome with
@@ -1846,7 +1980,14 @@ let adapter_refused_prefetch_reply () =
         (Router.Server.run ~context:() server
            ~diagnosticId:(fun _ -> "diagnostic")
            {
-             engine = { pathname = "/app/item"; search = ""; hash = ""; kind = Navigation; navigation = None };
+             engine =
+               {
+                 pathname = "/app/item";
+                 search = "";
+                 hash = "";
+                 kind = Navigation;
+                 navigation = Some { from = None; revision = Some ("3." ^ Router.Server.revision server) };
+               };
              prefetch = Some prefetch;
            })
     in
@@ -1913,7 +2054,7 @@ let action_error_renders_after_loaders () =
          ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
          ~applicationStatus:(fun _ -> Router.Status.Forbidden)
          ~diagnosticId:(fun _ -> "diagnostic")
-         ~protocolVersion:2
+         ~protocolVersion:2 ~revision:"r"
          ~actionError:(Router.Error.Internal { diagnosticId = "d" })
          { pathname = "/page"; search = ""; hash = ""; kind = Document; navigation = None })
   in
@@ -1946,7 +2087,7 @@ let unsafe_redirects_are_internal_errors () =
          ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
          ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
          ~diagnosticId:(fun _ -> "diagnostic")
-         ~protocolVersion:2
+         ~protocolVersion:2 ~revision:"r"
          { pathname = "/go"; search = ""; hash = ""; kind = Document; navigation = None })
   in
   List.iter
@@ -2049,12 +2190,21 @@ let signal_server () =
     ()
 
 let serve ?(rsc = false) target =
-  let headers = if rsc then [ ("Accept", "application/react.component"); ("Router-Navigation-From", "/app") ] else [] in
+  let server = signal_server () in
+  let headers =
+    if rsc then
+      [
+        ("Accept", "application/react.component");
+        ("Router-Navigation-From", "/app");
+        ("Router-Revision", "3." ^ Router.Server.revision server);
+      ]
+    else []
+  in
   let response =
     Lwt_main.run
       (Router.Server.serve
          ~context:(fun () -> ())
-         (signal_server ())
+         server
          ~diagnosticId:(fun _ -> "d")
          ~document:(fun ~head children ->
            React.createElement "html" []
@@ -2166,7 +2316,7 @@ let render_signal_in_a_search_patch_answers_the_boundary () =
              [
                ("Accept", "application/react.component");
                ("Router-Navigation-From", "/app/list?q=a");
-               ("Router-Base-Revision", "1");
+               ("Router-Revision", "3." ^ Router.Server.revision server);
              ]
            ())
     in
@@ -2247,13 +2397,16 @@ let () =
           test "metadata rendering" metadata_rendering;
           test "header composition" header_composition;
           test "latest navigation wins" latest_navigation_wins;
-          test "stale revision rejected" stale_revision_rejected;
           test "search-only location commit" search_only_location_commit;
+          test "race: a newer navigation cancels the older response" race_newer_navigation;
+          test "race: a search-only update cancels the response" race_search_only;
+          test "race: a hash-only update cancels the response" race_hash_only;
+          test "race: a failed navigation cancels its response" race_failed_navigation;
+          test "race: a second response after the commit is canceled" race_second_response_after_commit;
+          test "race: a patch from an older page is canceled" race_patch_from_older_page;
           test "valid full navigation response" valid_full_navigation_response;
           test "navigation response RSC round trip" navigation_response_rsc_round_trip;
           test "older navigation response is canceled" older_navigation_response_is_canceled;
-          test "stale navigation response is rejected" stale_navigation_response_is_rejected;
-          test "stale patch base is rejected" stale_patch_base_is_rejected;
           test "redirect and reload response kinds" redirect_and_reload_response_kinds;
           test "redirect and reload navigation responses" redirect_and_reload_navigation_responses;
           test "history action selects mutation" history_action_selects_mutation;
@@ -2276,7 +2429,6 @@ let () =
           test "root pathname is canonical" root_pathname_is_canonical;
           test "default boundary renders text" default_boundary_renders_text;
           test "server base path validation" server_base_path_validation;
-          test "revision defaults to empty" revision_defaults_to_empty;
           test "adapter document reply" adapter_document_reply;
           test "adapter document malformed search reply" adapter_document_malformed_search_reply;
           test "adapter document invalid search reply" adapter_document_invalid_search_reply;
@@ -2287,6 +2439,13 @@ let () =
           test "parse request reads router headers" parse_request_reads_router_headers;
           test "parse request empty query and fragment" parse_request_empty_query_and_fragment;
           test "adapter handle" adapter_handle;
+          test "default protocol version is 3" default_protocol_version_is_3;
+          test "revision mismatch with the same manifest reloads" revision_mismatch_with_the_same_manifest_reloads;
+          test "revision with dots is compared" revision_with_dots_is_compared;
+          test "missing revision header reloads" missing_revision_header_reloads;
+          test "fallback revision is the registry fingerprint" fallback_revision_is_the_registry_fingerprint;
+          test "invalid revision is refused" invalid_revision_is_refused;
+          test "client revision mismatch is reported" client_revision_mismatch_is_reported;
           test "adapter response" adapter_response;
           test "client root settings" client_root_settings;
           test "full plan composition" full_plan_composition;

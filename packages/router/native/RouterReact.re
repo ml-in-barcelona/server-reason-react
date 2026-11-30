@@ -90,7 +90,7 @@ module Provider = {
       (
         ~initial,
         ~protocolVersion as _=2,
-        ~registryFingerprint as _,
+        ~revision as _,
         ~basePath as _,
         ~pageCacheCapacity as _=30,
         ~pageCacheMaxAge as _=0.0,

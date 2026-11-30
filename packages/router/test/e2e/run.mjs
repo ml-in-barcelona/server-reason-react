@@ -910,6 +910,31 @@ check("a script URL in Router-Redirect is refused", async ({ page, origin }) => 
   return `header ${JSON.stringify(response.headers()["router-redirect"])}, script did not run, URL unchanged`;
 });
 
+check("a navigation from a page of another revision loads the target as a document", async ({ page, net, origin }) => {
+  const answered = [];
+  await page.route("**/demo/router/1", async (route) => {
+    const headers = route.request().headers();
+    if (!(headers.accept ?? "").includes("application/react.component")) return route.continue();
+    assert.match(headers["router-revision"] ?? "", /^3\./, "the client did not send Router-Revision");
+    const response = await route.fetch({ headers: { ...headers, "router-revision": "3.another-build" } });
+    answered.push([headers["router-prefetch"] ?? "navigation", response.status(), response.headers()["router-response"]]);
+    await route.fulfill({ response });
+  });
+  await page.goto(`${origin}/demo/router`);
+  await ready(page, 'a[href="/demo/router/1"]');
+  await page.evaluate(() => (window.__sameDocument = true));
+  const mark = net.mark();
+  await page.click('a[href="/demo/router/1"]');
+  await page.waitForURL(`${origin}/demo/router/1`);
+  await page.waitForFunction(() => window.__sameDocument === undefined, null, { timeout: 10_000 });
+  await ready(page, "main");
+  const documents = net.since(mark).filter((r) => r.document && r.url === "/demo/router/1").length;
+  const navigation = answered.find(([kind]) => kind === "navigation");
+  assert.deepEqual(navigation, ["navigation", 409, "reload-required"], "the server did not answer reload-required");
+  assert.equal(documents, 1, "the client did not load the target as a document");
+  return `responses ${JSON.stringify(answered)}, document loads ${documents}`;
+});
+
 check("a failed navigation reaches ClientOptions onNavigationError", async ({ page, origin }) => {
   await page.route("**/demo/router/1", async (route) => {
     if (!(route.request().headers().accept ?? "").includes("application/react.component")) return route.continue();

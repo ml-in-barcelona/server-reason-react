@@ -3,7 +3,7 @@ let make =
     (
       ~initial: Types.Navigation.committed,
       ~protocolVersion: int,
-      ~registryFingerprint: string,
+      ~revision: string,
       ~basePath: string,
       ~pageCacheCapacity: int=30,
       ~pageCacheMaxAge: float=0.0,
@@ -16,7 +16,7 @@ let make =
   <RouterReact.Provider
     initial
     protocolVersion
-    registryFingerprint
+    revision
     basePath
     pageCacheCapacity
     pageCacheMaxAge

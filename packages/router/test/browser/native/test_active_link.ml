@@ -1,5 +1,5 @@
 let committed pathname search : Router.Navigation.committed =
-  { location = { pathname; search; hash = ""; key = "server" }; matches = []; layouts = []; revision = "r1" }
+  { location = { pathname; search; hash = ""; key = "server" }; matches = []; layouts = [] }
 
 let render ~pathname ?(search = "") element =
   ReactDOM.renderToString (Router.React.locationScope ~committed:(committed pathname search) ~children:element ())

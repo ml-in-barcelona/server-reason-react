@@ -6,9 +6,7 @@ type content('payload) =
     });
 
 type response('payload) = {
-  baseRevision: string,
   canonicalUrl: string,
-  targetRevision: string,
   matches: list(Types.Navigation.matched),
   layouts: list(Types.Navigation.layout),
   content: content('payload),

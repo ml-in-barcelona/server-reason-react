@@ -238,8 +238,7 @@ let clientErrorMessage = error =>
   | NavigationFetch.PrefetchRefused(_) => "the server refused a prefetch"
   };
 
-let replayLayers =
-    (~protocolVersion, ~registryFingerprint, ~canonicalUrlAllowed, layers) =>
+let replayLayers = (~protocolVersion, ~revision, ~canonicalUrlAllowed, layers) =>
   layers
   |> List.map((layer: Cache.layer(_)) =>
        layer.bytes
@@ -260,35 +259,30 @@ let replayLayers =
          | [Response.Full(full), ...rest]
              when
                full.protocolVersion == protocolVersion
-               && String.equal(full.registryFingerprint, registryFingerprint) =>
+               && String.equal(full.revision, revision) =>
            let rec patches = (accumulated, responses) =>
              switch (responses) {
              | [] => Some(List.rev(accumulated))
              | [Response.Patch(patch), ...responses]
                  when
                    patch.protocolVersion == protocolVersion
-                   && String.equal(
-                        patch.registryFingerprint,
-                        registryFingerprint,
-                      ) =>
+                   && String.equal(patch.revision, revision) =>
                patches([patch, ...accumulated], responses)
              | _ => None
              };
            switch (patches([], rest)) {
            | Some(patches) =>
-             let (metadata, canonicalUrl, targetRevision, matches, layouts) =
+             let (metadata, canonicalUrl, matches, layouts) =
                switch (List.rev(patches)) {
                | [last, ..._] => (
                    last.metadata,
                    last.canonicalUrl,
-                   last.targetRevision,
                    last.matches,
                    last.layouts,
                  )
                | [] => (
                    full.metadata,
                    full.canonicalUrl,
-                   full.targetRevision,
                    full.matches,
                    full.layouts,
                  )
@@ -302,9 +296,7 @@ let replayLayers =
                      patches,
                    ),
                    Transaction.{
-                     baseRevision: "",
                      canonicalUrl,
-                     targetRevision,
                      matches,
                      layouts,
                      content: Replace(full.payload),
@@ -324,7 +316,7 @@ module Provider = {
       (
         ~initial: Navigation.committed,
         ~protocolVersion=2,
-        ~registryFingerprint,
+        ~revision,
         ~basePath,
         ~pageCacheCapacity=30,
         ~pageCacheMaxAge=0.0,
@@ -361,7 +353,7 @@ module Provider = {
           ~maxAge=pageCacheMaxAge *. 1000.0,
         )
       );
-    let cacheScope = Cache.scope(~protocolVersion, ~registryFingerprint);
+    let cacheScope = Cache.scope(~protocolVersion, ~revision);
     let currentLayers = React.useRef(None);
     let (model, setModel) = React.useState(() => initialModel);
     let modelRef = React.useRef(initialModel);
@@ -393,7 +385,7 @@ module Provider = {
       let state =
         History.makeState(
           ~key,
-          ~revision=contentIdentity.current,
+          ~contentIdentity=contentIdentity.current,
           ~position=next,
         );
       position.current = next;
@@ -416,7 +408,7 @@ module Provider = {
       key;
     };
     let scrollId = key =>
-      Scroll.entryId(~revision=contentIdentity.current, ~key);
+      Scroll.entryId(~contentIdentity=contentIdentity.current, ~key);
     let rememberScroll = (committed: Navigation.committed) => {
       let window = DOM.window;
       Scroll.save(
@@ -673,7 +665,7 @@ module Provider = {
           };
         let nextContentIdentity =
           switch (action, currentHistoryState) {
-          | (Navigation.Pop, Some(state)) => state.revision
+          | (Navigation.Pop, Some(state)) => state.contentIdentity
           | (Navigation.Pop, None)
           | (Navigation.Push, _)
           | (Navigation.Replace, _) =>
@@ -813,9 +805,8 @@ module Provider = {
         let pending =
           NavigationFetch.fetch(
             ~protocolVersion,
-            ~registryFingerprint,
+            ~revision,
             ~requestId,
-            ~baseRevision=committed.revision,
             ~from=
               Cache.sendsPatchBase(
                 cache,
@@ -852,8 +843,6 @@ module Provider = {
                |> Js.Promise.resolve
              | Ok(decoded: NavigationFetch.decoded) =>
                let current = modelRef.current;
-               let currentCommitted =
-                 Navigation.committed(current.navigationState);
                let activeRequestId =
                  switch (Navigation.status(current.navigationState)) {
                  | Navigation.Loading(active) => active.requestId
@@ -863,9 +852,8 @@ module Provider = {
                switch (
                  Response.validate(
                    ~expectedProtocolVersion=protocolVersion,
-                   ~expectedRegistryFingerprint=registryFingerprint,
+                   ~expectedRevision=revision,
                    ~activeRequestId,
-                   ~committedRevision=currentCommitted.revision,
                    ~canonicalUrlAllowed=
                      url =>
                        Option.is_some(
@@ -952,9 +940,7 @@ module Provider = {
                        | _ => None
                        },
                      Transaction.{
-                       baseRevision: response.baseRevision,
                        canonicalUrl: response.canonicalUrl,
-                       targetRevision: response.targetRevision,
                        matches: response.matches,
                        layouts: response.layouts,
                        content:
@@ -985,9 +971,7 @@ module Provider = {
                            )
                          : None,
                      Transaction.{
-                       baseRevision: validated.baseRevision,
                        canonicalUrl: response.canonicalUrl,
-                       targetRevision: response.targetRevision,
                        matches: response.matches,
                        layouts: response.layouts,
                        content: Replace(response.payload),
@@ -1019,7 +1003,7 @@ module Provider = {
       | Some(entry) =>
         replayLayers(
           ~protocolVersion,
-          ~registryFingerprint,
+          ~revision,
           ~canonicalUrlAllowed=
             url =>
               Option.is_some(
@@ -1036,10 +1020,7 @@ module Provider = {
                  ~grafts,
                  ~fromCache=true,
                  ~layers=Some(entry.layers),
-                 {
-                   ...response,
-                   Transaction.baseRevision: committed.revision,
-                 },
+                 response,
                )
              | None => fetchIfActive()
              }
@@ -1309,16 +1290,14 @@ module Provider = {
     let nextPrefetchId = React.useRef(0);
     let viewportObserver = React.useRef(None);
     let runPrefetch = (request: Prefetch.request, finish) => {
-      let committed = Navigation.committed(modelRef.current.navigationState);
       let startedIn = Cache.generation(cache);
       nextPrefetchId.current = nextPrefetchId.current + 1;
       let requestId = - nextPrefetchId.current;
       let pending =
         NavigationFetch.fetch(
           ~protocolVersion,
-          ~registryFingerprint,
+          ~revision,
           ~requestId,
-          ~baseRevision=committed.revision,
           ~from=None,
           ~prefetch=request.trigger,
           ~target=request.url,
@@ -1344,9 +1323,8 @@ module Provider = {
                switch (
                  Response.validate(
                    ~expectedProtocolVersion=protocolVersion,
-                   ~expectedRegistryFingerprint=registryFingerprint,
+                   ~expectedRevision=revision,
                    ~activeRequestId=requestId,
-                   ~committedRevision=committed.revision,
                    ~canonicalUrlAllowed=
                      url =>
                        Option.is_some(
@@ -1498,7 +1476,10 @@ module Provider = {
       | Some(state) when String.equal(browserHash, "") =>
         switch (
           Scroll.find(
-            Scroll.entryId(~revision=state.revision, ~key=state.key),
+            Scroll.entryId(
+              ~contentIdentity=state.contentIdentity,
+              ~key=state.key,
+            ),
           )
         ) {
         | Some(saved) =>
@@ -1617,7 +1598,7 @@ module Provider = {
           let target = locationFromUrl(~key, currentUrl());
           let targetIdentity =
             switch (historyState) {
-            | Some(state) => Some(state.revision)
+            | Some(state) => Some(state.contentIdentity)
             | None => None
             };
           let kind =

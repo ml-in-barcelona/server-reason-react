@@ -54,7 +54,7 @@ let restoreContainers = saved =>
   | containers => scrollContainers(Array.of_list(containers))
   };
 
-let entryId = (~revision, ~key) => revision ++ " " ++ key;
+let entryId = (~contentIdentity, ~key) => contentIdentity ++ " " ++ key;
 
 let memory: ref(list((string, saved))) = ref([]);
 let storageFailed = ref(false);

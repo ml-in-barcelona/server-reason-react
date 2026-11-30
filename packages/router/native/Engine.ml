@@ -600,7 +600,7 @@ module EndpointRegistry = struct
   type ('result, 'error, 'context) t = {
     raw : Registry.t;
     endpoints_by_id : (string, ('result, 'error, 'context) Endpoint.t) Hashtbl.t;
-    fingerprint : string;
+    fingerprint : string Lazy.t;
   }
 
   type ('result, 'error, 'context) matched = {
@@ -614,7 +614,7 @@ module EndpointRegistry = struct
         let endpoints_by_id = Hashtbl.create (List.length endpoints) in
         List.iter (fun endpoint -> Hashtbl.add endpoints_by_id (Endpoint.route endpoint |> Route.id) endpoint) endpoints;
         let fingerprint =
-          endpoints |> List.map Endpoint.fingerprint |> String.concat "\n" |> Digest.string |> Digest.to_hex
+          lazy (endpoints |> List.map Endpoint.fingerprint |> String.concat "\n" |> Digest.string |> Digest.to_hex)
         in
         Ok { raw; endpoints_by_id; fingerprint }
     | Error error -> Error error
@@ -650,12 +650,12 @@ module EndpointRegistry = struct
         let parameters = List.filter (fun (name, _) -> List.mem name parameter_names) matched.parameters in
         RouterRuntime.Navigation.{ routeId = route_id; parameters })
 
-  let fingerprint registry = registry.fingerprint
+  let fingerprint registry = Lazy.force registry.fingerprint
 end
 
 module ServerEngine = struct
   type requestKind = Document | Navigation
-  type navigationFacts = { from : string option; registry : string option; base_revision : string option }
+  type navigationFacts = { from : string option; revision : string option }
 
   type request = {
     pathname : string;
@@ -669,7 +669,6 @@ module ServerEngine = struct
     kind : requestKind;
     canonical_url : string;
     revision : string;
-    registry_fingerprint : string;
     protocol_version : int;
     matches : RouterRuntime.Navigation.matched list;
     layouts : RouterRuntime.Navigation.layout list;
@@ -679,9 +678,7 @@ module ServerEngine = struct
   type ('view, 'error) patch = {
     kind : requestKind;
     canonical_url : string;
-    base_revision : string;
     revision : string;
-    registry_fingerprint : string;
     protocol_version : int;
     matches : RouterRuntime.Navigation.matched list;
     layouts : RouterRuntime.Navigation.layout list;
@@ -699,7 +696,7 @@ module ServerEngine = struct
 
   let empty_search : Search.t = []
 
-  let required_headers ~kind ~response_kind ~protocol_version ~fingerprint =
+  let required_headers ~kind ~response_kind ~protocol_version ~revision =
     let values =
       [
         ("Vary", match kind with Document -> "Accept" | Navigation -> "Accept, Router-Prefetch");
@@ -712,7 +709,7 @@ module ServerEngine = struct
       | Navigation ->
           [
             ("Router-Response", response_kind);
-            ("Router-Registry", string_of_int protocol_version ^ "." ^ fingerprint);
+            ("Router-Revision", string_of_int protocol_version ^ "." ^ revision);
             ("Cache-Control", "private, no-store");
           ]
     in
@@ -723,23 +720,21 @@ module ServerEngine = struct
     | Some prefetch -> RouterRuntime.PrefetchLevel.compare prefetch (EndpointRegistry.prefetch matched) > 0
     | None -> false
 
-  let run ~registry ~basePath ~trailingSlash ~fallback ~applicationStatus ~diagnosticId ?(revision = fun () -> "")
-      ~protocolVersion ?prefetch ?actionError ~context request =
-    let fingerprint = EndpointRegistry.fingerprint registry in
+  let run ~registry ~basePath ~trailingSlash ~fallback ~applicationStatus ~diagnosticId ~protocolVersion ~revision
+      ?prefetch ?actionError ~context request =
     let canonical_url = request.pathname ^ request.search ^ request.hash in
     let full ~matches ~layouts plan =
       Lwt.map
         (fun (resolved : ('view, 'error) Plan.resolved) ->
           let required =
-            required_headers ~kind:request.kind ~response_kind:"full" ~protocol_version:protocolVersion ~fingerprint
+            required_headers ~kind:request.kind ~response_kind:"full" ~protocol_version:protocolVersion ~revision
           in
           let resolved = { resolved with headers = RouterRuntime.Headers.merge resolved.headers required } in
           Full
             {
               kind = request.kind;
               canonical_url;
-              revision = revision ();
-              registry_fingerprint = fingerprint;
+              revision;
               protocol_version = protocolVersion;
               matches;
               layouts;
@@ -748,22 +743,16 @@ module ServerEngine = struct
         (Plan.resolve plan ~applicationStatus)
     in
     let fail ?(search = empty_search) error = full ~matches:[] ~layouts:[] (fallback ~context ~search ~error) in
-    let expected_registry = string_of_int protocolVersion ^ "." ^ fingerprint in
-    let registry_mismatch =
+    let expected_revision = string_of_int protocolVersion ^ "." ^ revision in
+    let revision_mismatch =
       match (request.kind, request.navigation) with
-      | Navigation, Some { registry = Some registry; _ } -> (
-          match String.split_on_char '.' registry with
-          | [ version; _ ] -> (
-              match int_of_string_opt version with
-              | Some _ -> not (String.equal registry expected_registry)
-              | None -> false)
-          | _ -> false)
-      | _ -> false
+      | Document, _ -> false
+      | Navigation, Some { revision = Some sent; _ } -> not (String.equal sent expected_revision)
+      | Navigation, (None | Some { revision = None; _ }) -> true
     in
     let patch_target ~target_branch ~plan =
       match (request.kind, request.navigation) with
-      | Navigation, Some { from = Some from; base_revision = Some base_revision; _ } when String.length from <= 2048
-        -> (
+      | Navigation, Some { from = Some from; _ } when String.length from <= 2048 -> (
           let from_pathname, from_search = Path.splitLocation from in
           match Path.stripBasePath ~basePath from_pathname with
           | None -> None
@@ -781,13 +770,13 @@ module ServerEngine = struct
                         if depth <= 0 then None
                         else
                           Option.map
-                            (fun scope -> (base_revision, depth, Branch.Scope.instanceKey scope))
+                            (fun scope -> (depth, Branch.Scope.instanceKey scope))
                             (List.nth_opt target_branch (depth - 1)))
               | _ -> None))
       | _ -> None
     in
     let execute () =
-      if registry_mismatch then Lwt.return ReloadRequired
+      if revision_mismatch then Lwt.return ReloadRequired
       else
         match Path.stripTrailingSlashes request.pathname with
         | Some canonical -> (
@@ -828,12 +817,12 @@ module ServerEngine = struct
                                   in
                                   match patch_target ~target_branch ~plan with
                                   | None -> full ~matches ~layouts plan
-                                  | Some (base_revision, depth, outlet) ->
+                                  | Some (depth, outlet) ->
                                       Lwt.map
                                         (fun (resolved : ('view, 'error) Plan.resolved) ->
                                           let required =
                                             required_headers ~kind:request.kind ~response_kind:"patch"
-                                              ~protocol_version:protocolVersion ~fingerprint
+                                              ~protocol_version:protocolVersion ~revision
                                           in
                                           let resolved =
                                             {
@@ -845,9 +834,7 @@ module ServerEngine = struct
                                             {
                                               kind = request.kind;
                                               canonical_url;
-                                              base_revision;
-                                              revision = revision ();
-                                              registry_fingerprint = fingerprint;
+                                              revision;
                                               protocol_version = protocolVersion;
                                               matches;
                                               layouts;
@@ -877,7 +864,7 @@ module ServerEngine = struct
     in
     let blank_internal error =
       let required =
-        required_headers ~kind:request.kind ~response_kind:"full" ~protocol_version:protocolVersion ~fingerprint
+        required_headers ~kind:request.kind ~response_kind:"full" ~protocol_version:protocolVersion ~revision
       in
       let resolved : ('view, 'error) Plan.resolved =
         {
@@ -893,8 +880,7 @@ module ServerEngine = struct
            {
              kind = request.kind;
              canonical_url;
-             revision = revision ();
-             registry_fingerprint = fingerprint;
+             revision;
              protocol_version = protocolVersion;
              matches = [];
              layouts = [];
@@ -919,6 +905,7 @@ module Server = struct
     fallback : context:'context -> search:Search.t -> error:'error RouterRuntime.Error.t -> ('view, 'error) Plan.t;
     application_status : 'error -> RouterRuntime.Status.t;
     protocol_version : int;
+    revision : string Lazy.t;
     routes : string array;
     intercept_links : bool;
     view_transitions : bool;
@@ -931,7 +918,7 @@ module Server = struct
     |> List.rev |> Array.of_list
 
   let make ~basePath ~registry ?(trailingSlash = TrailingSlash.Redirect) ~fallback ~applicationStatus
-      ?(protocolVersion = 2) ?(interceptLinks = true) ?(viewTransitions = false) ?pageCacheMaxAge () =
+      ?(protocolVersion = 3) ?(interceptLinks = true) ?(viewTransitions = false) ?pageCacheMaxAge () =
     if not (Path.validBasePath basePath) then invalid_arg ("invalid router base path " ^ basePath)
     else
       {
@@ -941,6 +928,7 @@ module Server = struct
         fallback;
         application_status = applicationStatus;
         protocol_version = protocolVersion;
+        revision = lazy (EndpointRegistry.fingerprint registry);
         routes = client_routes registry;
         intercept_links = interceptLinks;
         view_transitions = viewTransitions;
@@ -950,19 +938,33 @@ module Server = struct
   let routes server = Array.copy server.routes
   let basePath server = server.base_path
   let protocolVersion server = server.protocol_version
-  let fingerprint server = EndpointRegistry.fingerprint server.registry
+  let revision server = Lazy.force server.revision
+
+  let token_byte = function
+    | 'A' .. 'Z'
+    | 'a' .. 'z'
+    | '0' .. '9'
+    | '!' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | '-' | '.' | '^' | '_' | '`' | '|' | '~' ->
+        true
+    | _ -> false
+
+  let withRevision revision server =
+    let length = String.length revision in
+    if length = 0 || length > 128 || not (String.for_all token_byte revision) then
+      invalid_arg ("invalid router revision " ^ String.escaped revision)
+    else { server with revision = Lazy.from_val revision }
 
   let clientRoot ?pageCacheCapacity server ~initial ~metadata ~children =
     ClientRoot.make
-      (ClientRoot.makeProps ~initial ~protocolVersion:server.protocol_version ~registryFingerprint:(fingerprint server)
+      (ClientRoot.makeProps ~initial ~protocolVersion:server.protocol_version ~revision:(revision server)
          ~basePath:server.base_path ?pageCacheCapacity ?pageCacheMaxAge:server.page_cache_max_age
          ~routes:(routes server) ~interceptLinks:server.intercept_links ~viewTransitions:server.view_transitions
          ~metadata ~children ())
 
-  let run server ~diagnosticId ?revision ?prefetch ?actionError ~context request =
+  let run server ~diagnosticId ?prefetch ?actionError ~context request =
     ServerEngine.run ~registry:server.registry ~basePath:server.base_path ~trailingSlash:server.trailing_slash
-      ~fallback:server.fallback ~applicationStatus:server.application_status ~diagnosticId ?revision
-      ~protocolVersion:server.protocol_version ?prefetch ?actionError ~context request
+      ~fallback:server.fallback ~applicationStatus:server.application_status ~diagnosticId
+      ~protocolVersion:server.protocol_version ~revision:(revision server) ?prefetch ?actionError ~context request
 end
 
 let statusOfError = status_of_error

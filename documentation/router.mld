@@ -649,7 +649,7 @@ is for development tools; the router behaves the same without it.
 [Router.React.Provider ~pageCacheCapacity] keeps the navigation responses of
 up to that many pages. The default is [30]. The cache keeps the response
 bytes, not React elements, and decodes them again on each use. Entries are
-kept apart by protocol version and registry fingerprint. Pass
+kept apart by protocol version and server revision. Pass
 [~pageCacheCapacity=0] to turn the cache and prefetching off.
 
 The cache is on by default because, with [~pageCacheMaxAge] at [0.0], a
@@ -1394,8 +1394,7 @@ the response out:
 - [Router.Server.parseRequest(~target, ~headers)] reads the request target and
   a list of headers. Header names match in any letter case.
   [Accept: application/react.component] makes a navigation request, with
-  [Router-Navigation-From], [Router-Registry], [Router-Base-Revision] and
-  [Router-Prefetch]; any other request is a document request.
+  [Router-Navigation-From], [Router-Revision] and [Router-Prefetch]; any other request is a document request.
   [Router.Server.run(server, ~diagnosticId, ~context, request)] runs the
   router for it and returns the full, patch, redirect, permanent-redirect,
   refused-prefetch or reload-required outcome.
@@ -1437,10 +1436,11 @@ The parts below are what [handle] and [response] use:
   outcome)]
   returns [{ status; headers; body }]. [body] is [Empty], [Html element] or
   [Model { location; model }]. [headers] holds all protocol headers: [Vary:
-  Accept] on every reply, [Router-Response], [Router-Registry] and
+  Accept] on every reply, [Router-Response], [Router-Revision] and
   [Cache-Control: private, no-store] for navigation replies, [Location] for
   document redirects (303, or 308 for a permanent redirect), and 409 with
-  [Router-Response: reload-required] when the registry changed. The adapter
+  [Router-Response: reload-required] when the request names another revision
+  (see "Revision"). The adapter
   writes [Html] with its bootstrap modules, and [Model] as a stream with
   [X-Location] set to [location] and [X-Content-Type-Options: nosniff].
 - [document] is [~head -> children -> element]: the app builds
@@ -1473,6 +1473,40 @@ installed, so [server-reason-react] does not depend on Dream. Add
 [server-reason-react.dream] to your [dune] file. [DreamRouter.routes] returns
 the Dream routes of the router, and [DreamRouter.request ()] holds the request
 context.
+
+{2 Revision}
+
+The revision names the deployed build. The server puts it in each document
+and in [Router-Revision: <protocol>.<revision>] on each navigation reply, and
+the client sends it back with each navigation request and prefetch. When the
+value of a navigation request is missing or is not the server's, the server
+answers 409 [reload-required] before any loader runs, and the client loads
+the target URL as a new document. So after a deploy, the next navigation of
+each open tab loads the new build instead of mixing its pages and client code
+with the old ones.
+
+Set it once, when the server starts, from a value that changes with each
+deploy, such as a git commit or a bundle hash:
+
+{[
+let server =
+  switch (Sys.getenv_opt("APP_REVISION")) {
+  | Some(revision) =>
+    RoutesRegistry.server |> Router.Server.withRevision(revision)
+  | None => RoutesRegistry.server
+  };
+]}
+
+[Router.Server.withRevision] raises [Invalid_argument] for an empty value, a
+value longer than 128 bytes, or a byte that is not an HTTP token character.
+Without it the revision is the registry fingerprint, which changes only when
+the manifest changes: a deploy, or a rebuild in development, that changes
+page code, loaders or the client bundle but keeps the manifest does not
+reload open tabs.
+
+Server-function calls do not carry the revision. When two builds serve one
+site during a rolling deploy, a tab can reload more than once, each time it
+reaches the other build; sticky sessions avoid this.
 
 {2 Request details}
 

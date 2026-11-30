@@ -401,7 +401,6 @@ module Navigation = {
     location,
     matches: list(matched),
     layouts: list(layout),
-    revision: string,
   };
 
   type failure = {
@@ -413,7 +412,6 @@ module Navigation = {
     | Idle
     | Loading({
         requestId: int,
-        fromRevision: string,
         to_: location,
         action: historyAction,
       })
@@ -426,8 +424,7 @@ module Navigation = {
   };
 
   type commitError =
-    | Canceled
-    | StaleRevision;
+    | Canceled;
 
   let make = committed => {
     committed,
@@ -445,7 +442,6 @@ module Navigation = {
         status:
           Loading({
             requestId,
-            fromRevision: state.committed.revision,
             to_,
             action,
           }),
@@ -455,11 +451,9 @@ module Navigation = {
     );
   };
 
-  let commit = (state, ~requestId, ~baseRevision, ~next) =>
+  let commit = (state, ~requestId, ~next) =>
     switch (state.status) {
     | Loading(active) when active.requestId != requestId => Error(Canceled)
-    | Loading(active) when active.fromRevision != baseRevision =>
-      Error(StaleRevision)
     | Loading(_) =>
       Ok({
         ...state,
@@ -621,12 +615,11 @@ module NavigationResponse = {
   [@deriving rsc]
   type full('payload) = {
     protocolVersion: int,
-    registryFingerprint: string,
+    revision: string,
     canonicalUrl: string,
     status: int,
     matches: list(Navigation.matched),
     layouts: list(Navigation.layout),
-    targetRevision: string,
     metadata: 'payload,
     payload: 'payload,
   };
@@ -634,9 +627,7 @@ module NavigationResponse = {
   [@deriving rsc]
   type patch('payload) = {
     protocolVersion: int,
-    registryFingerprint: string,
-    baseRevision: string,
-    targetRevision: string,
+    revision: string,
     outlet: string,
     canonicalUrl: string,
     status: int,
@@ -649,7 +640,7 @@ module NavigationResponse = {
   [@deriving rsc]
   type redirect = {
     protocolVersion: int,
-    registryFingerprint: string,
+    revision: string,
     location: string,
     status: int,
   };
@@ -662,7 +653,6 @@ module NavigationResponse = {
 
   type facts = {
     requestId: int,
-    baseRevision: string,
     status: int,
     contentType: option(string),
     kind,
@@ -670,18 +660,16 @@ module NavigationResponse = {
 
   type validated('payload) = {
     requestId: int,
-    baseRevision: string,
     response: t('payload),
   };
 
   type validationError =
     | CanceledResponse
-    | StaleResponse
     | InvalidHttpStatus(int)
     | InvalidContentType(option(string))
     | ResponseKindMismatch
     | ProtocolVersionMismatch
-    | RegistryFingerprintMismatch
+    | RevisionMismatch
     | CanonicalUrlRejected(string);
 
   let kindOfString = value =>
@@ -709,9 +697,8 @@ module NavigationResponse = {
   let validate =
       (
         ~expectedProtocolVersion,
-        ~expectedRegistryFingerprint,
+        ~expectedRevision,
         ~activeRequestId,
-        ~committedRevision,
         ~canonicalUrlAllowed,
         facts: facts,
         response: t('payload),
@@ -723,14 +710,13 @@ module NavigationResponse = {
       | Redirect(_) => RedirectResponse
       | ReloadRequired => ReloadRequiredResponse
       };
-    let versionAndFingerprint =
+    let versionAndRevision =
       switch (response) {
-      | Full(response) =>
-        Some((response.protocolVersion, response.registryFingerprint))
+      | Full(response) => Some((response.protocolVersion, response.revision))
       | Patch(response) =>
-        Some((response.protocolVersion, response.registryFingerprint))
+        Some((response.protocolVersion, response.revision))
       | Redirect(response) =>
-        Some((response.protocolVersion, response.registryFingerprint))
+        Some((response.protocolVersion, response.revision))
       | ReloadRequired => None
       };
     let responseStatus =
@@ -742,8 +728,6 @@ module NavigationResponse = {
       };
     if (facts.requestId != activeRequestId) {
       Error(CanceledResponse);
-    } else if (!String.equal(facts.baseRevision, committedRevision)) {
-      Error(StaleResponse);
     } else if (facts.status < 200 || facts.status > 599) {
       Error(InvalidHttpStatus(facts.status));
     } else if (facts.kind != responseKind) {
@@ -756,17 +740,13 @@ module NavigationResponse = {
       | Some(status) when status != facts.status =>
         Error(InvalidHttpStatus(facts.status))
       | _ =>
-        switch (versionAndFingerprint) {
+        switch (versionAndRevision) {
         | Some((version, _)) when version != expectedProtocolVersion =>
           Error(ProtocolVersionMismatch)
-        | Some((_, fingerprint))
-            when !String.equal(fingerprint, expectedRegistryFingerprint) =>
-          Error(RegistryFingerprintMismatch)
+        | Some((_, revision)) when !String.equal(revision, expectedRevision) =>
+          Error(RevisionMismatch)
         | _ =>
           switch (response) {
-          | Patch(response)
-              when !String.equal(response.baseRevision, committedRevision) =>
-            Error(StaleResponse)
           | Full(response) when !canonicalUrlAllowed(response.canonicalUrl) =>
             Error(CanonicalUrlRejected(response.canonicalUrl))
           | Patch(response) when !canonicalUrlAllowed(response.canonicalUrl) =>
@@ -774,7 +754,6 @@ module NavigationResponse = {
           | _ =>
             Ok({
               requestId: facts.requestId,
-              baseRevision: facts.baseRevision,
               response,
             })
           }

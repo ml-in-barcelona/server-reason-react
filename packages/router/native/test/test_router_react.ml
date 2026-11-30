@@ -4,7 +4,6 @@ let committed search =
       location = { pathname = "/"; search; hash = ""; key = "r1" };
       matches = [ { routeId = "/"; parameters = [] } ];
       layouts = [];
-      revision = "r1";
     }
 
 let capture () =
@@ -23,8 +22,8 @@ let render_search search =
   let _ =
     ReactDOM.renderToString
       (Router.React.Provider.make
-         (Router.React.Provider.makeProps ~initial:(committed search) ~registryFingerprint:"f" ~basePath:"/"
-            ~metadata:React.null ~children:element ()))
+         (Router.React.Provider.makeProps ~initial:(committed search) ~revision:"f" ~basePath:"/" ~metadata:React.null
+            ~children:element ()))
   in
   match !values with Some values -> values | None -> Alcotest.fail "component did not render"
 
@@ -63,13 +62,11 @@ let routed path =
 
 let at_location pathname search children =
   let initial =
-    Router.Navigation.
-      { location = { pathname; search; hash = ""; key = "r1" }; matches = []; layouts = []; revision = "r1" }
+    Router.Navigation.{ location = { pathname; search; hash = ""; key = "r1" }; matches = []; layouts = [] }
   in
   ReactDOM.renderToStaticMarkup
     (Router.React.Provider.make
-       (Router.React.Provider.makeProps ~initial ~registryFingerprint:"f" ~basePath:"/" ~metadata:React.null ~children
-          ()))
+       (Router.React.Provider.makeProps ~initial ~revision:"f" ~basePath:"/" ~metadata:React.null ~children ()))
 
 let contains ~needle value =
   let limit = String.length value - String.length needle in

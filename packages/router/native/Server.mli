@@ -372,17 +372,17 @@ module EndpointRegistry : sig
     RouterRuntime.Navigation.matched list
 
   val fingerprint : ('result, 'error, 'context) t -> string
-  (** A stable digest of generated endpoint fingerprints, used to detect a client whose route definitions no longer
-      agree with the server. *)
+  (** A stable digest of the generated endpoint fingerprints. It changes when the manifest changes. A server without
+      {!withRevision} uses it as its revision. *)
 end
 
 (** The request-level state machine.
 
     Document requests always produce complete render data. Navigation requests may instead reuse the common prefix of
-    the previous and target branches. A registry mismatch requests a reload before any route loaders run. *)
+    the previous and target branches. A revision mismatch requests a reload before any route loaders run. *)
 module ServerEngine : sig
   type requestKind = Document | Navigation
-  type navigationFacts = { from : string option; registry : string option; base_revision : string option }
+  type navigationFacts = { from : string option; revision : string option }
 
   type request = {
     pathname : string;
@@ -396,7 +396,6 @@ module ServerEngine : sig
     kind : requestKind;
     canonical_url : string;
     revision : string;
-    registry_fingerprint : string;
     protocol_version : int;
     matches : RouterRuntime.Navigation.matched list;
     layouts : RouterRuntime.Navigation.layout list;
@@ -406,9 +405,7 @@ module ServerEngine : sig
   type ('view, 'error) patch = {
     kind : requestKind;
     canonical_url : string;
-    base_revision : string;
     revision : string;
-    registry_fingerprint : string;
     protocol_version : int;
     matches : RouterRuntime.Navigation.matched list;
     layouts : RouterRuntime.Navigation.layout list;
@@ -438,8 +435,8 @@ module ServerEngine : sig
     fallback:(context:'context -> search:Search.t -> error:'error RouterRuntime.Error.t -> ('view, 'error) Plan.t) ->
     applicationStatus:('error -> RouterRuntime.Status.t) ->
     diagnosticId:(exn -> string) ->
-    ?revision:(unit -> string) ->
     protocolVersion:int ->
+    revision:string ->
     ?prefetch:RouterRuntime.PrefetchLevel.t ->
     ?actionError:'error RouterRuntime.Error.t ->
     context:'context ->
@@ -449,16 +446,16 @@ module ServerEngine : sig
       safe outcome. Unexpected exceptions are offered to the root fallback before a blank internal-error response is
       used as a last resort.
 
+      [revision] is the server's revision. A navigation request is accepted only when its [revision] fact is
+      [<protocolVersion>.<revision>]; a missing or different value gives [ReloadRequired] before any loader runs. Every
+      navigation response carries the same value in [Router-Revision].
+
       [prefetch] marks the request as a prefetch at that level. When it is more eager than the matched route's level,
       the outcome is [PrefetchRefused] and no decoder or loader runs. Otherwise, including when no route matches, the
       outcome is the same as without [prefetch], and its headers add [Router-Prefetch] to [Vary].
 
       [actionError] renders the page as failed with that error after its loaders ran (see {!Plan.withFailure}). A
       loader's own redirect or failure still wins.
-
-      [revision] names the deployed build in full and patch responses. The client commits it and sends it back as the
-      base revision of its next navigation; a patch whose base revision is not the committed one is a document load. The
-      default is the constant [""], for an application that does not track deploys.
 
       [context] is the request context, for example the signed-in session, or [()] for a manifest without [~context].
       Every route execution and [fallback] receive it, and generated routes pass it to loaders, [~metadata] and
@@ -485,8 +482,19 @@ val make :
 
 val protocolVersion : ('view, 'error, 'context) t -> int
 
-val fingerprint : ('view, 'error, 'context) t -> string
-(** See {!EndpointRegistry.fingerprint}. *)
+val withRevision : string -> ('view, 'error, 'context) t -> ('view, 'error, 'context) t
+(** [withRevision revision server] names the deployed build, for example a git commit or a bundle hash. Set it once,
+    when the server starts: [let server = RoutesRegistry.server |> Router.Server.withRevision(revision)]. The client
+    receives it in the document and sends it with each navigation request; a navigation from a page of another revision
+    answers 409 [reload-required], and the client loads the target as a new document. Without it the revision is the
+    registry fingerprint ({!EndpointRegistry.fingerprint}), which changes only when the manifest changes.
+
+    @raise Invalid_argument
+      when [revision] is empty, longer than 128 bytes, or has a byte that is not an HTTP token character
+      ([A-Z a-z 0-9 ! # $ % & ' * + - . ^ _ ` | ~]). *)
+
+val revision : ('view, 'error, 'context) t -> string
+(** The value set by {!withRevision}, or the registry fingerprint. *)
 
 val routes : ('view, 'error, 'context) t -> string array
 (** Every concrete route path, optional segments expanded, without the base path, in registry order. The client parses
@@ -501,24 +509,22 @@ val parseRequest : target:string -> headers:(string * string) list -> request
 (** Reads an HTTP request. [target] is the request target, path and query, as sent. A fragment is dropped, and an empty
     query (a lone [?]) is no search. The path is not normalised: the engine decodes each segment when it matches. Header
     names match in any letter case. With [Accept: application/react.component] the request is a navigation: its
-    navigation facts come from [Router-Navigation-From], [Router-Registry] and [Router-Base-Revision], and [prefetch]
-    from [Router-Prefetch] ([None] for a value that is not a level). Any other [Accept] gives a document request without
-    navigation facts or [prefetch]. *)
+    navigation facts come from [Router-Navigation-From] and [Router-Revision], and [prefetch] from [Router-Prefetch]
+    ([None] for a value that is not a level). Any other [Accept] gives a document request without navigation facts or
+    [prefetch]. *)
 
 type ('view, 'error) outcome = ('view, 'error) ServerEngine.outcome
 
 val run :
   ('view, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
-  ?revision:(unit -> string) ->
   ?actionError:'error RouterRuntime.Error.t ->
   context:'context ->
   request ->
   ('view, 'error) outcome Lwt.t
 (** Matches the request, runs its loaders and resolves the outcome. A prefetch more eager than the matched route's level
     is refused before any loader runs. [actionError] renders the page as failed with that error after its loaders ran.
-    [revision] names the deployed build; the default is the constant [""], for an application that does not track
-    deploys. *)
+*)
 
 (** {1 Replies} *)
 
@@ -544,7 +550,7 @@ val reply :
     redirects. [kind] is the kind of the request given to {!run}.
     - Full and patch: the resolved status and headers.
     - Document redirect: 303 ([Redirect]) or 308 ([PermanentRedirect]) with [Location].
-    - Navigation redirect: 200 with [Router-Response: redirect], [Router-Registry] and
+    - Navigation redirect: 200 with [Router-Response: redirect], [Router-Revision] and
       [Cache-Control: private, no-store].
     - Refused prefetch: 204 with [Router-Prefetch-Refused] set to the route's level, [Vary: Accept, Router-Prefetch] and
       [Cache-Control: private, no-store].
@@ -560,7 +566,6 @@ val methodReply : allow:string list -> string -> reply option
 val handle :
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
-  ?revision:(unit -> string) ->
   ?pageCacheCapacity:int ->
   document:(head:React.element -> React.element -> React.element) ->
   ?allow:string list ->
@@ -597,7 +602,6 @@ val response :
 val serve :
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
-  ?revision:(unit -> string) ->
   ?pageCacheCapacity:int ->
   document:(head:React.element -> React.element -> React.element) ->
   ?allow:string list ->
@@ -634,7 +638,6 @@ val runFormAction : lookup:(string -> ReactServerDOM.server_function option) -> 
 val formActionReply :
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
-  ?revision:(unit -> string) ->
   target:string ->
   ?pageCacheCapacity:int ->
   document:(head:React.element -> React.element -> React.element) ->
@@ -653,7 +656,6 @@ val formActionReply :
 val serveFormAction :
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
-  ?revision:(unit -> string) ->
   target:string ->
   ?pageCacheCapacity:int ->
   document:(head:React.element -> React.element -> React.element) ->

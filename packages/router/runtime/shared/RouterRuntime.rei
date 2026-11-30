@@ -183,7 +183,6 @@ module Navigation: {
       location,
       matches: list(matched),
       layouts: list(layout),
-      revision: string,
     };
 
   type failure =
@@ -197,7 +196,6 @@ module Navigation: {
       | Idle
       | Loading({
           requestId: int,
-          fromRevision: string,
           to_: location,
           action: historyAction,
         })

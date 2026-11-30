@@ -2,7 +2,7 @@ module DOM = Webapi.Dom;
 
 type state = {
   key: string,
-  revision: string,
+  contentIdentity: string,
   position: Js.undefined(int),
 };
 
@@ -25,9 +25,9 @@ external historyState: DOM.History.t => Js.Nullable.t(state) = "state";
 external setScrollRestoration: (DOM.History.t, string) => unit =
   "scrollRestoration";
 
-let makeState = (~key, ~revision, ~position) => {
+let makeState = (~key, ~contentIdentity, ~position) => {
   key,
-  revision,
+  contentIdentity,
   position: Js.Undefined.return(position),
 };
 let position = state => Js.Undefined.toOption(state.position);

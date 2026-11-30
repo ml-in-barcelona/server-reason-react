@@ -8,9 +8,7 @@ type content('payload) =
     });
 
 type response('payload) = {
-  baseRevision: string,
   canonicalUrl: string,
-  targetRevision: string,
   matches: list(Navigation.matched),
   layouts: list(Navigation.layout),
   content: content('payload),
@@ -98,13 +96,11 @@ let prepare =
         location,
         matches: response.matches,
         layouts: response.layouts,
-        revision: response.targetRevision,
       };
     switch (
       Navigation.commit(
         currentState,
         ~requestId=validatedRequestId,
-        ~baseRevision=response.baseRevision,
         ~next=committed,
       )
     ) {

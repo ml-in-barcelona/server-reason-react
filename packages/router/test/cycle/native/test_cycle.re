@@ -146,7 +146,6 @@ let testRouteSearch = () => {
     },
     matches: [],
     layouts: [],
-    revision: "r",
   };
   Alcotest.check(
     Alcotest.string,
@@ -452,7 +451,10 @@ let runEngine =
       ~pathname,
       ~search="",
       ~kind=Router.Server.ServerEngine.Navigation,
-      ~navigation=None,
+      ~navigation=Some({
+                    Router.Server.ServerEngine.from: None,
+                    revision: Some("2.r"),
+                  }),
       (),
     ) =>
   Lwt_main.run(
@@ -464,8 +466,8 @@ let runEngine =
       ~fallback=RoutesRegistry.fallback,
       ~applicationStatus=RoutesRegistry.applicationStatus,
       ~diagnosticId=_ => "diagnostic-1",
-      ~revision=() => "revision-1",
       ~protocolVersion=2,
+      ~revision="r",
       {
         Router.Server.ServerEngine.pathname,
         search,
@@ -513,12 +515,6 @@ let testRscFullResponse = () => {
       "private, no-store",
       Router.Headers.toList(response.resolved.headers)
       |> List.assoc("Cache-Control"),
-    );
-    Alcotest.check(
-      Alcotest.string,
-      "revision",
-      "revision-1",
-      response.revision,
     );
     Alcotest.check(
       Alcotest.int,
@@ -670,7 +666,6 @@ let testEngineDecodeError = () => {
         },
         matches: response.matches,
         layouts: response.layouts,
-        revision: response.revision,
       };
     let probe =
       Attachments.ActiveRouteProbe.make(
@@ -680,7 +675,7 @@ let testEngineDecodeError = () => {
       Router.React.Provider.make(
         Router.React.Provider.makeProps(
           ~initial,
-          ~registryFingerprint=response.registry_fingerprint,
+          ~revision=response.revision,
           ~basePath=RoutesRegistry.basePath,
           ~metadata=React.null,
           ~children=probe,
@@ -854,28 +849,18 @@ let testApplicationErrorPolicy = () => {
   };
 };
 
-let registryFingerprint = () =>
-  "2." ++ Router.Server.EndpointRegistry.fingerprint(RoutesRegistry.registry);
-
-let navigationFacts = (~from, ~registry, ~baseRevision) =>
+let navigationFacts = (~from, ~revision) =>
   Some({
     Router.Server.ServerEngine.from: Some(from),
-    registry: Some(registry),
-    base_revision: Some(baseRevision),
+    revision: Some(revision),
   });
 
-let navigateFrom = from =>
-  navigationFacts(
-    ~from,
-    ~registry=registryFingerprint(),
-    ~baseRevision="base-1",
-  );
+let navigateFrom = from => navigationFacts(~from, ~revision="2.r");
 
 let revalidate =
   Some({
     Router.Server.ServerEngine.from: None,
-    registry: Some(registryFingerprint()),
-    base_revision: Some("base-1"),
+    revision: Some("2.r"),
   });
 
 let testPatchResponse = () => {
@@ -889,12 +874,6 @@ let testPatchResponse = () => {
     )
   ) {
   | Patch(response) =>
-    Alcotest.check(
-      Alcotest.string,
-      "base revision",
-      "base-1",
-      response.base_revision,
-    );
     Alcotest.check(
       Alcotest.string,
       "graft",
@@ -990,7 +969,7 @@ let checkPatchMatchesFull = (~from, ~to_, ~arrange, ~graft, ~above) => {
   let patchLayouts = Attachments.layouts();
   resetFixture();
   arrange();
-  ignore(expectFull(~to_, ~navigation=None));
+  ignore(expectFull(~to_, ~navigation=revalidate));
   Alcotest.check(
     Alcotest.list(Alcotest.string),
     "patch omits only the layouts above the graft",
@@ -1208,8 +1187,7 @@ let testRegistryMismatchReloadsBeforeLoaders = () => {
   let navigation =
     navigationFacts(
       ~from="/fixture/workspaces/7/notes/42",
-      ~registry="2.not-the-registry",
-      ~baseRevision="base-1",
+      ~revision="2.not-the-revision",
     );
   switch (
     runEngine(

@@ -699,7 +699,6 @@ let committed = (~search="", ~matches, pathname) =>
         matches,
       ),
     layouts: [],
-    revision: "",
   };
 
 let routeName =

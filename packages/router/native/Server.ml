@@ -83,9 +83,9 @@ let ssr_marker =
     [ React.JSX.String ("id", "id", "ssr-query-param"); React.JSX.Style [ ("display", "display", "none") ] ]
     []
 
-let committed ~canonical_url ~revision ~matches ~layouts : Types.Navigation.committed =
+let committed ~canonical_url ~matches ~layouts : Types.Navigation.committed =
   let pathname, search = Path.splitLocation canonical_url in
-  { location = { Types.Navigation.pathname; search; hash = ""; key = "server" }; revision; matches; layouts }
+  { location = { Types.Navigation.pathname; search; hash = ""; key = "server" }; matches; layouts }
 
 let scoped_element ~committed resolved =
   RouterReact.locationScope ~committed
@@ -96,10 +96,7 @@ let scoped_element ~committed resolved =
     ()
 
 let document_element server ?pageCacheCapacity ~document (response : (React.element, 'error) ServerEngine.full) =
-  let initial =
-    committed ~canonical_url:response.canonical_url ~revision:response.revision ~matches:response.matches
-      ~layouts:response.layouts
-  in
+  let initial = committed ~canonical_url:response.canonical_url ~matches:response.matches ~layouts:response.layouts in
   let head = metadataElement response.resolved.metadata in
   let root =
     match
@@ -115,18 +112,16 @@ let full_model (response : (React.element, 'error) ServerEngine.full) =
   let full : React.element Types.NavigationResponse.full =
     {
       protocolVersion = response.protocol_version;
-      registryFingerprint = response.registry_fingerprint;
+      revision = response.revision;
       canonicalUrl = response.canonical_url;
       status = RouterRuntime.Status.toInt response.resolved.status;
       matches = response.matches;
       layouts = response.layouts;
-      targetRevision = response.revision;
       metadata = metadataElement response.resolved.metadata;
       payload =
         scoped_element
           ~committed:
-            (committed ~canonical_url:response.canonical_url ~revision:response.revision ~matches:response.matches
-               ~layouts:response.layouts)
+            (committed ~canonical_url:response.canonical_url ~matches:response.matches ~layouts:response.layouts)
           response.resolved;
     }
   in
@@ -136,9 +131,7 @@ let patch_model (response : (React.element, 'error) ServerEngine.patch) =
   let patch : React.element Types.NavigationResponse.patch =
     {
       protocolVersion = response.protocol_version;
-      registryFingerprint = response.registry_fingerprint;
-      baseRevision = response.base_revision;
-      targetRevision = response.revision;
+      revision = response.revision;
       outlet = response.outlet;
       canonicalUrl = response.canonical_url;
       status = RouterRuntime.Status.toInt response.resolved.status;
@@ -148,16 +141,15 @@ let patch_model (response : (React.element, 'error) ServerEngine.patch) =
       payload =
         scoped_element
           ~committed:
-            (committed ~canonical_url:response.canonical_url ~revision:response.revision ~matches:response.matches
-               ~layouts:response.layouts)
+            (committed ~canonical_url:response.canonical_url ~matches:response.matches ~layouts:response.layouts)
           response.resolved;
     }
   in
   Types.NavigationResponse.patch_to_rsc RSC.Primitives.react_element_to_rsc patch |> RSC.to_model
 
-let redirect_model ~protocolVersion ~registryFingerprint destination =
+let redirect_model ~protocolVersion ~revision destination =
   let redirect : Types.NavigationResponse.redirect =
-    { protocolVersion; registryFingerprint; location = RouterRuntime.href destination; status = 200 }
+    { protocolVersion; revision; location = RouterRuntime.href destination; status = 200 }
   in
   Types.NavigationResponse.redirect_to_rsc redirect |> RSC.to_model
 
@@ -217,7 +209,7 @@ let unsafe_redirect_reply = { status = 500; headers = [ ("Vary", "Accept") ]; bo
 
 let reply server ~target ?pageCacheCapacity ~document ~kind outcome =
   let protocolVersion = Server.protocolVersion server in
-  let registryFingerprint = Server.fingerprint server in
+  let revision = Server.revision server in
   let redirect ~status destination =
     match ((kind : ServerEngine.requestKind), redirectLocation destination) with
     | _, None -> unsafe_redirect_reply
@@ -231,9 +223,9 @@ let reply server ~target ?pageCacheCapacity ~document ~kind outcome =
               ("Cache-Control", "private, no-store");
               ("Vary", "Accept, Router-Prefetch");
               ("Router-Response", "redirect");
-              ("Router-Registry", string_of_int protocolVersion ^ "." ^ registryFingerprint);
+              ("Router-Revision", string_of_int protocolVersion ^ "." ^ revision);
             ];
-          body = Model { location = target; model = redirect_model ~protocolVersion ~registryFingerprint destination };
+          body = Model { location = target; model = redirect_model ~protocolVersion ~revision destination };
         }
   in
   match (outcome : (React.element, 'error) ServerEngine.outcome) with
@@ -267,7 +259,7 @@ let reply server ~target ?pageCacheCapacity ~document ~kind outcome =
       in
       { status; headers; body }
 
-let form_failure_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context
+let form_failure_reply server ~diagnosticId ~target ?pageCacheCapacity ~document ~context
     (request : ServerEngine.request) actionError =
   Lwt.map
     (fun (outcome : (React.element, 'error) ServerEngine.outcome) ->
@@ -275,10 +267,9 @@ let form_failure_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity
       | Redirect destination | PermanentRedirect destination -> (
           match redirectLocation destination with Some location -> see_other location | None -> unsafe_redirect_reply)
       | outcome -> reply server ~target ?pageCacheCapacity ~document ~kind:Document outcome)
-    (Server.run server ~diagnosticId ?revision ~actionError ~context
-       { request with kind = Document; navigation = None })
+    (Server.run server ~diagnosticId ~actionError ~context { request with kind = Document; navigation = None })
 
-let form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context
+let form_action_reply server ~diagnosticId ~target ?pageCacheCapacity ~document ~context
     (request : ServerEngine.request) action =
   match action with
   | Completed ->
@@ -290,14 +281,12 @@ let form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity 
       Lwt.return
         (match redirectLocation destination with Some location -> see_other location | None -> unsafe_redirect_reply)
   | Failed exception_ ->
-      form_failure_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context request
+      form_failure_reply server ~diagnosticId ~target ?pageCacheCapacity ~document ~context request
         (RouterRuntime.Error.Internal { diagnosticId = diagnosticId exception_ })
 
-let formActionReply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context (request : request)
-    action =
+let formActionReply server ~diagnosticId ~target ?pageCacheCapacity ~document ~context (request : request) action =
   requestScope (fun () ->
-      form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context request.engine
-        action)
+      form_action_reply server ~diagnosticId ~target ?pageCacheCapacity ~document ~context request.engine action)
 
 let header headers name =
   List.find_map
@@ -318,12 +307,7 @@ let parseRequest ~target ~headers =
             hash = "";
             kind = Navigation;
             navigation =
-              Some
-                {
-                  from = header headers "router-navigation-from";
-                  registry = header headers "router-registry";
-                  base_revision = header headers "router-base-revision";
-                };
+              Some { from = header headers "router-navigation-from"; revision = header headers "router-revision" };
           };
         prefetch = Option.bind (header headers "router-prefetch") RouterRuntime.PrefetchLevel.fromString;
       }
@@ -331,8 +315,8 @@ let parseRequest ~target ~headers =
 
 let defaultAllow = [ "GET"; "HEAD"; "OPTIONS" ]
 
-let handle server ~diagnosticId ?revision ?pageCacheCapacity ~document ?(allow = defaultAllow) ~context ~method_ ~target
-    ~headers () =
+let handle server ~diagnosticId ?pageCacheCapacity ~document ?(allow = defaultAllow) ~context ~method_ ~target ~headers
+    () =
   match methodReply ~allow method_ with
   | Some reply -> Lwt.return reply
   | None ->
@@ -342,7 +326,7 @@ let handle server ~diagnosticId ?revision ?pageCacheCapacity ~document ?(allow =
         (fun outcome ->
           let reply = reply server ~target ?pageCacheCapacity ~document ~kind:engine.kind outcome in
           if String.equal method_ "HEAD" then { reply with body = Empty } else reply)
-        (Server.run server ~diagnosticId ?revision ?prefetch ~context:(context ()) engine)
+        (Server.run server ~diagnosticId ?prefetch ~context:(context ()) engine)
 
 type response = { status : int; headers : (string * string) list; body : ((string -> unit Lwt.t) -> unit Lwt.t) option }
 
@@ -464,20 +448,20 @@ let render_with_signals ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~diagno
             (rerun (RouterRuntime.Error.Internal { diagnosticId = diagnosticId exn }))
             (fun reply -> Lwt.bind (render reply) commit)))
 
-let serve server ~diagnosticId ?revision ?pageCacheCapacity ~document ?(allow = defaultAllow) ?env ?timeout ?skipRoot
+let serve server ~diagnosticId ?pageCacheCapacity ~document ?(allow = defaultAllow) ?env ?timeout ?skipRoot
     ?bootstrapModules ?nonce ~context ~method_ ~target ~headers () =
   match methodReply ~allow method_ with
   | Some reply -> Lwt.return (response reply)
   | None when String.equal method_ "HEAD" ->
       Lwt.map response
-        (handle server ~diagnosticId ?revision ?pageCacheCapacity ~document ~allow ~context ~method_ ~target ~headers ())
+        (handle server ~diagnosticId ?pageCacheCapacity ~document ~allow ~context ~method_ ~target ~headers ())
   | None ->
       let { engine; prefetch } = parseRequest ~target ~headers in
       requestScope @@ fun () ->
       let context = context () in
       let reply_to outcome = reply server ~target ?pageCacheCapacity ~document ~kind:engine.kind outcome in
       let run ?actionError () =
-        Lwt.map reply_to (Server.run server ~diagnosticId ?revision ?prefetch ?actionError ~context engine)
+        Lwt.map reply_to (Server.run server ~diagnosticId ?prefetch ?actionError ~context engine)
       in
       render_with_signals ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~diagnosticId
         ~rerun:(fun actionError -> run ~actionError ())
@@ -485,18 +469,18 @@ let serve server ~diagnosticId ?revision ?pageCacheCapacity ~document ?(allow = 
           reply_to (if permanent then ServerEngine.PermanentRedirect destination else ServerEngine.Redirect destination))
         (run ())
 
-let serveFormAction server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ?env ?timeout ?skipRoot
-    ?bootstrapModules ?nonce ~context (request : request) action =
+let serveFormAction server ~diagnosticId ~target ?pageCacheCapacity ~document ?env ?timeout ?skipRoot ?bootstrapModules
+    ?nonce ~context (request : request) action =
   let request = request.engine in
   requestScope @@ fun () ->
   render_with_signals ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~diagnosticId
-    ~rerun:(form_failure_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context request)
+    ~rerun:(form_failure_reply server ~diagnosticId ~target ?pageCacheCapacity ~document ~context request)
     ~redirect:(fun ~permanent:_ destination ->
       match redirectLocation destination with Some location -> see_other location | None -> unsafe_redirect_reply)
-    (form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context request action)
+    (form_action_reply server ~diagnosticId ~target ?pageCacheCapacity ~document ~context request action)
 
-let run server ~diagnosticId ?revision ?actionError ~context (request : request) =
-  Server.run server ~diagnosticId ?revision ?prefetch:request.prefetch ?actionError ~context request.engine
+let run server ~diagnosticId ?actionError ~context (request : request) =
+  Server.run server ~diagnosticId ?prefetch:request.prefetch ?actionError ~context request.engine
 
 type ('view, 'error, 'context) t = ('view, 'error, 'context) Server.t
 type ('view, 'error) outcome = ('view, 'error) ServerEngine.outcome
@@ -504,7 +488,8 @@ type ('view, 'error) outcome = ('view, 'error) ServerEngine.outcome
 let make = Server.make
 let basePath = Server.basePath
 let protocolVersion = Server.protocolVersion
-let fingerprint = Server.fingerprint
+let revision = Server.revision
+let withRevision = Server.withRevision
 let routes = Server.routes
 let statusOfError = statusOfError
 let redirectLocation = redirectLocation

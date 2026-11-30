@@ -35,15 +35,14 @@ module Navigation: {
 
   type state = Types.Navigation.state;
 
-  type commitError = Types.Navigation.commitError = | Canceled | StaleRevision;
+  type commitError = Types.Navigation.commitError = | Canceled;
 
   let make: committed => state;
   let committed: state => committed;
   let status: state => status;
   let start: (state, ~to_: location, ~action: historyAction) => (state, int);
   let commit:
-    (state, ~requestId: int, ~baseRevision: string, ~next: committed) =>
-    result(state, commitError);
+    (state, ~requestId: int, ~next: committed) => result(state, commitError);
   let isActive: (state, ~requestId: int) => bool;
   let fail: (state, ~requestId: int, ~message: string) => state;
   let searchOnly:
@@ -131,12 +130,11 @@ module NavigationResponse: {
   type full('payload) =
     Types.NavigationResponse.full('payload) = {
       protocolVersion: int,
-      registryFingerprint: string,
+      revision: string,
       canonicalUrl: string,
       status: int,
       matches: list(RouterRuntime.Navigation.matched),
       layouts: list(RouterRuntime.Navigation.layout),
-      targetRevision: string,
       metadata: 'payload,
       payload: 'payload,
     };
@@ -145,9 +143,7 @@ module NavigationResponse: {
   type patch('payload) =
     Types.NavigationResponse.patch('payload) = {
       protocolVersion: int,
-      registryFingerprint: string,
-      baseRevision: string,
-      targetRevision: string,
+      revision: string,
       outlet: string,
       canonicalUrl: string,
       status: int,
@@ -161,7 +157,7 @@ module NavigationResponse: {
   type redirect =
     Types.NavigationResponse.redirect = {
       protocolVersion: int,
-      registryFingerprint: string,
+      revision: string,
       location: string,
       status: int,
     };
@@ -176,7 +172,6 @@ module NavigationResponse: {
   type facts =
     Types.NavigationResponse.facts = {
       requestId: int,
-      baseRevision: string,
       status: int,
       contentType: option(string),
       kind,
@@ -185,19 +180,17 @@ module NavigationResponse: {
   type validated('payload) =
     Types.NavigationResponse.validated('payload) = {
       requestId: int,
-      baseRevision: string,
       response: t('payload),
     };
 
   type validationError =
     Types.NavigationResponse.validationError =
       | CanceledResponse
-      | StaleResponse
       | InvalidHttpStatus(int)
       | InvalidContentType(option(string))
       | ResponseKindMismatch
       | ProtocolVersionMismatch
-      | RegistryFingerprintMismatch
+      | RevisionMismatch
       | CanonicalUrlRejected(string);
 
   let kindOfString: string => option(kind);
@@ -205,9 +198,8 @@ module NavigationResponse: {
   let validate:
     (
       ~expectedProtocolVersion: int,
-      ~expectedRegistryFingerprint: string,
+      ~expectedRevision: string,
       ~activeRequestId: int,
-      ~committedRevision: string,
       ~canonicalUrlAllowed: string => bool,
       facts,
       t('payload)

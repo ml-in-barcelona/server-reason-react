@@ -96,12 +96,10 @@ type outcome =
 let validationOutcome = error =>
   switch (error) {
   | Response.CanceledResponse => Ignore
-  | Response.StaleResponse =>
-    DocumentLoad("navigation response has a stale base revision")
   | Response.ProtocolVersionMismatch =>
     DocumentLoad("navigation protocol version does not match")
-  | Response.RegistryFingerprintMismatch =>
-    DocumentLoad("route registry fingerprint does not match")
+  | Response.RevisionMismatch =>
+    DocumentLoad("server revision does not match")
   | Response.InvalidHttpStatus(_) =>
     Fail("navigation response has an invalid HTTP status")
   | Response.InvalidContentType(_) =>
