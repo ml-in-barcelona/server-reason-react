@@ -978,51 +978,6 @@ expect(
   searchKey("?flag", "/app/notes?flag="),
 );
 
-let mutableAnchor: (string, Js.Nullable.t(string)) => Links.anchor = [%mel.raw
-  {|(href, current) => {
-  const attributes = { href };
-  if (current !== null) attributes["aria-current"] = current;
-  return {
-    getAttribute: (name) => (name in attributes ? attributes[name] : null),
-    hasAttribute: (name) => name in attributes,
-    setAttribute: (name, value) => { attributes[name] = value; },
-    removeAttribute: (name) => { delete attributes[name]; },
-  };
-}|}
-];
-let ariaCurrentOf: Links.anchor => Js.Nullable.t(string) = [%mel.raw
-  {|(anchor) => anchor.getAttribute("aria-current")|}
-];
-let layoutNotes =
-  mutableAnchor("/app/notes?q=a%20b&b=1", Js.Nullable.return("page"));
-let layoutTeams = mutableAnchor("/app/teams", Js.Nullable.null);
-let markAt = (pathname, search) =>
-  Links.markCurrentLinks(
-    ~location={
-      pathname,
-      search,
-      hash: "",
-      key: "k",
-    },
-    [|layoutNotes, layoutTeams|],
-  );
-markAt("/app/teams", "");
-expect(
-  "a layout link kept aria-current after a navigation away",
-  ariaCurrentOf(layoutNotes) == Js.Nullable.null,
-);
-expect(
-  "a layout link did not get aria-current after a navigation to it",
-  ariaCurrentOf(layoutTeams) == Js.Nullable.return("page"),
-);
-markAt("/app/notes", "?b=1&q=a+b");
-markAt("/app/notes", "?b=2");
-expect(
-  "a layout link kept aria-current after a search update",
-  ariaCurrentOf(layoutNotes) == Js.Nullable.null
-  && ariaCurrentOf(layoutTeams) == Js.Nullable.null,
-);
-
 let hashOnly =
     (~action=RouterRuntime.Navigation.Push, ~revalidate=false, href) =>
   Location.hashOnlyTarget(
@@ -1201,10 +1156,30 @@ expect(
   == Stay,
 );
 expect(
-  "a content navigation that keeps its scroll ignored the fragment",
+  "a content navigation that keeps its scroll followed the fragment",
   Scroll.scrollFor(
     ~resetScroll=false,
     ~kind=Generated.Navigation.Content,
+    ~saved=None,
+    "#details",
+  )
+  == Stay,
+);
+expect(
+  "a saved position did not win over keeping the scroll",
+  Scroll.scrollFor(
+    ~resetScroll=false,
+    ~kind=Generated.Navigation.Content,
+    ~saved=Some((0.0, 9.0)),
+    "#details",
+  )
+  == ScrollTo(0.0, 9.0),
+);
+expect(
+  "a hash-only navigation did not scroll to the fragment",
+  Scroll.scrollFor(
+    ~resetScroll=true,
+    ~kind=Generated.Navigation.HashOnly,
     ~saved=None,
     "#details",
   )
@@ -1630,9 +1605,14 @@ let removeViewTransitions: unit => unit = [%mel.raw
 let transitions = installViewTransitions();
 let viewTransition = ViewTransition.make();
 let applied = ref([]);
+let updated = ref([]);
 let apply = (~direction, name) =>
-  ViewTransition.run(viewTransition, ~enabled=true, ~direction, () =>
-    applied := [name, ...applied^]
+  ViewTransition.run(
+    viewTransition,
+    ~enabled=true,
+    ~direction,
+    ~updated=() => updated := [name, ...updated^],
+    () => applied := [name, ...applied^],
   );
 apply(~direction=Push, "first");
 expect(
@@ -1645,15 +1625,29 @@ expect(
   "the newer direction was not set",
   navAttribute() == Js.Nullable.return("back"),
 );
+expect(
+  "a transition reported its update before the browser ran it",
+  updated^ == [],
+);
 runUpdate(transitions, 0);
 runUpdate(transitions, 1);
 expect("a stale transition applied its update", applied^ == ["second"]);
-ViewTransition.run(viewTransition, ~enabled=false, ~direction=Push, () =>
-  applied := ["disabled", ...applied^]
+expect(
+  "a transition did not report its update once the browser ran it",
+  updated^ == ["second", "first"],
+);
+ViewTransition.run(
+  viewTransition,
+  ~enabled=false,
+  ~direction=Push,
+  ~updated=() => updated := ["disabled", ...updated^],
+  () => applied := ["disabled", ...applied^],
 );
 expect(
   "a disabled transition did not apply its update at once",
-  applied^ == ["disabled", "second"] && Array.length(transitions) == 2,
+  applied^ == ["disabled", "second"]
+  && updated^ == ["disabled", "second", "first"]
+  && Array.length(transitions) == 2,
 );
 apply(~direction=Forward, "third");
 finishTransition(transitions, 1);
@@ -1718,20 +1712,7 @@ switch (
   failwith("JS isCurrent answers differ: " ++ String.concat(", ", names))
 };
 
-switch (
-  SearchKeyCases.activeFailures((~prefix, ~pathname, href) =>
-    Links.linkMatches(
-      ~rule=prefix ? "subtree" : "route",
-      ~location={
-        pathname,
-        search: "",
-        hash: "",
-        key: "k",
-      },
-      href,
-    )
-  )
-) {
+switch (SearchKeyCases.activeFailures(SearchKey.isActive)) {
 | [] => ()
 | names =>
   failwith("JS isActive answers differ: " ++ String.concat(", ", names))
@@ -1787,4 +1768,110 @@ expect(
   "a shallow pop to a readable search went to the server",
   Location.popKind(~search="?text=a+b", Generated.Navigation.Shallow)
   == Generated.Navigation.Shallow,
+);
+
+let searchUpdate =
+    (
+      ~committed="?view=v1",
+      ~pending=None,
+      ~pushedThisTick=false,
+      ~shallowKeys=["panel"],
+      ~history=RouterRuntime.Navigation.Push,
+      next,
+    ) =>
+  Location.searchUpdate(
+    ~committed,
+    ~pending,
+    ~pushedThisTick,
+    ~shallowKeys,
+    ~history,
+    next,
+  );
+expect(
+  "a search update that changes only shallow keys asked the server",
+  searchUpdate([("panel", ["p1"]), ("view", ["v1"])])
+  == Location.SearchShallow(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update that changes a key without shallow did not ask the server",
+  searchUpdate([("view", ["v2"])])
+  == Location.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update that changes shallow and other keys did not ask the server",
+  searchUpdate([("panel", ["p1"]), ("view", ["v2"])])
+  == Location.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update without shallow keys stayed on the client",
+  searchUpdate(~shallowKeys=[], [("panel", ["p1"]), ("view", ["v1"])])
+  == Location.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update that removes a key without shallow stayed on the client",
+  searchUpdate([]) == Location.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a search update to the committed values was not unchanged",
+  searchUpdate(~committed="?view=a+b", [("view", ["a b"])])
+  == Location.SearchUnchanged,
+);
+expect(
+  "a replace search update became a push",
+  searchUpdate(
+    ~history=RouterRuntime.Navigation.Replace,
+    [("view", ["v2"])],
+  )
+  == Location.SearchServer(RouterRuntime.Navigation.Replace),
+);
+expect(
+  "a second push in a task did not replace the entry the first pushed",
+  searchUpdate(~pushedThisTick=true, [("view", ["v2"])])
+  == Location.SearchServer(RouterRuntime.Navigation.Replace)
+  && searchUpdate(
+       ~pushedThisTick=true,
+       [("panel", ["p1"]), ("view", ["v1"])],
+     )
+  == Location.SearchShallow(RouterRuntime.Navigation.Replace),
+);
+expect(
+  "an update during a pushing search navigation did not push",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    ~history=RouterRuntime.Navigation.Replace,
+    [("view", ["v3"])],
+  )
+  == Location.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "a shallow change on top of a pending search navigation stayed on the client",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    [("panel", ["p1"]), ("view", ["v2"])],
+  )
+  == Location.SearchServer(RouterRuntime.Navigation.Push),
+);
+expect(
+  "an update to the pending search did not keep the pending navigation",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    [("view", ["v2"])],
+  )
+  == Location.SearchPending,
+);
+expect(
+  "an update back to the committed search did not cancel the pending navigation",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Push)),
+    [("view", ["v1"])],
+  )
+  == Location.SearchCancel,
+);
+expect(
+  "a shallow update back from a pending search navigation asked the server",
+  searchUpdate(
+    ~pending=Some(("?view=v2", RouterRuntime.Navigation.Replace)),
+    [("panel", ["p1"]), ("view", ["v1"])],
+  )
+  == Location.SearchShallow(RouterRuntime.Navigation.Push),
 );

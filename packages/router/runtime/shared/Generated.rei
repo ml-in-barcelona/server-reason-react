@@ -13,8 +13,8 @@ let destinationFromPattern:
 
 /** The URL keys of the search parameters declared [~shallow=true] on the
     route [destination] points to. A [navigate] to the committed path that
-    changes only these keys updates the URL without a request, like
-    [updateSearch]. Other destinations have none. */
+    changes only these keys updates the URL without a request, like a search
+    update that changes only these keys. Other destinations have none. */
 let shallowSearch: RouterRuntime.destination => list(string);
 
 /** Sets the shallow search keys. Generated destinations call it with the

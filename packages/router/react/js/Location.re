@@ -182,3 +182,37 @@ let shallowSearchTarget =
     && SearchKey.isActive(~prefix=false, ~pathname=location.pathname, href)
       ? Some((Search.toString(next), hashOf(href))) : None;
   };
+
+type searchUpdate =
+  | SearchUnchanged
+  | SearchPending
+  | SearchCancel
+  | SearchShallow(Types.Navigation.historyAction)
+  | SearchServer(Types.Navigation.historyAction);
+
+let searchUpdate =
+    (
+      ~committed,
+      ~pending,
+      ~pushedThisTick,
+      ~shallowKeys,
+      ~history: Types.Navigation.historyAction,
+      next,
+    ) => {
+  let action =
+    switch (pending, history) {
+    | (Some((_, Types.Navigation.Push)), _) => Types.Navigation.Push
+    | (_, Types.Navigation.Push) when pushedThisTick => Types.Navigation.Replace
+    | _ => history
+    };
+  switch (pending) {
+  | Some((search, _)) when Search.unchanged(~current=search, ~next) =>
+    SearchPending
+  | _ when Search.unchanged(~current=committed, ~next) =>
+    Option.is_some(pending) ? SearchCancel : SearchUnchanged
+  | _ =>
+    changedSearchKeys(~current=Search.valuesFromString(committed), ~next)
+    |> List.for_all(key => List.mem(key, shallowKeys))
+      ? SearchShallow(action) : SearchServer(action)
+  };
+};

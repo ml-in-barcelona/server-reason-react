@@ -712,14 +712,16 @@ let routeName =
 module RouteProbe = {
   [@react.component]
   let make = () => {
+    let { Routes.route, matches, activeSearch, location, _ } =
+      Routes.useRoute();
     let route =
-      switch (Routes.useRoute()) {
+      switch (route) {
       | Some(route) => routeName(route)
       | None => "none"
       };
-    let matches = Routes.useMatches() |> List.map(routeName);
+    let matches = matches |> List.map(routeName);
     let active =
-      switch (Routes.useActiveSearch()) {
+      switch (activeSearch) {
       | Some(Routes.ActiveSearch.Note(search)) =>
         "Note tab=" ++ Option.value(search.tab, ~default="-")
       | Some(Routes.ActiveSearch.Inspector(search)) =>
@@ -732,7 +734,6 @@ module RouteProbe = {
       | (Some(search), _) => search.target
       | (None, _) => "missing"
       };
-    let location = Routes.useLocation();
     React.string(
       String.concat(
         "|",

@@ -28,12 +28,20 @@ let scalarHref = value =>
   Routes.Scalar.href(~scalarId=ScalarId.make(value), ());
 
 let useGeneratedClientHooks = () => {
-  let ({ Routes.page, searchText: _ }, updateSearch) = Routes.useSearch();
-  let route = Routes.useRoute();
+  let {
+    Routes.route,
+    search: { page, searchText: _ },
+    updateSearch,
+    updateHash,
+    _,
+  } =
+    Routes.useRoute();
   let updateResult =
-    updateSearch({
-      page: page + 1,
-      searchText: None,
-    });
-  (route, updateResult, Routes.useUpdateHash());
+    updateSearch(_ =>
+      {
+        page: page + 1,
+        searchText: None,
+      }
+    );
+  (route, updateResult, updateHash);
 };

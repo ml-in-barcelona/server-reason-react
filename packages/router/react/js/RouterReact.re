@@ -16,17 +16,19 @@ type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
+    ~shallow: list(string)=?,
     ~history: Navigation.historyAction=?,
     unit
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateSearchWith =
   (
     ~owned: list(string),
+    ~shallow: list(string)=?,
     ~history: Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateHash =
   (~hash: string, ~history: Navigation.historyAction=?, unit) =>
   navigationResult;
@@ -54,19 +56,26 @@ type invalidation =
   | All
   | Prefix(RouterRuntime.destination);
 
-type activeWhen =
-  | Url
-  | Route
-  | Subtree;
+let sameUrl = (location: Navigation.location, destination) =>
+  SearchKey.isCurrent(
+    ~pathname=location.pathname,
+    ~search=location.search,
+    RouterRuntime.href(destination),
+  );
 
-let activeRule =
-  fun
-  | Url => ""
-  | Route => "route"
-  | Subtree => "subtree";
+let samePath = (location: Navigation.location, destination) =>
+  SearchKey.isActive(
+    ~prefix=false,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
 
-let isActive = (~activeWhen, ~location, href) =>
-  Links.linkMatches(~rule=activeRule(activeWhen), ~location, href);
+let underPath = (location: Navigation.location, destination) =>
+  SearchKey.isActive(
+    ~prefix=true,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
 
 let pendingTarget = status =>
   switch (status) {
@@ -74,6 +83,18 @@ let pendingTarget = status =>
   | Navigation.Idle
   | Navigation.Failed(_) => None
   };
+
+type route = {
+  location: Navigation.location,
+  matches: list(Navigation.matched),
+  status: Navigation.status,
+  pending: option(Navigation.location),
+  search: list((string, list(string))),
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 
 type contextValue = {
   navigate,
@@ -113,6 +134,17 @@ type pendingCommit = {
 type activeRequest = {
   requestId: int,
   abort: unit => unit,
+};
+
+type searchRequest =
+  | Started(int)
+  | Held(int);
+
+type searchNavigation = {
+  search: string,
+  action: Navigation.historyAction,
+  mutable request: searchRequest,
+  result: Js.Promise.t(navigationResult),
 };
 
 type options = {
@@ -561,36 +593,6 @@ module Provider = {
         };
       commitLocation(~kind=Navigation.Shallow, ~action, location);
     };
-    let updateSearch = (~owned, ~values, ~history=Navigation.Replace, ()) => {
-      let current = Navigation.committed(modelRef.current.navigationState);
-      let nextValues =
-        Types.Search.update(
-          ~owned,
-          ~values,
-          Search.valuesFromString(current.location.search),
-        );
-      let search = Search.toString(nextValues);
-      if (Search.unchanged(~current=current.location.search, ~next=nextValues)) {
-        Navigation.Result.Committed(current);
-      } else {
-        commitSearch(
-          ~action=history,
-          {
-            ...current.location,
-            search,
-          },
-        );
-      };
-    };
-    let updateSearchWith = (~owned, ~history=Navigation.Replace, update) => {
-      let current = Navigation.committed(modelRef.current.navigationState);
-      updateSearch(
-        ~owned,
-        ~values=update(Search.valuesFromString(current.location.search)),
-        ~history,
-        (),
-      );
-    };
     let updateHash = (~hash, ~history=Navigation.Replace, ()) => {
       let current = Navigation.committed(modelRef.current.navigationState);
       let hash =
@@ -781,11 +783,19 @@ module Provider = {
               && ViewTransition.supported()
               && !ViewTransition.reducedMotion()) {
             finish();
-            ViewTransition.run(viewTransition, ~enabled=true, ~direction, () =>
-              ReactDOM.flushSync(() => setModel(_ => modelRef.current))
-            );
-            Js.Promise.resolve(
-              Navigation.Result.Committed(prepared.committed),
+            Js.Promise.make((~resolve, ~reject as _) =>
+              ViewTransition.run(
+                viewTransition,
+                ~enabled=true,
+                ~direction,
+                ~updated=
+                  () =>
+                    resolve(.
+                      Navigation.Result.Committed(prepared.committed),
+                    ),
+                () =>
+                  ReactDOM.flushSync(() => setModel(_ => modelRef.current)),
+              )
             );
           } else {
             Js.Promise.make((~resolve, ~reject as _) => {
@@ -1065,6 +1075,152 @@ module Provider = {
     let guardedNavigate = (~action, ~revalidate, ~resetScroll=true, target) =>
       guarded(~action, ~target, () =>
         navigateTarget(~action, ~revalidate, ~resetScroll, target)
+      );
+    let searchNavigation = React.useRef(None);
+    let pendingSearch = () =>
+      switch (searchNavigation.current) {
+      | Some({ request: Started(requestId), _ } as pending)
+          when
+            Navigation.isActive(modelRef.current.navigationState, ~requestId) =>
+        Some(pending)
+      | Some({ request: Held(id), _ } as pending)
+          when
+            Option.fold(
+              ~none=false,
+              ~some=(held: Blocker.request) => held.id == id,
+              blockers.pending,
+            ) =>
+        Some(pending)
+      | Some(_)
+      | None => None
+      };
+    let searchBase = () =>
+      switch (pendingSearch()) {
+      | Some(pending) => pending.search
+      | None =>
+        Navigation.committed(modelRef.current.navigationState).location.search
+      };
+    let updateSearch =
+        (~owned, ~values, ~shallow=[], ~history=Navigation.Replace, ()) => {
+      let current = Navigation.committed(modelRef.current.navigationState);
+      let pending = pendingSearch();
+      let next =
+        Types.Search.update(
+          ~owned,
+          ~values,
+          Search.valuesFromString(searchBase()),
+        );
+      let search = Search.toString(next);
+      switch (
+        Location.searchUpdate(
+          ~committed=current.location.search,
+          ~pending=
+            Option.map(
+              (pending: searchNavigation) =>
+                (pending.search, pending.action),
+              pending,
+            ),
+          ~pushedThisTick=searchPushedThisTick.current,
+          ~shallowKeys=shallow,
+          ~history,
+          next,
+        ),
+        pending,
+      ) {
+      | (Location.SearchPending, Some(pending)) => pending.result
+      | (Location.SearchCancel, Some(pending)) =>
+        searchNavigation.current = None;
+        switch (pending.request) {
+        | Held(id) => Blocker.cancel(blockers, id)
+        | Started(_) =>
+          let _ =
+            commitLocation(
+              ~kind=Navigation.Shallow,
+              ~action=Navigation.Replace,
+              current.location,
+            );
+          ();
+        };
+        Js.Promise.resolve(Navigation.Result.Committed(current));
+      | (Location.SearchPending | Location.SearchCancel, None)
+      | (Location.SearchUnchanged, _) =>
+        Js.Promise.resolve(Navigation.Result.Committed(current))
+      | (Location.SearchShallow(action), pending) =>
+        searchNavigation.current = None;
+        switch (pending) {
+        | Some({ request: Held(id), _ }) => Blocker.cancel(blockers, id)
+        | Some({ request: Started(_), _ })
+        | None => ()
+        };
+        Js.Promise.resolve(
+          commitSearch(
+            ~action,
+            {
+              ...current.location,
+              search,
+            },
+          ),
+        );
+      | (Location.SearchServer(action), _) =>
+        let target =
+          current.location.pathname ++ search ++ current.location.hash;
+        let started = ref(None);
+        let navigation = ref(None);
+        let result =
+          guarded(
+            ~action,
+            ~target,
+            () => {
+              let result =
+                navigateTarget(
+                  ~action,
+                  ~revalidate=false,
+                  ~resetScroll=false,
+                  target,
+                );
+              switch (Navigation.status(modelRef.current.navigationState)) {
+              | Navigation.Loading(active) =>
+                started := Some(active.requestId);
+                Option.iter(
+                  (navigation: searchNavigation) =>
+                    navigation.request = Started(active.requestId),
+                  navigation^,
+                );
+              | Navigation.Idle
+              | Navigation.Failed(_) => ()
+              };
+              result;
+            },
+          );
+        let request =
+          switch (started^, blockers.pending) {
+          | (Some(requestId), _) => Some(Started(requestId))
+          | (None, Some(held)) => Some(Held(held.id))
+          | (None, None) => None
+          };
+        navigation :=
+          Option.map(
+            request =>
+              {
+                search,
+                action,
+                request,
+                result,
+              },
+            request,
+          );
+        searchNavigation.current = navigation^;
+        result;
+      };
+    };
+    let updateSearchWith =
+        (~owned, ~shallow=[], ~history=Navigation.Replace, update) =>
+      updateSearch(
+        ~owned,
+        ~values=update(Search.valuesFromString(searchBase())),
+        ~shallow,
+        ~history,
+        (),
       );
     let navigateUrl =
         (~action, ~revalidate, ~resetScroll=true, ~shallowKeys=[], target) => {
@@ -1587,26 +1743,6 @@ module Provider = {
       },
       [|model.navigationState|],
     );
-    React.useLayoutEffect1(
-      () => {
-        Links.markCurrentLinks(
-          ~location=Navigation.committed(model.navigationState).location,
-          Links.routerLinks(),
-        );
-        None;
-      },
-      [|Navigation.committed(model.navigationState)|],
-    );
-    React.useLayoutEffect1(
-      () => {
-        Links.markPendingLinks(
-          ~target=pendingTarget(Navigation.status(model.navigationState)),
-          Links.routerLinks(),
-        );
-        None;
-      },
-      [|Navigation.status(model.navigationState)|],
-    );
     let latest =
       React.useRef({
         navigate,
@@ -1634,10 +1770,21 @@ module Provider = {
               destination,
             ),
           invalidate: invalidation => latest.current.invalidate(invalidation),
-          updateSearch: (~owned, ~values, ~history=?, ()) =>
-            latest.current.updateSearch(~owned, ~values, ~history?, ()),
-          updateSearchWith: (~owned, ~history=?, update) =>
-            latest.current.updateSearchWith(~owned, ~history?, update),
+          updateSearch: (~owned, ~values, ~shallow=?, ~history=?, ()) =>
+            latest.current.updateSearch(
+              ~owned,
+              ~values,
+              ~shallow?,
+              ~history?,
+              (),
+            ),
+          updateSearchWith: (~owned, ~shallow=?, ~history=?, update) =>
+            latest.current.updateSearchWith(
+              ~owned,
+              ~shallow?,
+              ~history?,
+              update,
+            ),
           updateHash: (~hash, ~history=?, ()) =>
             latest.current.updateHash(~hash, ~history?, ()),
         }
@@ -1678,55 +1825,28 @@ let useContextValue = () =>
   | None => invalid_arg("router hooks require an ancestor Router.Provider")
   };
 
-let useNavigation = () => {
+let useRoute = () => {
   let value = useContextValue();
-  (value.navigate, value.navigation);
+  React.useMemo1(
+    () =>
+      {
+        location: value.committed.location,
+        matches: value.committed.matches,
+        status: value.navigation,
+        pending: pendingTarget(value.navigation),
+        search: value.search,
+        navigate: value.navigate,
+        updateSearch: value.updateSearch,
+        updateSearchWith: value.updateSearchWith,
+        updateHash: value.updateHash,
+      },
+    [|value|],
+  );
 };
-
-let useCurrentRoute = () => {
-  let value = useContextValue();
-  switch (List.rev(value.committed.matches)) {
-  | [{ routeId, parameters }, ..._] => Some((routeId, parameters))
-  | [] => None
-  };
-};
-
-let useSearch = () => {
-  let value = useContextValue();
-  (value.search, value.updateSearch);
-};
-
-let useUpdateSearchWith = () => useContextValue().updateSearchWith;
-
-let useUpdateHash = () => useContextValue().updateHash;
-
-let useLocation = () => useContextValue().committed.location;
-
-let useMatches = () => useContextValue().committed.matches;
 
 let locationScope = (~committed as _, ~children, ()) => children;
 
 let useInvalidate = () => useContextValue().invalidate;
-
-let useIsCurrent = destination =>
-  Location.isCurrent(
-    ~location=useLocation(),
-    RouterRuntime.href(destination),
-  );
-
-let useIsActive = (~activeWhen=Route, destination) =>
-  isActive(
-    ~activeWhen,
-    ~location=useLocation(),
-    RouterRuntime.href(destination),
-  );
-
-let useIsPending = (~activeWhen=Route, destination) =>
-  switch (pendingTarget(useContextValue().navigation)) {
-  | Some(location) =>
-    isActive(~activeWhen, ~location, RouterRuntime.href(destination))
-  | None => false
-  };
 
 let useBlocker = shouldBlock => {
   let value = useContextValue();
@@ -1797,8 +1917,7 @@ module Link = {
         ~className=?,
         ~target=?,
         ~download=?,
-        ~ariaCurrent=?,
-        ~activeWhen=Url,
+        ~isActive=false,
         ~id=?,
         ~title=?,
         ~rel=?,
@@ -1834,14 +1953,7 @@ module Link = {
       | RouterRuntime.PrefetchLevel.Intent => None
       | level => Some(RouterRuntime.PrefetchLevel.toString(level))
       };
-    let explicitAriaCurrent = ariaCurrent;
-    let ariaCurrent =
-      switch (ariaCurrent) {
-      | Some(_) => ariaCurrent
-      | None =>
-        isActive(~activeWhen, ~location=value.committed.location, href)
-          ? Some("page") : None
-      };
+    let ariaCurrent = isActive ? Some("page") : None;
     let onClick = event => {
       Option.iter(handler => handler(event), userOnClick);
       let plainClick =
@@ -1895,9 +2007,6 @@ module Link = {
       level => Js.Dict.set(extra, "data-router-prefetch", level),
       dataRouterPrefetch,
     );
-    if (Option.is_none(explicitAriaCurrent)) {
-      Js.Dict.set(extra, Links.routerLinkAttribute, activeRule(activeWhen));
-    };
     Js.Array.length(Js.Dict.keys(extra)) == 0
       ? link : React.cloneElement(link, extra);
   };

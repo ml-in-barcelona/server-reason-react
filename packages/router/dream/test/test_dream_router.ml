@@ -878,8 +878,11 @@ let server_links_see_the_location () =
     React.Upper_case_component
       ( "ServerPage",
         fun () ->
+          let { Router.React.location; _ } = Router.React.useRoute () in
+          let destination = Router.destination ~path:"/app/item" in
           Router.React.Link.make
-            (Router.React.Link.makeProps ~destination:(Router.destination ~path:"/app/item")
+            (Router.React.Link.makeProps ~destination
+               ~isActive:(Router.React.sameUrl location destination)
                ~children:(React.string "item") ()) )
   in
   let endpoint =

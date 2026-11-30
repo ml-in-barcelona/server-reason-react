@@ -13,19 +13,18 @@ let seenInvalidate = ref(None);
 
 let%melange_only describe = result =>
   switch (result) {
-  | Router.Navigation.Result.Committed(committed) =>
+  | Routes.Navigation.Result.Committed(committed) =>
     "committed " ++ committed.location.pathname ++ committed.location.search
-  | Router.Navigation.Result.Redirected(url) => "redirected " ++ url
-  | Router.Navigation.Result.Canceled => "canceled"
-  | Router.Navigation.Result.Failed(message) => "failed " ++ message
+  | Routes.Navigation.Result.Redirected(url) => "redirected " ++ url
+  | Routes.Navigation.Result.Canceled => "canceled"
+  | Routes.Navigation.Result.Failed(message) => "failed " ++ message
   };
 
 [@react.client.component]
 let make = () => {
-  let (navigate, _) = Routes.useNavigation();
-  let (_, updateRouteSearch) = Routes.useSearch();
-  let (_, updateSearch) = Router.React.useSearch();
-  let updateHash = Routes.useUpdateHash();
+  let { Routes.navigate, updateSearch: updateRouteSearch, updateHash, _ } =
+    Routes.useRoute();
+  let { Router.React.updateSearch, _ } = Router.React.useRoute();
   let invalidate = Router.React.useInvalidate();
   let (navigateResult, setNavigateResult) = RR.useStateValue("");
   let (identity, setIdentity) = RR.useStateValue("stable");
@@ -49,7 +48,7 @@ let make = () => {
         ("navigate", firstSeen(seenNavigate, navigate)),
         ("updateSearch", firstSeen(seenUpdateSearch, updateSearch)),
         (
-          "Routes.useSearch",
+          "Routes.updateSearch",
           firstSeen(seenUpdateRouteSearch, updateRouteSearch),
         ),
         ("updateHash", firstSeen(seenUpdateHash, updateHash)),
@@ -73,7 +72,7 @@ let make = () => {
     |> ignore;
   };
   let%melange_only onSearch = _ =>
-    updateRouteSearch({ Routes.text: Some("identity") }) |> ignore;
+    updateRouteSearch(_ => { Routes.text: Some("identity") }) |> ignore;
   let%melange_only onRerender = _ => setRenders(renders + 1);
   let%melange_only onRedirect = _ =>
     navigate(Routes.unsafeDestination("/demo/router/e2e/old")) |> ignore;

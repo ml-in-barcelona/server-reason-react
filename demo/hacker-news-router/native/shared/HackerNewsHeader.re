@@ -1,8 +1,6 @@
 [@react.client.component]
 let make = () => {
-  let route = Routes.useRoute();
-  let ({ Routes.text }, _) = Routes.useSearch();
-  let (navigate, _) = Routes.useNavigation();
+  let { Routes.route, search: { text }, navigate, _ } = Routes.useRoute();
   let routerText = text |> Option.value(~default="");
   let (text, setText) = RR.useStateValue(routerText);
   let (_, startSearching) = React.useTransition();
@@ -82,33 +80,27 @@ let make = () => {
       </Routes.Top>
       <nav className="hn-nav" ariaLabel="Hacker News feeds">
         <Routes.Top
-          className="hn-nav-link"
-          ariaCurrent={route == Some(Routes.Top) ? "page" : "false"}>
+          className="hn-nav-link" isActive={route == Some(Routes.Top)}>
           {React.string("top.md")}
         </Routes.Top>
         <Routes.New
-          className="hn-nav-link"
-          ariaCurrent={route == Some(Routes.New) ? "page" : "false"}>
+          className="hn-nav-link" isActive={route == Some(Routes.New)}>
           {React.string("new.md")}
         </Routes.New>
         <Routes.Best
-          className="hn-nav-link"
-          ariaCurrent={route == Some(Routes.Best) ? "page" : "false"}>
+          className="hn-nav-link" isActive={route == Some(Routes.Best)}>
           {React.string("best.md")}
         </Routes.Best>
         <Routes.Ask
-          className="hn-nav-link"
-          ariaCurrent={route == Some(Routes.Ask) ? "page" : "false"}>
+          className="hn-nav-link" isActive={route == Some(Routes.Ask)}>
           {React.string("ask.md")}
         </Routes.Ask>
         <Routes.Show
-          className="hn-nav-link"
-          ariaCurrent={route == Some(Routes.Show) ? "page" : "false"}>
+          className="hn-nav-link" isActive={route == Some(Routes.Show)}>
           {React.string("show.md")}
         </Routes.Show>
         <Routes.Jobs
-          className="hn-nav-link"
-          ariaCurrent={route == Some(Routes.Jobs) ? "page" : "false"}>
+          className="hn-nav-link" isActive={route == Some(Routes.Jobs)}>
           {React.string("jobs.md")}
         </Routes.Jobs>
       </nav>

@@ -145,7 +145,7 @@ module WorkspaceNotFound = {
 module ActiveRouteProbe = {
   [@react.component]
   let make = () =>
-    switch (Routes.useRoute()) {
+    switch (Routes.useRoute().route) {
     | Some(Routes.Workspaces) => React.string("workspaces")
     | Some(_)
     | None => React.string("unexpected")

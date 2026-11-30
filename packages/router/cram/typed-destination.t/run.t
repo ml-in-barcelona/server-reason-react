@@ -118,9 +118,10 @@ A route can have five optional segments, since each one doubles the patterns it 
   $ ocamlc -c NoteId.ml
   $ ocamlc -c Router_compat.mli
   $ ocamlc -i Routes.ml > Routes.interface
-  $ grep -E '^type route|^val useRoute' Routes.interface
+  $ grep -E '^type route|^type state|^val useRoute' Routes.interface
   type route =
-  val useRoute : unit -> route option
+  type state = {
+  val useRoute : unit -> state
   $ grep -E 'Router\.(Navigation\.|Search\.|React)' Routes.interface
   val useBlocker : bool -> Router.React.blocker
   val useInvalidate : unit -> Router.React.invalidation -> unit
@@ -583,7 +584,8 @@ parameter.
 
 A route that adds search parameters to the root ones gets its own
 `useSearch`. It decodes the root fields and its own, and its update owns both.
-A route without its own parameters shares the root record and hook.
+A route without its own parameters shares the root record, which `useRoute`
+returns with its update.
 
   $ server-reason-react.router-gen --mode handles --source route-search.ml < route-search.ml > RouteSearch.ml
   $ server-reason-react.router-gen --mode interface --source route-search.ml < route-search.ml > RouteSearch.mli
@@ -591,7 +593,6 @@ A route without its own parameters shares the root record and hook.
   $ ocamlc -c RouteSearch.ml
   $ tr -s ' \n' ' ' < RouteSearch.mli | grep -Eo 'module [A-Za-z]+ : sig|type (nonrec )?search = [^}]*}|val useSearch : unit -> \(search'
   type search = { q: string option }
-  val useSearch : unit -> (search
   module Home : sig
   type nonrec search = search = { q: string option }
   module Results : sig
@@ -599,10 +600,8 @@ A route without its own parameters shares the root record and hook.
   val useSearch : unit -> (search
   module ActiveSearch : sig
   $ grep -Eo '~owned:\[[^]]*\]' RouteSearch.ml
-  ~owned:["q"]
-  ~owned:["q"]
   ~owned:["q"; "page"]
-  ~owned:["q"; "page"]
+  ~owned:["q"]
   $ ocamlc -c route_search_use.ml
 
   $ server-reason-react.router-gen --mode registry --source duplicate-search.ml < duplicate-search.ml
@@ -661,7 +660,7 @@ equal another field's label.
   type search = { infoPage: string option ; siteTarget: string option ; target: string ; kind: string ; tags: int list }
   val search : ?infoPage:string -> ?siteTarget:string -> ?target:string -> kind:string -> ?tags:int list -> unit -> search
   $ tr -s ' \n' ' ' < SearchKeyAlias.ml | grep -Eo '~name:"[^"]*"|\("[^"]*", *\[|~owned:\[[^]]*\]' | sort | uniq -c | sed "s/^ *//"
-  4 ("info-page", [
+  3 ("info-page", [
   1 ("site", [
   1 ("target", [
   1 ("type", [
@@ -670,8 +669,8 @@ equal another field's label.
   4 ~name:"tag"
   4 ~name:"target"
   4 ~name:"type"
-  2 ~owned:["info-page"; "target"; "site"; "type"; "tag"]
-  2 ~owned:["info-page"]
+  1 ~owned:["info-page"; "target"; "site"; "type"; "tag"]
+  1 ~owned:["info-page"]
   $ server-reason-react.router-gen --mode registry --source search-key-alias.ml < search-key-alias.ml | tr -s ' \n' ' ' | grep -Eo 'search(Required|Optional|Default|Many) ~input ~name:"[^"]*"|[a-zA-Z.]+ = search_[0-9]+' | sort | uniq -c | sed "s/^ *//"
   1 Routes.Inspector.kind = search_2
   1 Routes.Inspector.siteTarget = search_0

@@ -76,11 +76,13 @@ switch (supportSearch^) {
     string_of_int(search.resourcesProjectId),
   );
   expect("useSearch reads many key", "w", String.concat(",", search.zone));
-  update({
-    ...search,
-    infoPage: Some("y"),
-    alpha: Some("q"),
-  })
+  update(_ =>
+    {
+      ...search,
+      infoPage: Some("y"),
+      alpha: Some("q"),
+    }
+  )
   |> ignore;
   let describe = values =>
     values
@@ -102,15 +104,24 @@ switch (supportSearch^) {
     );
   | _ => failwith("expected one search update")
   };
+  expect(
+    "useSearch passes the shallow keys",
+    "z",
+    switch (Router.React.searchShallow^) {
+    | [shallow] => String.concat(",", shallow)
+    | _ => "expected one search update"
+    },
+  );
 };
 
 Router.React.searchValues := [("info-page", ["x"]), ("other", ["kept"])];
 Router.React.searchUpdates := [];
+Router.React.searchShallow := [];
 let supportUpdate = ref(None);
-SearchJsx.renderSupportUpdate(update => supportUpdate := Some(update))
+SearchJsx.renderSupportSearch((_, update) => supportUpdate := Some(update))
 |> ignore;
 switch (supportUpdate^) {
-| None => failwith("Support.useUpdateSearch did not render")
+| None => failwith("Support.useSearch did not render")
 | Some(update) =>
   update(search =>
     {
@@ -128,7 +139,7 @@ switch (supportUpdate^) {
   )
   |> ignore;
   expect(
-    "useUpdateSearch composes updates from the latest value",
+    "useSearch update composes updates from the latest value",
     "info-page=x12&other=kept&z=a",
     Router.React.searchValues^
     |> List.sort(((left, _), (right, _)) => String.compare(left, right))
@@ -138,12 +149,17 @@ switch (supportUpdate^) {
     |> String.concat("&"),
   );
   expect(
-    "useUpdateSearch owns the route keys",
+    "useSearch update owns the route keys",
     "info-page resources-projectId z a-zone",
     switch (Router.React.searchUpdates^) {
     | [(owned, _), _] => String.concat(" ", owned)
     | _ => "expected two updates"
     },
+  );
+  expect(
+    "useSearch update passes the shallow keys",
+    "z z",
+    String.concat(" ", List.concat(Router.React.searchShallow^)),
   );
 };
 

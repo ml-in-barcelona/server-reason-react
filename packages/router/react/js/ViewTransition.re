@@ -60,9 +60,10 @@ let supersede = state => {
   };
 };
 
-let run = (state, ~enabled, ~direction, update) =>
+let run = (state, ~enabled, ~direction, ~updated=() => (), update) =>
   if (!enabled || !supported() || reducedMotion()) {
     update();
+    updated();
   } else {
     supersede(state);
     let generation = state.generation;
@@ -70,14 +71,18 @@ let run = (state, ~enabled, ~direction, update) =>
     let root = documentElement(document);
     setAttribute(root, attribute, directionName(direction));
     let transition =
-      startViewTransition(document, () =>
-        if (current()) {
-          try(update()) {
-          | error =>
-            let _ = Js.Global.setTimeout(~f=() => raise(error), 0);
-            ();
+      startViewTransition(
+        document,
+        () => {
+          if (current()) {
+            try(update()) {
+            | error =>
+              let _ = Js.Global.setTimeout(~f=() => raise(error), 0);
+              ();
+            };
           };
-        }
+          updated();
+        },
       );
     state.active = Some(transition);
     let settle = _ => {

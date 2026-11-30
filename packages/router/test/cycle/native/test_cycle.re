@@ -176,7 +176,7 @@ let testGeneratedLink = () => {
       className="note-link"
       target="_blank"
       download="note.txt"
-      ariaCurrent="page">
+      isActive=true>
       {React.string("Open")}
     </Routes.Note>;
   let html = ReactDOM.renderToStaticMarkup(link);
