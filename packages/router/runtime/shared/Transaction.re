@@ -3,7 +3,7 @@ module Navigation = Types.Navigation;
 type content('payload) =
   | Replace('payload)
   | Graft({
-      graftAt: string,
+      outlet: string,
       payload: 'payload,
     });
 
@@ -20,7 +20,7 @@ type render('payload) =
   | ReplacePayload('payload)
   | GraftPayload({
       serial: int,
-      graftAt: string,
+      outlet: string,
       targetLayouts: list(string),
       payload: 'payload,
     });
@@ -52,7 +52,7 @@ let prepare =
     ) => {
   let rec sharedThrough =
           (
-            graftAt,
+            outlet,
             current: list(Navigation.layout),
             target: list(Navigation.layout),
           ) =>
@@ -61,15 +61,15 @@ let prepare =
         when
           String.equal(current.id, target.id)
           && String.equal(current.instanceKey, target.instanceKey) =>
-      String.equal(target.instanceKey, graftAt)
-      || sharedThrough(graftAt, currentLayouts, targetLayouts)
+      String.equal(target.instanceKey, outlet)
+      || sharedThrough(outlet, currentLayouts, targetLayouts)
     | _ => false
     };
   let graftAllowed =
     switch (response.content) {
     | Replace(_) => true
-    | Graft({ graftAt, _ }) =>
-      sharedThrough(graftAt, currentCommitted.layouts, response.layouts)
+    | Graft({ outlet, _ }) =>
+      sharedThrough(outlet, currentCommitted.layouts, response.layouts)
     };
   if (!graftAllowed) {
     Error(InvalidGraft);
@@ -113,10 +113,10 @@ let prepare =
       let render =
         switch (response.content) {
         | Replace(payload) => ReplacePayload(payload)
-        | Graft({ graftAt, payload }) =>
+        | Graft({ outlet, payload }) =>
           GraftPayload({
             serial: requestId,
-            graftAt,
+            outlet,
             targetLayouts:
               List.map(
                 (layout: Navigation.layout) => layout.instanceKey,

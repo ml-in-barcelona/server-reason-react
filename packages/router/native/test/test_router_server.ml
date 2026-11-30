@@ -462,7 +462,7 @@ let rejected_loader_uses_nearest_boundary () =
            Router.Server.Plan.failure ~scopes:[] ~error ~errorBoundary:(boundary "fallback") ())
          ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
          ~diagnosticId:(fun _ -> "diagnostic-1")
-         ~protocolVersion:1 request)
+         ~protocolVersion:2 request)
   in
   match outcome with
   | Router.Server.ServerEngine.Full full ->
@@ -699,7 +699,7 @@ let valid_full_navigation_response () =
   let response =
     Full
       {
-        protocolVersion = 1;
+        protocolVersion = 2;
         registryFingerprint = "registry";
         canonicalUrl = "/notes?page=2";
         status = 200;
@@ -711,7 +711,7 @@ let valid_full_navigation_response () =
       }
   in
   match
-    validate ~expectedProtocolVersion:1 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
+    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
       ~committedRevision:"r1"
       ~canonicalUrlAllowed:(fun url -> String.equal url "/notes?page=2")
       {
@@ -729,7 +729,7 @@ let valid_full_navigation_response () =
 let navigation_response_rsc_round_trip () =
   let original : string Router.Generated.NavigationResponse.full =
     {
-      protocolVersion = 1;
+      protocolVersion = 2;
       registryFingerprint = "registry";
       canonicalUrl = "/notes?page=2";
       status = 200;
@@ -748,7 +748,7 @@ let older_navigation_response_is_canceled () =
   let open Router.Generated.NavigationResponse in
   let response = ReloadRequired in
   match
-    validate ~expectedProtocolVersion:1 ~expectedRegistryFingerprint:"registry" ~activeRequestId:8
+    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:8
       ~committedRevision:"r1"
       ~canonicalUrlAllowed:(fun _ -> true)
       { requestId = 7; baseRevision = "r1"; status = 409; contentType = None; kind = ReloadRequiredResponse }
@@ -760,7 +760,7 @@ let older_navigation_response_is_canceled () =
 let stale_navigation_response_is_rejected () =
   let open Router.Generated.NavigationResponse in
   match
-    validate ~expectedProtocolVersion:1 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
+    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
       ~committedRevision:"r2"
       ~canonicalUrlAllowed:(fun _ -> true)
       { requestId = 7; baseRevision = "r1"; status = 409; contentType = None; kind = ReloadRequiredResponse }
@@ -774,11 +774,11 @@ let stale_patch_base_is_rejected () =
   let response =
     Patch
       {
-        protocolVersion = 1;
+        protocolVersion = 2;
         registryFingerprint = "registry";
         baseRevision = "old";
         targetRevision = "r2";
-        replaceFrom = "root";
+        outlet = "root";
         canonicalUrl = "/notes/2";
         status = 200;
         matches = [];
@@ -788,7 +788,7 @@ let stale_patch_base_is_rejected () =
       }
   in
   match
-    validate ~expectedProtocolVersion:1 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
+    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
       ~committedRevision:"r1"
       ~canonicalUrlAllowed:(fun _ -> true)
       {
@@ -811,14 +811,14 @@ let redirect_and_reload_response_kinds () =
 let redirect_and_reload_navigation_responses () =
   let open Router.Generated.NavigationResponse in
   let validateResponse facts response =
-    validate ~expectedProtocolVersion:1 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
+    validate ~expectedProtocolVersion:2 ~expectedRegistryFingerprint:"registry" ~activeRequestId:7
       ~committedRevision:"r1"
       ~canonicalUrlAllowed:(fun _ -> true)
       facts response
   in
   let facts kind contentType = { requestId = 7; baseRevision = "r1"; status = 200; contentType; kind } in
   let redirect =
-    Redirect { protocolVersion = 1; registryFingerprint = "registry"; location = "https://example.com"; status = 200 }
+    Redirect { protocolVersion = 2; registryFingerprint = "registry"; location = "https://example.com"; status = 200 }
   in
   (match validateResponse (facts RedirectResponse (Some "application/react.component")) redirect with
   | Ok _ -> ()
@@ -973,7 +973,7 @@ let run_trailing_slash_engine ~trailingSlash ~basePath ~pathname ?(search = "") 
        ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
        ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
        ~diagnosticId:(fun _ -> "diagnostic")
-       ~protocolVersion:1
+       ~protocolVersion:2
        { pathname; search; hash = ""; kind = Document; navigation = None })
 
 let run_redirect_engine ~kind execution =
@@ -988,7 +988,7 @@ let run_redirect_engine ~kind execution =
        ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
        ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
        ~diagnosticId:(fun _ -> "diagnostic")
-       ~protocolVersion:1
+       ~protocolVersion:2
        { pathname = "/old"; search = ""; hash = ""; kind; navigation = None })
 
 let loader_permanent_redirect_reaches_engine () =
@@ -1166,7 +1166,7 @@ let adapter_reply ?(registry = None) ?(search = "") ~kind pathname =
         Some
           {
             Router.Server.ServerEngine.from = Some "/app";
-            registry = Some (Option.value registry ~default:("1." ^ Router.Server.fingerprint server));
+            registry = Some (Option.value registry ~default:("2." ^ Router.Server.fingerprint server));
             base_revision = Some "base";
           }
   in
@@ -1286,7 +1286,7 @@ let adapter_handle () =
         [
           ("accept", "application/react.component");
           ("router-navigation-from", "/app");
-          ("router-registry", "1." ^ Router.Server.fingerprint (adapter_server ()));
+          ("router-registry", "2." ^ Router.Server.fingerprint (adapter_server ()));
           ("router-base-revision", "");
         ]
       "GET" "/app/item"
@@ -1574,14 +1574,14 @@ let adapter_rsc_reply () =
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "full");
-  check_header reply "Router-Registry" (Some ("1." ^ Router.Server.fingerprint (adapter_server ())));
+  check_header reply "Router-Registry" (Some ("2." ^ Router.Server.fingerprint (adapter_server ())));
   check_header reply "Cache-Control" (Some "private, no-store");
   match reply.body with
   | Model { location; _ } -> Alcotest.(check string) "x-location" "/app/item" location
   | Empty | Html _ -> Alcotest.fail "expected model"
 
 let adapter_reload_required_reply () =
-  let reply = adapter_reply ~registry:(Some "1.wrong") ~kind:Navigation "/app/item" in
+  let reply = adapter_reply ~registry:(Some "2.wrong") ~kind:Navigation "/app/item" in
   Alcotest.(check int) "status" 409 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "reload-required");
@@ -1603,7 +1603,7 @@ let adapter_rsc_redirect_reply () =
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "redirect");
-  check_header reply "Router-Registry" (Some ("1." ^ Router.Server.fingerprint (adapter_server ())));
+  check_header reply "Router-Registry" (Some ("2." ^ Router.Server.fingerprint (adapter_server ())));
   check_header reply "Cache-Control" (Some "private, no-store");
   check_header reply "Content-Type" (Some "application/react.component");
   match reply.body with
@@ -1784,7 +1784,7 @@ let run_prefetch ~ran ?prefetch pathname =
        ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
        ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
        ~diagnosticId:(fun _ -> "diagnostic")
-       ~protocolVersion:1 ?prefetch (prefetch_request pathname))
+       ~protocolVersion:2 ?prefetch (prefetch_request pathname))
 
 let vary outcome =
   match outcome with
@@ -1913,7 +1913,7 @@ let action_error_renders_after_loaders () =
          ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
          ~applicationStatus:(fun _ -> Router.Status.Forbidden)
          ~diagnosticId:(fun _ -> "diagnostic")
-         ~protocolVersion:1
+         ~protocolVersion:2
          ~actionError:(Router.Error.Internal { diagnosticId = "d" })
          { pathname = "/page"; search = ""; hash = ""; kind = Document; navigation = None })
   in
@@ -1946,7 +1946,7 @@ let unsafe_redirects_are_internal_errors () =
          ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
          ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
          ~diagnosticId:(fun _ -> "diagnostic")
-         ~protocolVersion:1
+         ~protocolVersion:2
          { pathname = "/go"; search = ""; hash = ""; kind = Document; navigation = None })
   in
   List.iter

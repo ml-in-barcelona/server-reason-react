@@ -1,7 +1,7 @@
 type content('payload) =
   | Replace('payload)
   | Graft({
-      graftAt: string,
+      outlet: string,
       payload: 'payload,
     });
 
@@ -18,7 +18,7 @@ type render('payload) =
   | ReplacePayload('payload)
   | GraftPayload({
       serial: int,
-      graftAt: string,
+      outlet: string,
       targetLayouts: list(string),
       payload: 'payload,
     });

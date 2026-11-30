@@ -412,7 +412,7 @@ module ServerEngine : sig
     protocol_version : int;
     matches : RouterRuntime.Navigation.matched list;
     layouts : RouterRuntime.Navigation.layout list;
-    replace_from : string;
+    outlet : string;
     resolved : ('view, 'error) Plan.resolved;
   }
 

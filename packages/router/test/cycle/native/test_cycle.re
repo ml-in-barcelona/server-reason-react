@@ -465,7 +465,7 @@ let runEngine =
       ~applicationStatus=RoutesRegistry.applicationStatus,
       ~diagnosticId=_ => "diagnostic-1",
       ~revision=() => "revision-1",
-      ~protocolVersion=1,
+      ~protocolVersion=2,
       {
         Router.Server.ServerEngine.pathname,
         search,
@@ -855,7 +855,7 @@ let testApplicationErrorPolicy = () => {
 };
 
 let registryFingerprint = () =>
-  "1." ++ Router.Server.EndpointRegistry.fingerprint(RoutesRegistry.registry);
+  "2." ++ Router.Server.EndpointRegistry.fingerprint(RoutesRegistry.registry);
 
 let navigationFacts = (~from, ~registry, ~baseRevision) =>
   Some({
@@ -899,7 +899,7 @@ let testPatchResponse = () => {
       Alcotest.string,
       "graft",
       "7:group:111:workspaceId1:7",
-      response.replace_from,
+      response.outlet,
     );
     Alcotest.check(
       Alcotest.string,
@@ -961,7 +961,7 @@ let checkLayouts = expected =>
 
 let checkPatchGraft = (~from, ~to_, ~graft, ~layouts) => {
   let response = expectPatch(~to_, ~navigation=navigateFrom(from));
-  Alcotest.check(Alcotest.string, "graft", graft, response.replace_from);
+  Alcotest.check(Alcotest.string, "graft", graft, response.outlet);
   Alcotest.check(
     Alcotest.int,
     "status",
@@ -986,7 +986,7 @@ let checkPatchMatchesFull = (~from, ~to_, ~arrange, ~graft, ~above) => {
   resetFixture();
   arrange();
   let response = expectPatch(~to_, ~navigation=navigateFrom(from));
-  Alcotest.check(Alcotest.string, "graft", graft, response.replace_from);
+  Alcotest.check(Alcotest.string, "graft", graft, response.outlet);
   let patchLayouts = Attachments.layouts();
   resetFixture();
   arrange();
@@ -1020,7 +1020,7 @@ let testPatchRouteSearchChange = () => {
       Alcotest.string,
       "graft",
       workspaceGraft("7"),
-      response.replace_from,
+      response.outlet,
     );
     checkLayouts([]);
   | Full(_)
@@ -1208,7 +1208,7 @@ let testRegistryMismatchReloadsBeforeLoaders = () => {
   let navigation =
     navigationFacts(
       ~from="/fixture/workspaces/7/notes/42",
-      ~registry="1.not-the-registry",
+      ~registry="2.not-the-registry",
       ~baseRevision="base-1",
     );
   switch (

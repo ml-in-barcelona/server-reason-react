@@ -114,7 +114,7 @@ let engine_outcome registry request =
          ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
          ~applicationStatus:(fun () -> Router.Status.InternalServerError)
          ~diagnosticId:(fun _ -> "diagnostic")
-         ~protocolVersion:1 request)
+         ~protocolVersion:2 request)
   with
   | Lwt.Return outcome -> outcome
   | Lwt.Fail _ | Lwt.Sleep -> failwith "engine benchmark did not resolve synchronously"
@@ -122,7 +122,7 @@ let engine_outcome registry request =
 let consume_engine registry request () =
   match engine_outcome registry request with
   | Router.Server.ServerEngine.Full full -> sink := !sink + List.length full.matches
-  | Router.Server.ServerEngine.Patch patch -> sink := !sink + String.length patch.replace_from
+  | Router.Server.ServerEngine.Patch patch -> sink := !sink + String.length patch.outlet
   | _ -> sink := !sink + 1
 
 let run_iterations iterations run =
@@ -210,7 +210,7 @@ let () =
   let patch_navigation =
     {
       Router.Server.ServerEngine.from = Some "/teams/7?tab=a";
-      registry = Some ("1." ^ Router.Server.EndpointRegistry.fingerprint pages);
+      registry = Some ("2." ^ Router.Server.EndpointRegistry.fingerprint pages);
       base_revision = Some "base";
     }
   in

@@ -155,7 +155,7 @@ let useInvalidate: (unit, invalidation) => unit;
 /** While the argument is true, [navigate], [Link], intercepted clicks, and
     Back or Forward to other content wait for [proceed] or [cancel]. */
 let useBlocker: bool => blocker;
-let outlet: (~owner: string, ~children: React.element, unit) => React.element;
+let outlet: (~id: string, ~children: React.element, unit) => React.element;
 let suspense:
   (~fallback: React.element, ~children: React.element, unit) => React.element;
 

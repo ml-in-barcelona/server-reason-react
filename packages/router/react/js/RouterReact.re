@@ -193,8 +193,7 @@ module ClientOptions = {
     );
 };
 
-let outlet = (~owner, ~children, ()) =>
-  <Outlet key=owner owner> children </Outlet>;
+let outlet = (~id, ~children, ()) => <Outlet key=id id> children </Outlet>;
 
 let suspense = (~fallback, ~children, ()) =>
   <React.Suspense fallback> children </React.Suspense>;
@@ -247,7 +246,7 @@ let replayLayers =
        |> Js.Promise.then_(bytes =>
             NavigationFetch.decodeBytes(
               ~kind=
-                Option.is_some(layer.graftAt)
+                Option.is_some(layer.outlet)
                   ? Response.PatchResponse : Response.FullResponse,
               bytes,
             )
@@ -299,7 +298,7 @@ let replayLayers =
                    metadata,
                    List.map(
                      (patch: Response.patch(React.element)) =>
-                       (patch.replaceFrom, patch.payload),
+                       (patch.outlet, patch.payload),
                      patches,
                    ),
                    Transaction.{
@@ -324,7 +323,7 @@ module Provider = {
   let make =
       (
         ~initial: Navigation.committed,
-        ~protocolVersion=1,
+        ~protocolVersion=2,
         ~registryFingerprint,
         ~basePath,
         ~pageCacheCapacity=30,
@@ -725,14 +724,14 @@ module Provider = {
               )
             | Transaction.GraftPayload({
                 serial,
-                graftAt,
+                outlet,
                 targetLayouts,
                 payload,
               }) => (
                 current.element,
                 Outlet.ApplyPatch({
                   serial,
-                  graftAt,
+                  outlet,
                   targetLayouts,
                   payload,
                 }),
@@ -940,7 +939,7 @@ module Provider = {
                          Some(
                            Cache.compose(
                              layers,
-                             ~graftAt=response.replaceFrom,
+                             ~outlet=response.outlet,
                              ~layouts=
                                List.map(
                                  (layout: Navigation.layout) =>
@@ -960,7 +959,7 @@ module Provider = {
                        layouts: response.layouts,
                        content:
                          Graft({
-                           graftAt: response.replaceFrom,
+                           outlet: response.outlet,
                            payload: response.payload,
                          }),
                      },
@@ -978,7 +977,7 @@ module Provider = {
                              bytes =>
                                [
                                  Cache.{
-                                   graftAt: None,
+                                   outlet: None,
                                    bytes,
                                  },
                                ],
@@ -1379,7 +1378,7 @@ module Provider = {
                    ~prefetched=true,
                    [
                      {
-                       graftAt: None,
+                       outlet: None,
                        bytes,
                      },
                    ],

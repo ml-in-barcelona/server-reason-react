@@ -685,7 +685,7 @@ module ServerEngine = struct
     protocol_version : int;
     matches : RouterRuntime.Navigation.matched list;
     layouts : RouterRuntime.Navigation.layout list;
-    replace_from : string;
+    outlet : string;
     resolved : ('view, 'error) Plan.resolved;
   }
 
@@ -828,7 +828,7 @@ module ServerEngine = struct
                                   in
                                   match patch_target ~target_branch ~plan with
                                   | None -> full ~matches ~layouts plan
-                                  | Some (base_revision, depth, replace_from) ->
+                                  | Some (base_revision, depth, outlet) ->
                                       Lwt.map
                                         (fun (resolved : ('view, 'error) Plan.resolved) ->
                                           let required =
@@ -851,7 +851,7 @@ module ServerEngine = struct
                                               protocol_version = protocolVersion;
                                               matches;
                                               layouts;
-                                              replace_from;
+                                              outlet;
                                               resolved;
                                             })
                                         (Plan.resolve plan
@@ -931,7 +931,7 @@ module Server = struct
     |> List.rev |> Array.of_list
 
   let make ~basePath ~registry ?(trailingSlash = TrailingSlash.Redirect) ~fallback ~applicationStatus
-      ?(protocolVersion = 1) ?(interceptLinks = true) ?(viewTransitions = false) ?pageCacheMaxAge () =
+      ?(protocolVersion = 2) ?(interceptLinks = true) ?(viewTransitions = false) ?pageCacheMaxAge () =
     if not (Path.validBasePath basePath) then invalid_arg ("invalid router base path " ^ basePath)
     else
       {
