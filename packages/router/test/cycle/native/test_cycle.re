@@ -128,18 +128,13 @@ let testCustomScalarHref = () => {
   };
 };
 
-let testCustomScalarRejectsSlash = () => {
-  let rejected =
-    try(
-      {
-        ignore(Router.Scalar.href(~scalarId=ScalarId.make("a/b"), ()));
-        false;
-      }
-    ) {
-    | Invalid_argument(_) => true
-    };
-  Alcotest.check(Alcotest.bool, "slash rejected", true, rejected);
-};
+let testCustomScalarEncodesSlash = () =>
+  Alcotest.check(
+    Alcotest.string,
+    "slash",
+    "/fixture/scalar/a%2Fb",
+    Router.Scalar.href(~scalarId=ScalarId.make("a/b"), ()),
+  );
 
 let testRouteSearch = () => {
   let committed: RouterRuntime.Navigation.committed = {
@@ -1296,9 +1291,9 @@ let () =
             testCustomScalarHref,
           ),
           Alcotest.test_case(
-            "custom scalar rejects slash",
+            "custom scalar encodes slash",
             `Quick,
-            testCustomScalarRejectsSlash,
+            testCustomScalarEncodesSlash,
           ),
           Alcotest.test_case("generated link", `Quick, testGeneratedLink),
           Alcotest.test_case("route search", `Quick, testRouteSearch),

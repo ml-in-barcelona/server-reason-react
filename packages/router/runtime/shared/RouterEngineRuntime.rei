@@ -24,9 +24,8 @@ let withShallowSearch:
 
 /** Query string without the leading [?]: names sorted, every name and value
     percent-encoded. Destinations and [updateSearch] both use it so one query
-    has one spelling. Raises [Invalid_argument] for text
-    [encodeURIComponent] cannot encode: invalid UTF-8 on native, a lone
-    surrogate in the browser. */
+    has one spelling. Text that is not valid (invalid UTF-8 on native, a
+    lone surrogate in the browser) is printed as U+FFFD. */
 let encodeSearch: list((string, list(string))) => string;
 
 module Navigation: {
@@ -68,8 +67,7 @@ module Navigation: {
 module CatchAll: {
   let parse: string => result(list(string), string);
 
-  /** Joins decoded segments with a slash. Raises [Invalid_argument] on an
-      empty list and on empty, dot, or slash-containing segments. */
+  /** Joins decoded segments with a slash. */
   let toString: list(string) => string;
 };
 

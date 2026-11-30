@@ -159,7 +159,7 @@ passes those, nor [context] when [Router.make] declares [~context]. The
 generator reports the conflict at the route, or at the loader or attachment
 that receives both labels. The generated code renames its
 own variables around user names, so names such as [value], [pattern],
-[input], [tryDestination] or [max_int] are free, and a [Router.Search.default]
+[input] or [max_int] are free, and a [Router.Search.default]
 expression means what it means in the manifest.
 
 Search parameters are fields of one [search] record, not labelled arguments,
@@ -201,6 +201,9 @@ A segment is one of:
   segment remains. The generated helpers take [?name: list(string)], and an
   empty list renders no segment: [/docs/:rest?<string...>] gives [/docs] and
   [/docs/a/b].
+
+The generated helpers join catch-all segments with [/], so an element that
+contains [/] becomes several segments.
 
 The [?] after the name marks the segment as optional, like the [?name]
 argument it produces. Optional segments are allowed only in a [Router.route]
@@ -281,32 +284,22 @@ Codecs receive percent-decoded segments. The router owns URL encoding. [bool],
 [int] accepts an optional [-] followed by ASCII digits, within the 32-bit
 signed range. It rejects [+5], [0x10], [1_000], and larger values on native and
 in the browser alike. Search parameters use the same [int] codec.
-[to_string] must return one non-empty, valid UTF-8 path segment. Destination
-construction raises [Invalid_argument] for an empty value, [/], [.], [..],
-control characters, or invalid UTF-8. Valid output is percent-encoded. A failed
-parse produces [InvalidPathParameter].
+A failed parse produces [InvalidPathParameter].
 
-Search values and [~hash] must be valid text as well: invalid UTF-8 on
-native, or a lone surrogate in the browser, raises [Invalid_argument], as
-[encodeURIComponent] does. Native and the browser print the same bytes for
-the same valid text.
+[destination] and [href] never raise. They percent-encode every value with
+[encodeURIComponent], the same way on native and in the browser. Text that
+is not valid (invalid UTF-8 on native, a lone surrogate in the browser)
+becomes U+FFFD, in path parameters, search values and [~hash].
 
-For a value from user input, such as free text, use [tryDestination] or
-[tryHref]. Every route has them. They take the same arguments and return
-[Error(message)] instead of raising:
-
-{[
-switch (Router.Topic.tryHref(~name=text, ())) {
-| Ok(href) => <a href> {React.string(text)} </a>
-| Error(_) => React.string(text)
-};
-]}
-
-The server rejects an encoded slash ([%2F]) in a path, so a value with [/]
-cannot be a path parameter. The client follows the same rule: a link whose
-path has an encoded slash, a [.] or [..] segment, a control character or
-invalid UTF-8 is not handled on the client and loads as a document. Put it in a search parameter, or use a catch-all
-parameter when each part is a segment.
+The router does not check that a value fits in one path segment. The server
+rejects an empty segment, a [.] or [..] segment, an encoded slash ([%2F]),
+control characters and invalid UTF-8, so a loader always receives a safe
+segment. An empty value, or a value with [/] or a control character, gives a
+URL that the server answers as not found. The browser resolves a [.] or [..]
+value to the parent path before it sends the request, so that URL can match
+another route. The client does not handle a link with a rejected segment and
+loads it as a document. Put free text in a search parameter, which takes any text, or use
+a catch-all parameter when each part is a segment.
 
 {2 Search parameters}
 

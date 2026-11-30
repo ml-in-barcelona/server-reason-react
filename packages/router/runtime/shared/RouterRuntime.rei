@@ -29,8 +29,7 @@ let href: destination => string;
 let absoluteHref: (~origin: string, destination) => string;
 
 /** Sets the fragment of [destination] to [hash], percent-encoded like a
-    search value. An empty [hash] removes the fragment. Raises
-    [Invalid_argument] for text [encodeURIComponent] cannot encode. */
+    search value. An empty [hash] removes the fragment. */
 let withHash: (destination, ~hash: string) => destination;
 
 /** The prefetch level of the route [destination] points to. Generated

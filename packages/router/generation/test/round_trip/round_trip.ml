@@ -1,5 +1,5 @@
-(* round_trip href ROUTE name=value ... : typed values -> tryHref -> server -> page props
-   round_trip serve PATHNAME           : pathname -> server -> page props -> tryHref
+(* round_trip href ROUTE name=value ... : typed values -> href -> server -> page props
+   round_trip serve PATHNAME           : pathname -> server -> page props -> href
    Values use OCaml string escapes. A catch-all takes one name=value argument per segment. *)
 
 let show_props = function
@@ -11,11 +11,11 @@ let show_props = function
   | OptRest (lead, rest) ->
       Printf.sprintf "OptRest lead=%d rest=[%s]" lead (String.concat "; " (List.map (Printf.sprintf "%S") rest))
 
-let try_href = function
-  | Pages.Scalars (i, s, b, c) -> (Router.Scalars.tryHref ~i ~s ~b ~c (), fun () -> Router.Scalars.href ~i ~s ~b ~c ())
-  | Optional (i, s) -> (Router.Optional.tryHref ?i ?s (), fun () -> Router.Optional.href ?i ?s ())
-  | Rest parts -> (Router.Rest.tryHref ~parts (), fun () -> Router.Rest.href ~parts ())
-  | OptRest (lead, rest) -> (Router.OptRest.tryHref ~lead ~rest (), fun () -> Router.OptRest.href ~lead ~rest ())
+let href = function
+  | Pages.Scalars (i, s, b, c) -> Router.Scalars.href ~i ~s ~b ~c ()
+  | Optional (i, s) -> Router.Optional.href ?i ?s ()
+  | Rest parts -> Router.Rest.href ~parts ()
+  | OptRest (lead, rest) -> Router.OptRest.href ~lead ~rest ()
 
 let serve pathname =
   match RouterEngine.Path.stripBasePath ~basePath:"/base" pathname with
@@ -61,17 +61,9 @@ let print_serve pathname =
       None
 
 let print_href props =
-  let tried, href = try_href props in
-  let raised = match href () with href -> Ok href | exception Invalid_argument message -> Error message in
-  (match tried with
-  | Ok href -> print_endline ("href: " ^ href)
-  | Error message -> print_endline ("tryHref: " ^ message));
-  (match (tried, raised) with
-  | Ok a, Ok b when String.equal a b -> ()
-  | Error a, Error b when String.equal a b -> ()
-  | _, Ok b -> print_endline ("but href returns " ^ b)
-  | _, Error message -> print_endline ("but href raises " ^ message));
-  Result.to_option tried
+  let href = href props in
+  print_endline ("href: " ^ href);
+  href
 
 let parse_args args =
   List.map
@@ -96,8 +88,7 @@ let props_of route args =
 
 let () =
   match List.tl (Array.to_list Sys.argv) with
-  | "href" :: route :: args -> (
-      match print_href (props_of route args) with Some href -> ignore (print_serve href) | None -> ())
+  | "href" :: route :: args -> ignore (print_serve (print_href (props_of route args)))
   | [ "serve"; pathname ] -> ( match print_serve pathname with Some props -> ignore (print_href props) | None -> ())
   | _ ->
       prerr_endline "usage: round_trip href ROUTE name=value ... | round_trip serve PATHNAME";

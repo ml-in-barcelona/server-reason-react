@@ -135,18 +135,10 @@ let catch_all_endpoint_decoding () =
       | Error _ -> Alcotest.fail "expected prepared endpoint")
   | _ -> Alcotest.fail "expected endpoint match"
 
-let catch_all_to_string_validation () =
-  Alcotest.(check string) "joined" "a/b" (RouterEngine.CatchAll.toString [ "a"; "b" ]);
+let catch_all_to_string_joins () =
   List.iter
-    (fun segments ->
-      let rejected =
-        try
-          ignore (RouterEngine.CatchAll.toString segments);
-          false
-        with Invalid_argument _ -> true
-      in
-      Alcotest.(check bool) "rejected" true rejected)
-    [ []; [ "" ]; [ "." ]; [ ".." ]; [ "a/b" ] ]
+    (fun (segments, expected) -> Alcotest.(check string) expected expected (RouterEngine.CatchAll.toString segments))
+    [ ([ "a"; "b" ], "a/b"); ([], ""); ([ "a"; "" ], "a/"); ([ "a/b" ], "a/b") ]
 
 let destination_catch_all_encoding () =
   let destination =
@@ -257,16 +249,25 @@ let scalar_destinations_round_trip () =
 
 let invalid_scalar_destinations () =
   let pattern = RouterEngine.pattern "/notes/:id<string>" in
+  let registry = registry [ route ~id:"note" ~path:"/notes/:id<string>" ] in
   List.iter
-    (fun value ->
-      let rejected =
-        try
-          ignore (RouterEngine.destinationFromPattern ~pattern ~parameters:[ ("id", value) ] ~search:[]);
-          false
-        with Invalid_argument _ -> true
+    (fun (value, expected) ->
+      let href =
+        RouterRuntime.href (RouterEngine.destinationFromPattern ~pattern ~parameters:[ ("id", value) ] ~search:[])
       in
-      Alcotest.(check bool) "rejected" true rejected)
-    [ ""; "."; ".."; "a/b"; "\000"; "\031"; "\127"; "\255" ]
+      Alcotest.(check string) value expected href;
+      match RouterEngine.Match.find registry ~pathname:href with
+      | Ok (Some _) -> Alcotest.failf "an invalid segment matched: %s" href
+      | Ok None | Error _ -> ())
+    [
+      ("", "/notes/");
+      (".", "/notes/.");
+      ("..", "/notes/..");
+      ("a/b", "/notes/a%2Fb");
+      ("\000", "/notes/%00");
+      ("\031", "/notes/%1F");
+      ("\127", "/notes/%7F");
+    ]
 
 let repeated_search () =
   match RouterEngine.Search.parse "?tag=one&tag=two&empty=&flag" with
@@ -2225,7 +2226,7 @@ let () =
           test "ambiguous catch-all patterns" ambiguous_catch_all_patterns;
           test "crossing catch-all patterns are order independent" crossing_catch_all_patterns_are_order_independent;
           test "catch-all endpoint decoding" catch_all_endpoint_decoding;
-          test "catch-all toString validation" catch_all_to_string_validation;
+          test "catch-all toString joins" catch_all_to_string_joins;
           test "destination catch-all encoding" destination_catch_all_encoding;
           test "duplicate paths" duplicate_paths;
           test "duplicate ids" duplicate_ids;
