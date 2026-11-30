@@ -135,18 +135,11 @@ let catch_all_endpoint_decoding () =
       | Error _ -> Alcotest.fail "expected prepared endpoint")
   | _ -> Alcotest.fail "expected endpoint match"
 
-let catch_all_to_string_validation () =
-  Alcotest.(check string) "joined" "a/b" (Router.Generated.CatchAll.toString [ "a"; "b" ]);
+let catch_all_to_string_joins () =
   List.iter
-    (fun segments ->
-      let rejected =
-        try
-          ignore (Router.Generated.CatchAll.toString segments);
-          false
-        with Invalid_argument _ -> true
-      in
-      Alcotest.(check bool) "rejected" true rejected)
-    [ []; [ "" ]; [ "." ]; [ ".." ]; [ "a/b" ] ]
+    (fun (segments, expected) ->
+      Alcotest.(check string) expected expected (Router.Generated.CatchAll.toString segments))
+    [ ([ "a"; "b" ], "a/b"); ([], ""); ([ "a"; "" ], "a/"); ([ "a/b" ], "a/b") ]
 
 let destination_catch_all_encoding () =
   let destination =
@@ -257,16 +250,25 @@ let scalar_destinations_round_trip () =
 
 let invalid_scalar_destinations () =
   let pattern = Router.Generated.pattern "/notes/:id<string>" in
+  let registry = registry [ route ~id:"note" ~path:"/notes/:id<string>" ] in
   List.iter
-    (fun value ->
-      let rejected =
-        try
-          ignore (Router.Generated.destinationFromPattern ~pattern ~parameters:[ ("id", value) ] ~search:[]);
-          false
-        with Invalid_argument _ -> true
+    (fun (value, expected) ->
+      let href =
+        Router.href (Router.Generated.destinationFromPattern ~pattern ~parameters:[ ("id", value) ] ~search:[])
       in
-      Alcotest.(check bool) "rejected" true rejected)
-    [ ""; "."; ".."; "a/b"; "\000"; "\031"; "\127"; "\255" ]
+      Alcotest.(check string) value expected href;
+      match Router.Server.Match.find registry ~pathname:href with
+      | Ok (Some _) -> Alcotest.failf "an invalid segment matched: %s" href
+      | Ok None | Error _ -> ())
+    [
+      ("", "/notes/");
+      (".", "/notes/.");
+      ("..", "/notes/..");
+      ("a/b", "/notes/a%2Fb");
+      ("\000", "/notes/%00");
+      ("\031", "/notes/%1F");
+      ("\127", "/notes/%7F");
+    ]
 
 let repeated_search () =
   match Router.Server.Search.parse "?tag=one&tag=two&empty=&flag" with
@@ -1361,14 +1363,7 @@ let context_memo_shares_the_request_cache () =
   Alcotest.(check int) "status" 200 response.status;
   Alcotest.(check int) "fetched once" 1 !runs
 
-let request_memo_reaches_streamed_components () =
-  let key : string Router.Server.memoKey = Router.Server.memoKey () in
-  let runs = ref 0 in
-  let viewer () =
-    Router.Server.memo key "viewer" (fun () ->
-        incr runs;
-        Lwt.return ("viewer-" ^ string_of_int !runs))
-  in
+let streamed_components_share_the_request_cache ~runs ~viewer =
   let page =
     React.Async_component
       ("Viewer", fun () -> Lwt.map (fun viewer -> React.createElement "main" [] [ React.string viewer ]) (viewer ()))
@@ -1441,6 +1436,35 @@ let request_memo_reaches_streamed_components () =
   runs := 0;
   Lwt_main.run (outer ());
   Alcotest.(check int) "requests under an outer scope do not share entries" 4 !runs
+
+let request_memo_reaches_streamed_components () =
+  let key : string Router.Server.memoKey = Router.Server.memoKey () in
+  let runs = ref 0 in
+  let viewer () =
+    Router.Server.memo key "viewer" (fun () ->
+        incr runs;
+        Lwt.return ("viewer-" ^ string_of_int !runs))
+  in
+  streamed_components_share_the_request_cache ~runs ~viewer
+
+let react_cache_reaches_streamed_components () =
+  let runs = ref 0 in
+  let viewer =
+    React.cache (fun () ->
+        incr runs;
+        Lwt.return ("viewer-" ^ string_of_int !runs))
+  in
+  streamed_components_share_the_request_cache ~runs ~viewer
+
+let cache_module_reaches_streamed_components () =
+  let runs = ref 0 in
+  let cache : string React.Cache.t = React.Cache.make ~name:"viewer" () in
+  let viewer () =
+    React.Cache.run cache ~key:"" (fun () ->
+        incr runs;
+        Lwt.return ("viewer-" ^ string_of_int !runs))
+  in
+  streamed_components_share_the_request_cache ~runs ~viewer
 
 let collect (response : Router.Server.response) =
   match response.body with
@@ -2181,7 +2205,7 @@ let () =
           test "ambiguous catch-all patterns" ambiguous_catch_all_patterns;
           test "crossing catch-all patterns are order independent" crossing_catch_all_patterns_are_order_independent;
           test "catch-all endpoint decoding" catch_all_endpoint_decoding;
-          test "catch-all toString validation" catch_all_to_string_validation;
+          test "catch-all toString joins" catch_all_to_string_joins;
           test "destination catch-all encoding" destination_catch_all_encoding;
           test "duplicate paths" duplicate_paths;
           test "duplicate ids" duplicate_ids;
@@ -2214,6 +2238,8 @@ let () =
           test "adapter handle builds context only to run" adapter_handle_builds_context_only_to_run;
           test "a memo in the context shares the request cache" context_memo_shares_the_request_cache;
           test "request memo reaches streamed components" request_memo_reaches_streamed_components;
+          test "React.cache reaches streamed components" react_cache_reaches_streamed_components;
+          test "React.Cache reaches streamed components" cache_module_reaches_streamed_components;
           test "error status" error_status;
           test "metadata composition" metadata_composition;
           test "metadata default keys" metadata_default_keys;

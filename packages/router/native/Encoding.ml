@@ -1,10 +1,22 @@
 type pattern = Pattern.t
 
-let encode = Js.Global.encodeURIComponent
+let wellFormed value =
+  if Pattern.validUtf8 value then value
+  else
+    let length = String.length value in
+    let buffer = Buffer.create length in
+    let rec loop index =
+      if index < length then (
+        let decoded = String.get_utf_8_uchar value index in
+        Buffer.add_utf_8_uchar buffer
+          (if Uchar.utf_decode_is_valid decoded then Uchar.utf_decode_uchar decoded else Uchar.rep);
+        loop (index + Uchar.utf_decode_length decoded))
+    in
+    loop 0;
+    Buffer.contents buffer
 
-let encodeSegment value =
-  if not (Pattern.validSegment value) then invalid_arg "route parameters must be valid non-empty path segments";
-  encode value
+let encode value = Js.Global.encodeURIComponent (wellFormed value)
+let encodeSegment = encode
 
 let pattern path =
   match Pattern.parseTemplate path with
