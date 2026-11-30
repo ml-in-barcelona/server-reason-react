@@ -1,6 +1,6 @@
 type patch = {
   serial: int,
-  graftAt: string,
+  outlet: string,
   targetLayouts: list(string),
   payload: React.element,
 };
@@ -21,12 +21,12 @@ type saved = {
   child: React.element,
 };
 
-let transition = (~owner, ~children, saved, operation) => {
+let transition = (~id, ~children, saved, operation) => {
   switch (operation) {
   | NoPatch => (saved.child, None)
   | RefreshFull(refresh) =>
     let child =
-      switch (List.assoc_opt(owner, refresh.grafts)) {
+      switch (List.assoc_opt(id, refresh.grafts)) {
       | Some(payload) => payload
       | None => children
       };
@@ -39,7 +39,7 @@ let transition = (~owner, ~children, saved, operation) => {
           })
         : None,
     );
-  | ApplyPatch(patch) when String.equal(patch.graftAt, owner) => (
+  | ApplyPatch(patch) when String.equal(patch.outlet, id) => (
       patch.payload,
       patch.serial > saved.serial
         ? Some({
@@ -50,7 +50,7 @@ let transition = (~owner, ~children, saved, operation) => {
     )
   | ApplyPatch(patch) => (
       saved.child,
-      patch.serial > saved.serial && List.mem(owner, patch.targetLayouts)
+      patch.serial > saved.serial && List.mem(id, patch.targetLayouts)
         ? Some({
             ...saved,
             serial: patch.serial,
@@ -61,7 +61,7 @@ let transition = (~owner, ~children, saved, operation) => {
 };
 
 [@react.client.component]
-let make = (~owner: string, ~children: React.element) => {
+let make = (~id: string, ~children: React.element) => {
   let operation = React.useContext(context);
   let (saved, setSaved) =
     React.useState(() =>
@@ -70,7 +70,7 @@ let make = (~owner: string, ~children: React.element) => {
         child: children,
       }
     );
-  let (visible, nextSaved) = transition(~owner, ~children, saved, operation);
+  let (visible, nextSaved) = transition(~id, ~children, saved, operation);
   React.useLayoutEffect1(
     () => {
       switch (nextSaved) {

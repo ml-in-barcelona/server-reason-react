@@ -637,7 +637,7 @@ module NavigationResponse = {
     registryFingerprint: string,
     baseRevision: string,
     targetRevision: string,
-    replaceFrom: string,
+    outlet: string,
     canonicalUrl: string,
     status: int,
     matches: list(Navigation.matched),

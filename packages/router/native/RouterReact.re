@@ -89,7 +89,7 @@ module Provider = {
   let make =
       (
         ~initial,
-        ~protocolVersion as _=1,
+        ~protocolVersion as _=2,
         ~registryFingerprint as _,
         ~basePath as _,
         ~pageCacheCapacity as _=30,
@@ -185,8 +185,8 @@ let underPath = (location: Types.Navigation.location, destination) =>
 
 let useBlocker = _shouldBlock => Unblocked;
 
-let outlet = (~owner, ~children, ()) =>
-  Outlet.make(~key=owner, Outlet.makeProps(~owner, ~children, ()));
+let outlet = (~id, ~children, ()) =>
+  Outlet.make(~key=id, Outlet.makeProps(~id, ~children, ()));
 
 let suspense = (~fallback, ~children, ()) =>
   <React.Suspense fallback> children </React.Suspense>;

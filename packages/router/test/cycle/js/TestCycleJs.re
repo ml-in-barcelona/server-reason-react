@@ -139,7 +139,7 @@ let patch =
     ...response,
     content:
       Graft({
-        graftAt: "root",
+        outlet: "root",
         payload: React.string("patch"),
       }),
   };
@@ -162,7 +162,7 @@ switch (
     patch,
   )
 ) {
-| Ok({ render: Transaction.GraftPayload({ graftAt: "root", _ }), _ }) => ()
+| Ok({ render: Transaction.GraftPayload({ outlet: "root", _ }), _ }) => ()
 | Ok(_) => failwith("router transaction did not preserve the patch operation")
 | Error(_) =>
   failwith("router transaction unexpectedly rejected a valid patch")
@@ -173,7 +173,7 @@ let invalidPatch =
     ...patch,
     content:
       Graft({
-        graftAt: "missing",
+        outlet: "missing",
         payload: React.string("patch"),
       }),
   };

@@ -1,7 +1,7 @@
 module Navigation = Types.Navigation;
 
 type layer('bytes) = {
-  graftAt: option(string),
+  outlet: option(string),
   bytes: 'bytes,
 };
 
@@ -152,25 +152,25 @@ let store =
       );
   };
 
-let compose = (layers, ~graftAt, ~layouts, bytes) => {
+let compose = (layers, ~outlet, ~layouts, bytes) => {
   let rec ancestors = layouts =>
     switch (layouts) {
     | [] => []
-    | [layout, ..._] when String.equal(layout, graftAt) => []
+    | [layout, ..._] when String.equal(layout, outlet) => []
     | [layout, ...layouts] => [layout, ...ancestors(layouts)]
     };
   let ancestors = ancestors(layouts);
   List.filter(
     layer =>
-      switch (layer.graftAt) {
+      switch (layer.outlet) {
       | None => true
-      | Some(owner) => List.mem(owner, ancestors)
+      | Some(outlet) => List.mem(outlet, ancestors)
       },
     layers,
   )
   @ [
     {
-      graftAt: Some(graftAt),
+      outlet: Some(outlet),
       bytes,
     },
   ];

@@ -13,11 +13,11 @@ expect(
 );
 
 module Cache = Cache;
-let scope = Cache.scope(~protocolVersion=1, ~registryFingerprint="f1");
+let scope = Cache.scope(~protocolVersion=2, ~registryFingerprint="f1");
 let full = name =>
   Cache.[
     {
-      graftAt: None,
+      outlet: None,
       bytes: name,
     },
   ];
@@ -75,7 +75,7 @@ expect(
 expect(
   "an entry was shared across registry fingerprints",
   read(
-    ~scope=Cache.scope(~protocolVersion=1, ~registryFingerprint="f2"),
+    ~scope=Cache.scope(~protocolVersion=2, ~registryFingerprint="f2"),
     "/one",
   )
   == None,
@@ -106,14 +106,14 @@ expect(
 let composed =
   Cache.compose(
     full("page"),
-    ~graftAt="workspace",
+    ~outlet="workspace",
     ~layouts=["root", "workspace", "note"],
     "workspace patch",
   );
 let composed =
   Cache.compose(
     composed,
-    ~graftAt="note",
+    ~outlet="note",
     ~layouts=["root", "workspace", "note"],
     "note patch",
   );
@@ -122,15 +122,15 @@ expect(
   composed
   == Cache.[
        {
-         graftAt: None,
+         outlet: None,
          bytes: "page",
        },
        {
-         graftAt: Some("workspace"),
+         outlet: Some("workspace"),
          bytes: "workspace patch",
        },
        {
-         graftAt: Some("note"),
+         outlet: Some("note"),
          bytes: "note patch",
        },
      ],
@@ -139,17 +139,17 @@ expect(
   "a shallower patch kept a deeper patch it replaces",
   Cache.compose(
     composed,
-    ~graftAt="workspace",
+    ~outlet="workspace",
     ~layouts=["root", "workspace", "note"],
     "new workspace patch",
   )
   == Cache.[
        {
-         graftAt: None,
+         outlet: None,
          bytes: "page",
        },
        {
-         graftAt: Some("workspace"),
+         outlet: Some("workspace"),
          bytes: "new workspace patch",
        },
      ],
@@ -267,12 +267,12 @@ let initial: Outlet.saved = {
 let firstPatch =
   Outlet.ApplyPatch({
     serial: 1,
-    graftAt: "root",
+    outlet: "root",
     targetLayouts: ["root", "nested"],
     payload: firstPayload,
   });
 let (firstVisible, firstSaved) =
-  Outlet.transition(~owner="root", ~children=original, initial, firstPatch);
+  Outlet.transition(~id="root", ~children=original, initial, firstPatch);
 expect("the first patch was not rendered", firstVisible == firstPayload);
 let firstSaved =
   switch (firstSaved) {
@@ -282,17 +282,12 @@ let firstSaved =
 let secondPatch =
   Outlet.ApplyPatch({
     serial: 2,
-    graftAt: "nested",
+    outlet: "nested",
     targetLayouts: ["root", "nested"],
     payload: React.string("second patch"),
   });
 let (secondVisible, secondSaved) =
-  Outlet.transition(
-    ~owner="root",
-    ~children=original,
-    firstSaved,
-    secondPatch,
-  );
+  Outlet.transition(~id="root", ~children=original, firstSaved, secondPatch);
 expect(
   "a deeper patch restored the original children",
   secondVisible == firstPayload,
@@ -313,7 +308,7 @@ let refresh =
     grafts: [("workspace", cachedGraft)],
   });
 let (graftedVisible, graftedSaved) =
-  Outlet.transition(~owner="workspace", ~children=original, initial, refresh);
+  Outlet.transition(~id="workspace", ~children=original, initial, refresh);
 expect(
   "a cached page did not show its grafted payload",
   graftedVisible == cachedGraft
@@ -325,7 +320,7 @@ expect(
   ),
 );
 let (ungraftedVisible, _) =
-  Outlet.transition(~owner="root", ~children=original, initial, refresh);
+  Outlet.transition(~id="root", ~children=original, initial, refresh);
 expect(
   "an outlet without a cached graft did not show its children",
   ungraftedVisible == original,

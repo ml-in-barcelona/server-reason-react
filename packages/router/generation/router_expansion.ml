@@ -1411,9 +1411,7 @@ let scope_plan ~context (scope : Router_declaration.scope) parameters search loa
             | Some layout ->
                 let outlet =
                   B.pexp_apply ~loc (qualified ~loc "Router.React.outlet")
-                    [
-                      (Labelled "owner", instance_key); (Labelled "children", children); (Nolabel, unit_expression ~loc);
-                    ]
+                    [ (Labelled "id", instance_key); (Labelled "children", children); (Nolabel, unit_expression ~loc) ]
                 in
                 apply_native_component_inputs_with ~loc layout parameters search loaders
                   [ (Children_input, catch outlet) ]
