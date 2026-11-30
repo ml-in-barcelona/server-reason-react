@@ -654,7 +654,7 @@ module EndpointRegistry = struct
 end
 
 module ServerEngine = struct
-  type requestKind = Document | Rsc
+  type requestKind = Document | Navigation
   type navigationFacts = { from : string option; registry : string option; base_revision : string option }
 
   type request = {
@@ -702,13 +702,14 @@ module ServerEngine = struct
   let required_headers ~kind ~response_kind ~protocol_version ~fingerprint =
     let values =
       [
-        ("Vary", match kind with Document -> "Accept" | Rsc -> "Accept, Router-Prefetch");
-        ("Content-Type", match kind with Document -> "text/html; charset=utf-8" | Rsc -> "application/react.component");
+        ("Vary", match kind with Document -> "Accept" | Navigation -> "Accept, Router-Prefetch");
+        ( "Content-Type",
+          match kind with Document -> "text/html; charset=utf-8" | Navigation -> "application/react.component" );
       ]
       @
       match kind with
       | Document -> []
-      | Rsc ->
+      | Navigation ->
           [
             ("Router-Response", response_kind);
             ("Router-Registry", string_of_int protocol_version ^ "." ^ fingerprint);
@@ -750,7 +751,7 @@ module ServerEngine = struct
     let expected_registry = string_of_int protocolVersion ^ "." ^ fingerprint in
     let registry_mismatch =
       match (request.kind, request.navigation) with
-      | Rsc, Some { registry = Some registry; _ } -> (
+      | Navigation, Some { registry = Some registry; _ } -> (
           match String.split_on_char '.' registry with
           | [ version; _ ] -> (
               match int_of_string_opt version with
@@ -761,7 +762,8 @@ module ServerEngine = struct
     in
     let patch_target ~target_branch ~plan =
       match (request.kind, request.navigation) with
-      | Rsc, Some { from = Some from; base_revision = Some base_revision; _ } when String.length from <= 2048 -> (
+      | Navigation, Some { from = Some from; base_revision = Some base_revision; _ } when String.length from <= 2048
+        -> (
           let from_pathname, from_search = Path.splitLocation from in
           match Path.stripBasePath ~basePath from_pathname with
           | None -> None

@@ -40,7 +40,7 @@ type updateHash =
 /** How the router recovered from a failed client navigation. */
 type navigationErrorRecovery =
   | StayOnPage
-  | FullLoad;
+  | DocumentLoad;
 
 /** A failed client navigation: the URL it targeted and why it failed. */
 type navigationError = {

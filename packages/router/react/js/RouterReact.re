@@ -35,7 +35,7 @@ type updateHash =
 
 type navigationErrorRecovery =
   | StayOnPage
-  | FullLoad;
+  | DocumentLoad;
 
 type navigationError = {
   target: string,
@@ -509,7 +509,7 @@ module Provider = {
         pending.resolve(Navigation.Result.Canceled);
       | None => ()
       };
-      ViewTransition.supersede(viewTransition);
+      ViewTransition.cancel(viewTransition);
     };
     let hardNavigate = (~replace, url) => {
       let location = DOM.window->DOM.Window.location;
@@ -520,7 +520,7 @@ module Provider = {
       Navigation.Result.Redirected(url);
     };
     let failToDocument = (~replace, ~target, message) => {
-      reportError(~target, ~recovery=FullLoad, message);
+      reportError(~target, ~recovery=DocumentLoad, message);
       hardNavigate(~replace, target);
     };
     let commitLocation =
@@ -548,8 +548,8 @@ module Provider = {
       };
       let navigationState =
         switch (kind) {
-        | Navigation.Shallow =>
-          Navigation.shallow(current.navigationState, ~location, ~action)
+        | Navigation.SearchOnly =>
+          Navigation.searchOnly(current.navigationState, ~location, ~action)
         | Navigation.HashOnly =>
           Navigation.hashOnly(current.navigationState, ~location, ~action)
         | Navigation.Content => current.navigationState
@@ -568,9 +568,9 @@ module Provider = {
       });
       switch (kind, action) {
       | (Navigation.HashOnly, _)
-      | (Navigation.Shallow, Navigation.Pop) =>
+      | (Navigation.SearchOnly, Navigation.Pop) =>
         restoreLocation(~kind, ~resetScroll=true, action, location.hash, key)
-      | (Navigation.Shallow, Navigation.Push | Navigation.Replace)
+      | (Navigation.SearchOnly, Navigation.Push | Navigation.Replace)
       | (Navigation.Content, _) => ()
       };
       Navigation.Result.Committed(committed);
@@ -591,7 +591,7 @@ module Provider = {
           Navigation.Push;
         | action => action
         };
-      commitLocation(~kind=Navigation.Shallow, ~action, location);
+      commitLocation(~kind=Navigation.SearchOnly, ~action, location);
     };
     let updateHash = (~hash, ~history=Navigation.Replace, ()) => {
       let current = Navigation.committed(modelRef.current.navigationState);
@@ -884,7 +884,7 @@ module Provider = {
                  switch (Location.validationOutcome(error)) {
                  | Location.Ignore =>
                    Js.Promise.resolve(Navigation.Result.Canceled)
-                 | Location.FullLoad(message) =>
+                 | Location.DocumentLoad(message) =>
                    failToDocument(
                      ~replace=action != Navigation.Push,
                      ~target,
@@ -1135,7 +1135,7 @@ module Provider = {
         | Started(_) =>
           let _ =
             commitLocation(
-              ~kind=Navigation.Shallow,
+              ~kind=Navigation.SearchOnly,
               ~action=Navigation.Replace,
               current.location,
             );
@@ -1483,7 +1483,7 @@ module Provider = {
             hash: browserHash,
           };
           let navigationState =
-            Navigation.shallow(
+            Navigation.searchOnly(
               current.navigationState,
               ~location,
               ~action=Navigation.Replace,
@@ -1657,10 +1657,10 @@ module Provider = {
                   target,
                 );
               ();
-            | Navigation.Shallow =>
+            | Navigation.SearchOnly =>
               let _ =
                 commitLocation(
-                  ~kind=Navigation.Shallow,
+                  ~kind=Navigation.SearchOnly,
                   ~action=Navigation.Pop,
                   target,
                 );

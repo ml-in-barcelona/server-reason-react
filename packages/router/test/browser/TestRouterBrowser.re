@@ -368,7 +368,7 @@ expect(
     ~currentIdentity="content-2",
     ~targetIdentity=Some("content-2"),
   )
-  == Generated.Navigation.Shallow,
+  == Generated.Navigation.SearchOnly,
 );
 expect(
   "a hash entry was not classified as hash-only",
@@ -402,7 +402,7 @@ let (secondState, secondRequest) =
     ~action=RouterRuntime.Navigation.Push,
   );
 expect(
-  "a superseded request was still active",
+  "a canceled request was still active",
   !Generated.Navigation.isActive(secondState, ~requestId=firstRequest),
 );
 expect(
@@ -413,7 +413,7 @@ expect(
   "a request was active after the navigation went idle",
   !
     Generated.Navigation.isActive(
-      Generated.Navigation.shallow(
+      Generated.Navigation.searchOnly(
         secondState,
         ~location=searchTarget,
         ~action=RouterRuntime.Navigation.Push,
@@ -916,13 +916,13 @@ expect(
 );
 
 expect(
-  "a superseded response was reported",
-  Location.validationOutcome(SupersededResponse) == Ignore,
+  "a canceled response was reported",
+  Location.validationOutcome(CanceledResponse) == Ignore,
 );
 expect(
-  "a registry mismatch did not fall back to a full load",
+  "a registry mismatch did not fall back to a document load",
   switch (Location.validationOutcome(RegistryFingerprintMismatch)) {
-  | FullLoad(_) => true
+  | DocumentLoad(_) => true
   | Ignore
   | Fail(_) => false
   },
@@ -932,7 +932,7 @@ expect(
   switch (Location.validationOutcome(InvalidContentType(None))) {
   | Fail(_) => true
   | Ignore
-  | FullLoad(_) => false
+  | DocumentLoad(_) => false
   },
 );
 
@@ -1128,7 +1128,7 @@ expect(
   "a shallow navigation without a hash scrolled",
   Scroll.scrollFor(
     ~resetScroll=true,
-    ~kind=Generated.Navigation.Shallow,
+    ~kind=Generated.Navigation.SearchOnly,
     ~saved=None,
     "",
   )
@@ -1659,14 +1659,14 @@ let _ =
                   navAttribute() == Js.Nullable.null,
                 );
                 apply(~direction=Replace, "fourth");
-                ViewTransition.supersede(viewTransition);
+                ViewTransition.cancel(viewTransition);
                 runUpdate(transitions, 3);
                 expect(
-                  "a transition superseded by a navigation applied its update",
+                  "a transition canceled by a navigation applied its update",
                   List.hd(applied^) == "third" && skipped(transitions, 3),
                 );
                 expect(
-                  "a superseded transition kept the direction",
+                  "a canceled transition kept the direction",
                   navAttribute() == Js.Nullable.null,
                 );
                 removeViewTransitions();
@@ -1739,14 +1739,14 @@ expect(
   "a shallow pop to an unreadable search stayed on the client",
   Location.popKind(
     ~search="?text=" ++ String.make(8190, 'a'),
-    Generated.Navigation.Shallow,
+    Generated.Navigation.SearchOnly,
   )
   == Generated.Navigation.Content,
 );
 expect(
   "a shallow pop to a search with a malformed pair went to the server",
-  Location.popKind(~search="?text=%FF", Generated.Navigation.Shallow)
-  == Generated.Navigation.Shallow,
+  Location.popKind(~search="?text=%FF", Generated.Navigation.SearchOnly)
+  == Generated.Navigation.SearchOnly,
 );
 expect(
   "a hash-only pop on a page with an unreadable search went to the server",
@@ -1755,8 +1755,8 @@ expect(
 );
 expect(
   "a shallow pop to a readable search went to the server",
-  Location.popKind(~search="?text=a+b", Generated.Navigation.Shallow)
-  == Generated.Navigation.Shallow,
+  Location.popKind(~search="?text=a+b", Generated.Navigation.SearchOnly)
+  == Generated.Navigation.SearchOnly,
 );
 
 let searchUpdate =

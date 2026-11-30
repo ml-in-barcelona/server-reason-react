@@ -217,7 +217,7 @@ let () =
   (match engine_outcome pages (page_request Document) with
   | Router.Server.ServerEngine.Full _ -> ()
   | _ -> failwith "engine/full-document must give a full response");
-  (match engine_outcome pages (page_request ~navigation:patch_navigation Rsc) with
+  (match engine_outcome pages (page_request ~navigation:patch_navigation Navigation) with
   | Router.Server.ServerEngine.Patch _ -> ()
   | _ -> failwith "engine/patch-rsc must give a patch");
   let benchmarks =
@@ -238,7 +238,7 @@ let () =
       { name = "parse/path-encoded"; run = consume_path "/api/projects/caf%C3%A9/issues/hello%20world" };
       { name = "parse/search"; run = consume_search "?tag=one&tag=two&page=42&filter=caf%C3%A9+open" };
       { name = "engine/full-document"; run = consume_engine pages (page_request Document) };
-      { name = "engine/patch-rsc"; run = consume_engine pages (page_request ~navigation:patch_navigation Rsc) };
+      { name = "engine/patch-rsc"; run = consume_engine pages (page_request ~navigation:patch_navigation Navigation) };
     ]
   in
   let results = List.map measure benchmarks in

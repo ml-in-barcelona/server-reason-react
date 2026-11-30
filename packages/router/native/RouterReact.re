@@ -30,7 +30,7 @@ type updateHash =
 
 type navigationErrorRecovery =
   | StayOnPage
-  | FullLoad;
+  | DocumentLoad;
 
 type navigationError = {
   target: string,

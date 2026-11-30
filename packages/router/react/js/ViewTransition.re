@@ -49,7 +49,7 @@ let make = () => {
   active: None,
 };
 
-let supersede = state => {
+let cancel = state => {
   state.generation = state.generation + 1;
   switch (state.active) {
   | Some(transition) =>
@@ -65,7 +65,7 @@ let run = (state, ~enabled, ~direction, ~updated=() => (), update) =>
     update();
     updated();
   } else {
-    supersede(state);
+    cancel(state);
     let generation = state.generation;
     let current = () => state.generation == generation;
     let root = documentElement(document);

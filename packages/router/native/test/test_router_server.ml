@@ -670,8 +670,8 @@ let latest_navigation_wins () =
   let state, first = start state ~to_:(location "first" "/one" "") ~action:Push in
   let state, second = start state ~to_:(location "second" "/two" "") ~action:Push in
   (match commit state ~requestId:first ~baseRevision:"r1" ~next:(initial_commit "r2" "/one") with
-  | Error Superseded -> ()
-  | _ -> Alcotest.fail "expected superseded first navigation");
+  | Error Canceled -> ()
+  | _ -> Alcotest.fail "expected the first navigation to be canceled");
   match commit state ~requestId:second ~baseRevision:"r1" ~next:(initial_commit "r3" "/two") with
   | Ok state -> Alcotest.(check string) "committed" "/two" (committed state).location.pathname
   | Error _ -> Alcotest.fail "expected latest navigation commit"
@@ -685,11 +685,11 @@ let stale_revision_rejected () =
   | Error StaleRevision -> ()
   | _ -> Alcotest.fail "expected stale revision"
 
-let shallow_location_commit () =
+let search_only_location_commit () =
   let open Router.Navigation in
   let open Router.Generated.Navigation in
   let state = make (initial_commit "r1" "/notes") in
-  let state = shallow state ~location:(location "search" "/notes" "?q=cat") ~action:Replace in
+  let state = searchOnly state ~location:(location "search" "/notes" "?q=cat") ~action:Replace in
   let committed = committed state in
   Alcotest.(check string) "search" "?q=cat" committed.location.search;
   Alcotest.(check string) "revision" "r1" committed.revision
@@ -744,7 +744,7 @@ let navigation_response_rsc_round_trip () =
   let decoded = Router.Generated.NavigationResponse.full_of_rsc RSC.Primitives.string_of_rsc encoded in
   Alcotest.(check bool) "round trip" true (decoded = original)
 
-let superseded_navigation_response_is_canceled () =
+let older_navigation_response_is_canceled () =
   let open Router.Generated.NavigationResponse in
   let response = ReloadRequired in
   match
@@ -754,8 +754,8 @@ let superseded_navigation_response_is_canceled () =
       { requestId = 7; baseRevision = "r1"; status = 409; contentType = None; kind = ReloadRequiredResponse }
       response
   with
-  | Error SupersededResponse -> ()
-  | _ -> Alcotest.fail "expected superseded response"
+  | Error CanceledResponse -> ()
+  | _ -> Alcotest.fail "expected a canceled response"
 
 let stale_navigation_response_is_rejected () =
   let open Router.Generated.NavigationResponse in
@@ -904,7 +904,7 @@ let pop_navigation_kind () =
   Alcotest.(check bool)
     "search" true
     (classifyPopByContentIdentity committed ~target:searchTarget ~currentIdentity:"r1" ~targetIdentity:(Some "r1")
-    = Shallow);
+    = SearchOnly);
   Alcotest.(check bool)
     "stale" true
     (classifyPopByContentIdentity committed ~target:searchTarget ~currentIdentity:"r1" ~targetIdentity:(Some "old")
@@ -1004,7 +1004,7 @@ let loader_permanent_redirect_reaches_engine () =
       | Router.Server.ServerEngine.PermanentRedirect found ->
           Alcotest.(check string) "destination" "/new" (Router.href found)
       | _ -> Alcotest.fail "expected permanent redirect")
-    [ Router.Server.ServerEngine.Document; Router.Server.ServerEngine.Rsc ]
+    [ Router.Server.ServerEngine.Document; Router.Server.ServerEngine.Navigation ]
 
 let execution_permanent_redirect_skips_loaders () =
   let destination = Router.destination ~path:"/new" in
@@ -1162,7 +1162,7 @@ let adapter_reply ?(registry = None) ?(search = "") ~kind pathname =
   let navigation =
     match kind with
     | Router.Server.ServerEngine.Document -> None
-    | Rsc ->
+    | Navigation ->
         Some
           {
             Router.Server.ServerEngine.from = Some "/app";
@@ -1230,7 +1230,7 @@ let parse_request_reads_router_headers () =
   in
   Alcotest.(check string) "pathname" "/app/item" rsc.engine.pathname;
   Alcotest.(check string) "search" "?q=1" rsc.engine.search;
-  Alcotest.(check bool) "rsc" true (rsc.engine.kind = Rsc);
+  Alcotest.(check bool) "rsc" true (rsc.engine.kind = Navigation);
   Alcotest.(check bool)
     "navigation" true
     (rsc.engine.navigation = Some { from = Some "/app"; registry = Some "2.abc"; base_revision = Some "r1" });
@@ -1492,13 +1492,13 @@ let adapter_response () =
       Alcotest.(check bool) "routed markup" true (contains ~needle:"<main>item</main>" html);
       Alcotest.(check bool) "bootstrap module" true (contains ~needle:"/app.js" html)
   | None -> Alcotest.fail "expected a document body");
-  let model = Router.Server.response (adapter_reply ~kind:Rsc "/app/item") in
+  let model = Router.Server.response (adapter_reply ~kind:Navigation "/app/item") in
   Alcotest.(check (option string)) "location" (Some "/app/item") (List.assoc_opt "X-Location" model.headers);
   Alcotest.(check (option string)) "nosniff" (Some "nosniff") (List.assoc_opt "X-Content-Type-Options" model.headers);
   Alcotest.(check int) "one model content type" 1 (count_header "content-type" model);
   Alcotest.(check (option string))
     "registry kept"
-    (List.assoc_opt "Router-Registry" (adapter_reply ~kind:Rsc "/app/item").headers)
+    (List.assoc_opt "Router-Registry" (adapter_reply ~kind:Navigation "/app/item").headers)
     (List.assoc_opt "Router-Registry" model.headers);
   (match collect model with
   | Some flight ->
@@ -1506,7 +1506,7 @@ let adapter_response () =
         "flight payload" true
         (contains ~needle:"<main>" flight || contains ~needle:"\"main\"" flight)
   | None -> Alcotest.fail "expected a model body");
-  let empty = Router.Server.response (adapter_reply ~registry:(Some "0.stale") ~kind:Rsc "/app/item") in
+  let empty = Router.Server.response (adapter_reply ~registry:(Some "0.stale") ~kind:Navigation "/app/item") in
   Alcotest.(check int) "reload status" 409 empty.status;
   Alcotest.(check bool) "no body" true (Option.is_none empty.body)
 
@@ -1570,7 +1570,7 @@ let adapter_document_invalid_search_reply () =
     [ "?q=" ^ String.make 8190 'a' ]
 
 let adapter_rsc_reply () =
-  let reply = adapter_reply ~kind:Rsc "/app/item" in
+  let reply = adapter_reply ~kind:Navigation "/app/item" in
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "full");
@@ -1581,7 +1581,7 @@ let adapter_rsc_reply () =
   | Empty | Html _ -> Alcotest.fail "expected model"
 
 let adapter_reload_required_reply () =
-  let reply = adapter_reply ~registry:(Some "1.wrong") ~kind:Rsc "/app/item" in
+  let reply = adapter_reply ~registry:(Some "1.wrong") ~kind:Navigation "/app/item" in
   Alcotest.(check int) "status" 409 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "reload-required");
@@ -1599,7 +1599,7 @@ let adapter_document_redirect_reply () =
   check_header permanent "Vary" (Some "Accept")
 
 let adapter_rsc_redirect_reply () =
-  let reply = adapter_reply ~kind:Rsc "/app/go" in
+  let reply = adapter_reply ~kind:Navigation "/app/go" in
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "redirect");
@@ -1661,7 +1661,7 @@ let shared_layout_prefix_uses_canonical_identity () =
     "scope without an outlet" 1
     (Router.Server.Branch.sharedPrefix [ root; note ] [ root; outletless ])
 
-let shared_layout_prefix_compares_search_in_reach () =
+let shared_layout_prefix_compares_scope_search () =
   let scope search = Router.Server.Branch.Scope.make ~search ~reusable:true in
   let root text = scope [ ("text", text) ] ~id:"root" ~parameters:[] in
   let note text = scope [ ("text", text) ] ~id:"group:note" ~parameters:[ ("id", "1") ] in
@@ -1669,7 +1669,7 @@ let shared_layout_prefix_compares_search_in_reach () =
     "same search" 2
     (Router.Server.Branch.sharedPrefix [ root [ "a" ]; note [ "a" ] ] [ root [ "a" ]; note [ "a" ] ]);
   Alcotest.(check int)
-    "changed search in reach" 0
+    "changed search the scope can see" 0
     (Router.Server.Branch.sharedPrefix [ root [ "a" ]; note [ "a" ] ] [ root [ "b" ]; note [ "b" ] ]);
   Alcotest.(check int)
     "values are framed" 0
@@ -1775,7 +1775,7 @@ let prefetch_registry ran =
     [ endpoint ~id:"viewport" ~prefetch:Router.PrefetchLevel.Viewport (); endpoint ~id:"default" () ]
 
 let prefetch_request pathname : Router.Server.ServerEngine.request =
-  { pathname; search = ""; hash = ""; kind = Rsc; navigation = None }
+  { pathname; search = ""; hash = ""; kind = Navigation; navigation = None }
 
 let run_prefetch ~ran ?prefetch pathname =
   Lwt_main.run
@@ -1846,13 +1846,13 @@ let adapter_refused_prefetch_reply () =
         (Router.Server.run ~context:() server
            ~diagnosticId:(fun _ -> "diagnostic")
            {
-             engine = { pathname = "/app/item"; search = ""; hash = ""; kind = Rsc; navigation = None };
+             engine = { pathname = "/app/item"; search = ""; hash = ""; kind = Navigation; navigation = None };
              prefetch = Some prefetch;
            })
     in
     Router.Server.reply server ~target:"/app/item" ~pageCacheCapacity:0
       ~document:(fun ~head:_ children -> children)
-      ~kind:Rsc outcome
+      ~kind:Navigation outcome
   in
   let allowed = reply Router.PrefetchLevel.Intent in
   Alcotest.(check int) "intent status" 200 allowed.status;
@@ -2248,10 +2248,10 @@ let () =
           test "header composition" header_composition;
           test "latest navigation wins" latest_navigation_wins;
           test "stale revision rejected" stale_revision_rejected;
-          test "shallow location commit" shallow_location_commit;
+          test "search-only location commit" search_only_location_commit;
           test "valid full navigation response" valid_full_navigation_response;
           test "navigation response RSC round trip" navigation_response_rsc_round_trip;
-          test "superseded navigation response is canceled" superseded_navigation_response_is_canceled;
+          test "older navigation response is canceled" older_navigation_response_is_canceled;
           test "stale navigation response is rejected" stale_navigation_response_is_rejected;
           test "stale patch base is rejected" stale_patch_base_is_rejected;
           test "redirect and reload response kinds" redirect_and_reload_response_kinds;
@@ -2292,7 +2292,7 @@ let () =
           test "full plan composition" full_plan_composition;
           test "failure plan selects not-found boundary" failure_plan_selects_not_found_boundary;
           test "shared layout prefix uses canonical identity" shared_layout_prefix_uses_canonical_identity;
-          test "shared layout prefix compares search in reach" shared_layout_prefix_compares_search_in_reach;
+          test "shared layout prefix compares scope search" shared_layout_prefix_compares_scope_search;
           test "plan scope count bounds the graft" plan_scope_count_bounds_the_graft;
           test "suffix plan omits shared layouts" suffix_plan_omits_shared_layouts;
           test "scope values resolve concurrently" scope_values_resolve_concurrently;

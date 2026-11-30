@@ -41,7 +41,7 @@ let recordNavigationError =
     "recovery":
       switch (recovery) {
       | StayOnPage => "stay-on-page"
-      | FullLoad => "full-load"
+      | DocumentLoad => "document-load"
       },
   });
 

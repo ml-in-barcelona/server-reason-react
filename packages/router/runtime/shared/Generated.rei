@@ -31,12 +31,11 @@ let encodeSearch: list((string, list(string))) => string;
 module Navigation: {
   open RouterRuntime.Navigation;
 
-  type kind = Types.Navigation.kind = | Content | Shallow | HashOnly;
+  type kind = Types.Navigation.kind = | Content | SearchOnly | HashOnly;
 
   type state = Types.Navigation.state;
 
-  type commitError =
-    Types.Navigation.commitError = | Superseded | StaleRevision;
+  type commitError = Types.Navigation.commitError = | Canceled | StaleRevision;
 
   let make: committed => state;
   let committed: state => committed;
@@ -47,7 +46,8 @@ module Navigation: {
     result(state, commitError);
   let isActive: (state, ~requestId: int) => bool;
   let fail: (state, ~requestId: int, ~message: string) => state;
-  let shallow: (state, ~location: location, ~action: historyAction) => state;
+  let searchOnly:
+    (state, ~location: location, ~action: historyAction) => state;
   let hashOnly: (state, ~location: location, ~action: historyAction) => state;
   let classifyPopByContentIdentity:
     (
@@ -191,7 +191,7 @@ module NavigationResponse: {
 
   type validationError =
     Types.NavigationResponse.validationError =
-      | SupersededResponse
+      | CanceledResponse
       | StaleResponse
       | InvalidHttpStatus(int)
       | InvalidContentType(option(string))

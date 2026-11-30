@@ -585,8 +585,8 @@ URL with a hash also scrolls to and focuses the fragment's element.
 
 A patch grafts into the outlet of the deepest scope both locations share. A
 scope is shared when it declares [~layout], its path parameters are unchanged,
-and the values of the search parameters in its reach are unchanged. The root
-and its groups reach the root search parameters; a route reaches the root
+and the values in its search record are unchanged. The search record of the
+root and its groups holds the root search parameters; a route's holds the root
 parameters and its own. A route is the last scope of its branch and is always
 rendered again, so a change of a route's own search parameters keeps every
 layout above it, and a change of a root parameter renders the whole page.
@@ -640,8 +640,8 @@ ReactDOM.Client.hydrateRoot(
 
 [~onNavigationError] receives every failed
 navigation: its [target], a [message], and its [recovery], [StayOnPage] when
-the status became [Failed] or [FullLoad] when the client loaded the target as
-a document. A canceled or superseded navigation is not an error. The handler
+the status became [Failed] or [DocumentLoad] when the client loaded the target as
+a document. A canceled navigation is not an error. The handler
 is for development tools; the router behaves the same without it.
 
 {3 Navigation cache}
@@ -698,7 +698,7 @@ answers a JavaScript call with a [Router-Redirect] header. Pass
 bootstrap; it posts each call (to [/] by default, or to [~url]) and reports
 the header. The provider then drops the cached pages and pushes the target: a
 client navigation when the target has the page's origin, is under the base
-path and matches a route, otherwise a full page load. A target that is not an
+path and matches a route, otherwise a document load. A target that is not an
 [http:] or [https:] URL, such as [javascript:], is refused: the page stays
 and [~onNavigationError] receives the failure.
 
@@ -732,7 +732,7 @@ an ordinary cached page.
 The router saves the scroll position of an entry when a navigation leaves it,
 including [updateSearch], [updateHash] and the page unload. Positions are kept
 in [sessionStorage] for the 100 most recent entries, so Back and Forward
-restore them after a reload or a full page load. When [sessionStorage] is not
+restore them after a reload or a document load. When [sessionStorage] is not
 available, the positions last until the page unloads. On [pagehide] the router
 hands scroll restoration back to the browser, so a reload paints the saved
 position before the router hydrates. Back and Forward restore
@@ -811,7 +811,7 @@ entry does not record its position, Back and Forward are not blocked.
 A search update that asks the server is held like [navigate] (see "Search
 updates"). [updateHash], a search update that changes only shallow
 parameters, and Back or Forward between search-only and hash-only entries do
-not leave the page and are not blocked. A full page load,
+not leave the page and are not blocked. A document load,
 reload or tab close while a blocker is true shows the browser's
 [beforeunload] prompt.
 
@@ -1062,7 +1062,7 @@ module NoteLoader = {
 ]}
 
 The root and its groups receive [Routes.search]. A route and its page receive
-[Routes.Route.search]. A scope with no search parameters in reach receives no
+[Routes.Route.search]. A scope whose search record is empty receives no
 [~search]. To read a field, annotate the argument, as in
 [(~search: Routes.Note.search, ...)], or qualify the field. One component
 used as the page of two routes that each add search parameters receives two
@@ -1297,12 +1297,12 @@ module Note = {
 };
 ]}
 
-The signal takes effect when the adapter answers with
+A not found or redirect from render code takes effect when the adapter answers with
 [Router.Server.serve], or, for the page rendered again after a failed form
 post without JavaScript, [Router.Server.serveFormAction]. [DreamRouter] uses
 them for every routed response.
 They render the HTML shell, or the first chunk of a navigation payload, before
-they send the status. A signal raised by then, outside a [Suspense] boundary
+they send the status. One raised by then, outside a [Suspense] boundary
 or in its synchronous part, changes the answer:
 
 - [notFound] runs the route again with the error
@@ -1311,8 +1311,8 @@ or in its synchronous part, changes the answer:
 - [redirect] answers like a loader [Redirect] or [PermanentRedirect].
 
 Content that streams in after the response started cannot change the status.
-A signal there is an error in that content, and the nearest [~error] boundary
-shows in the browser. A signal while the not-found boundary renders answers
+One raised there is an error in that content, and the nearest [~error] boundary
+shows in the browser. One raised while the not-found boundary renders answers
 500.
 
 [serve] treats any other exception in the HTML shell of a document the same
@@ -1527,9 +1527,9 @@ the Flight action response as before. When that function calls
 returns [Completed], [Redirected(destination)] or [Failed(exn)], or [None]
 when the form names no registered function.
 [Router.Server.formActionReply] turns the result into the reply, and
-[serveFormAction] also renders it, with render signals: a redirect signal
-from the page answers 303, a not-found signal its not-found boundary with
-404.
+[serveFormAction] also renders it, with not found and redirect from render
+code: a redirect from the page answers 303, a not found its not-found boundary
+with 404.
 [DreamRouter.routes ~lookup] does both for a multipart [POST] without an
 [ACTION_ID] header, behind the same origin check as the other actions. A
 multipart [POST] without a [$ACTION_ID_] field, such as a plain upload, goes

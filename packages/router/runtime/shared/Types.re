@@ -381,7 +381,7 @@ module Navigation = {
 
   type kind =
     | Content
-    | Shallow
+    | SearchOnly
     | HashOnly;
 
   [@deriving rsc]
@@ -426,7 +426,7 @@ module Navigation = {
   };
 
   type commitError =
-    | Superseded
+    | Canceled
     | StaleRevision;
 
   let make = committed => {
@@ -457,7 +457,7 @@ module Navigation = {
 
   let commit = (state, ~requestId, ~baseRevision, ~next) =>
     switch (state.status) {
-    | Loading(active) when active.requestId != requestId => Error(Superseded)
+    | Loading(active) when active.requestId != requestId => Error(Canceled)
     | Loading(active) when active.fromRevision != baseRevision =>
       Error(StaleRevision)
     | Loading(_) =>
@@ -467,7 +467,7 @@ module Navigation = {
         status: Idle,
       })
     | Idle
-    | Failed(_) => Error(Superseded)
+    | Failed(_) => Error(Canceled)
     };
 
   let isActive = (state, ~requestId) =>
@@ -490,7 +490,7 @@ module Navigation = {
     | _ => state
     };
 
-  let shallow = (state, ~location, ~action as _) => {
+  let searchOnly = (state, ~location, ~action as _) => {
     ...state,
     committed: {
       ...state.committed,
@@ -499,14 +499,14 @@ module Navigation = {
     status: Idle,
   };
 
-  let hashOnly = shallow;
+  let hashOnly = searchOnly;
 
   let classifyPopLocation = (committed, target) =>
     if (String.equal(target.pathname, committed.location.pathname)
         && String.equal(target.search, committed.location.search)) {
       HashOnly;
     } else if (String.equal(target.pathname, committed.location.pathname)) {
-      Shallow;
+      SearchOnly;
     } else {
       Content;
     };
@@ -675,7 +675,7 @@ module NavigationResponse = {
   };
 
   type validationError =
-    | SupersededResponse
+    | CanceledResponse
     | StaleResponse
     | InvalidHttpStatus(int)
     | InvalidContentType(option(string))
@@ -741,7 +741,7 @@ module NavigationResponse = {
       | ReloadRequired => None
       };
     if (facts.requestId != activeRequestId) {
-      Error(SupersededResponse);
+      Error(CanceledResponse);
     } else if (!String.equal(facts.baseRevision, committedRevision)) {
       Error(StaleResponse);
     } else if (facts.status < 200 || facts.status > 599) {
