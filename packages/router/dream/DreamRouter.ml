@@ -47,7 +47,7 @@ let set_cookie = RequestContext.set_cookie
 let with_render_context request =
  fun fn ->
   Lwt.with_value RequestContext.request_key (Some request) (fun () ->
-      Lwt.with_value RequestContext.phase_key (Some RequestContext.Render) (fun () -> RouterServer.requestScope fn))
+      Lwt.with_value RequestContext.phase_key (Some RequestContext.Render) (fun () -> Router.Server.requestScope fn))
 
 let with_action_context request =
  fun fn ->
@@ -154,8 +154,8 @@ let streamFunctionResponse ?(debug = false) ?(timeout = stream_timeout) ~lookup 
         let cookies = serialize_pending_cookies !pending in
         Lwt.return (`Settled (Lwt.return result, cookies)))
       (function
-        | RouterServer.Signal (Redirect destination | PermanentRedirect destination) as exn -> (
-            match RouterServer.actionRedirectHeader destination with
+        | Router.Server.Signal (Redirect destination | PermanentRedirect destination) as exn -> (
+            match Router.Server.actionRedirectHeader destination with
             | Some header ->
                 let cookies = serialize_pending_cookies !pending in
                 Lwt.return (`Settled (Lwt.return (React.Model.Element React.null), header :: cookies))
@@ -238,7 +238,7 @@ let createFromRequest ?(debug = false) ?(disableSSR = false) ?(layout = fun chil
           stream_html ~debug ~skipRoot:disableSSR ~bootstrapScriptContent ~bootstrapScripts ~bootstrapModules
             (layout element))
 
-let write_response (response : RouterServer.response) =
+let write_response (response : Router.Server.response) =
   let code = response.status and headers = response.headers in
   match response.body with
   | None -> Dream.respond ~code ~headers ""
@@ -258,7 +258,7 @@ let handler ~server ~context ~diagnosticId ~revision ?(ssr = fun _request -> tru
  fun request ->
   with_render_context request (fun () ->
       let%lwt response =
-        RouterServer.serve server ~diagnosticId ~revision ?pageCacheCapacity ~document ~allow ~env:`Dev
+        Router.Server.serve server ~diagnosticId ~revision ?pageCacheCapacity ~document ~allow ~env:`Dev
           ~timeout:stream_timeout
           ~skipRoot:(not (ssr request))
           ~bootstrapModules
@@ -291,23 +291,23 @@ let form_handler ~server ~context ~lookup ~diagnosticId ~revision ~ssr ~bootstra
         pass_on ()
     | `Ok formData -> (
         let pending, run =
-          with_action_context request (fun () -> RouterServer.runFormAction ~lookup (dreamFormDataToJs formData))
+          with_action_context request (fun () -> Router.Server.runFormAction ~lookup (dreamFormDataToJs formData))
         in
         match%lwt run () with
         | None -> Dream.empty `Bad_Request
         | Some action ->
             let cookies =
               match action with
-              | RouterServer.Failed _ -> []
+              | Router.Server.Failed _ -> []
               | Completed | Redirected _ -> serialize_pending_cookies !pending
             in
             with_render_context request (fun () ->
                 let%lwt response =
-                  RouterServer.serveFormAction server ~diagnosticId ~revision ~target:(Dream.target request)
+                  Router.Server.serveFormAction server ~diagnosticId ~revision ~target:(Dream.target request)
                     ?pageCacheCapacity ~document ~env:`Dev ~timeout:stream_timeout
                     ~skipRoot:(not (ssr request))
                     ~bootstrapModules ~context:(context request)
-                    (RouterServer.parseRequest ~target:(Dream.target request) ~headers:(Dream.all_headers request))
+                    (Router.Server.parseRequest ~target:(Dream.target request) ~headers:(Dream.all_headers request))
                     action
                 in
                 write_response { response with headers = response.headers @ cookies }))
@@ -317,7 +317,7 @@ let random_id () = Dream.to_base64url (Dream.random 12)
 
 let routes ~server ~context ~actionHandler ?lookup ?(diagnosticId = fun _ -> random_id ()) ?(revision = random_id)
     ?(ssr = fun _request -> true) ?(bootstrapModules = []) ?pageCacheCapacity ~document () =
-  let basePath = RouterServer.basePath server |> Dream.from_percent_encoded in
+  let basePath = Router.Server.basePath server |> Dream.from_percent_encoded in
   let handler = handler ~server ~context ~diagnosticId ~revision ~ssr ~bootstrapModules ?pageCacheCapacity ~document in
   let wildcard = if String.equal basePath "/" then "/**" else basePath ^ "/**" in
   let actionHandler =

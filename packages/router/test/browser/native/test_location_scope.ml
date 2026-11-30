@@ -1,4 +1,4 @@
-let committed : RouterRuntime.Navigation.committed =
+let committed : Router.Navigation.committed =
   {
     location = { pathname = "/app/notes"; search = ""; hash = ""; key = "server" };
     matches = [];
@@ -6,17 +6,17 @@ let committed : RouterRuntime.Navigation.committed =
     revision = "r1";
   }
 
-let destination = RouterRuntime.destination ~path:"/app/notes"
-let link () = RouterReact.Link.make (RouterReact.Link.makeProps ~destination ~children:(React.string "Notes") ())
+let destination = Router.destination ~path:"/app/notes"
+let link () = Router.React.Link.make (Router.React.Link.makeProps ~destination ~children:(React.string "Notes") ())
 
 let routed () =
   React.Upper_case_component
     ( "Routed",
       fun () ->
-        let { RouterReact.location; _ } = RouterReact.useRoute () in
-        RouterReact.Link.make
-          (RouterReact.Link.makeProps ~destination
-             ~isActive:(RouterReact.sameUrl location destination)
+        let { Router.React.location; _ } = Router.React.useRoute () in
+        Router.React.Link.make
+          (Router.React.Link.makeProps ~destination
+             ~isActive:(Router.React.sameUrl location destination)
              ~children:(React.string "Notes") ()) )
 
 let model element =
@@ -37,10 +37,10 @@ let contains text needle =
   loop 0
 
 let () =
-  let scoped = RouterReact.locationScope ~committed ~children:(routed ()) () in
+  let scoped = Router.React.locationScope ~committed ~children:(routed ()) () in
   if not (contains (model scoped) "aria-current") then
     failwith "a server Link from useRoute had no aria-current in the Flight payload";
   if not (contains (ReactDOM.renderToString scoped) "aria-current=\"page\"") then
     failwith "a server Link from useRoute had no aria-current in the HTML";
-  if contains (model (RouterReact.locationScope ~committed ~children:(link ()) ())) "aria-current" then
+  if contains (model (Router.React.locationScope ~committed ~children:(link ()) ())) "aria-current" then
     failwith "a Link without isActive claimed to be current"

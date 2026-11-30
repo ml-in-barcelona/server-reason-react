@@ -1,18 +1,18 @@
 let render pathname =
-  let search = match RouterEngine.Search.parse "" with Ok search -> search | Error _ -> assert false in
-  match RouterEngine.EndpointRegistry.find RouterRegistry.registry ~pathname with
+  let search = match Router.Server.Search.parse "" with Ok search -> search | Error _ -> assert false in
+  match Router.Server.EndpointRegistry.find RoutesRegistry.registry ~pathname with
   | Ok (Some matched) -> (
-      match RouterEngine.EndpointRegistry.decode matched ~search with
+      match Router.Server.EndpointRegistry.decode matched ~search with
       | Error _ -> Alcotest.fail ("expected decoded endpoint for " ^ pathname)
       | Ok prepared -> (
-          match Lwt_main.run (RouterEngine.Execution.run (RouterEngine.Endpoint.execution prepared ~context:())) with
-          | RouterRuntime.Loader.Data plan ->
+          match Lwt_main.run (Router.Server.Execution.run (Router.Server.Endpoint.execution prepared ~context:())) with
+          | Router.Loader.Data plan ->
               let resolved =
                 Lwt_main.run
-                  (RouterEngine.Plan.resolve plan ~applicationStatus:(fun _ -> RouterRuntime.Status.InternalServerError))
+                  (Router.Server.Plan.resolve plan ~applicationStatus:(fun _ -> Router.Status.InternalServerError))
               in
               let html, _ =
-                Lwt_main.run (ReactServerDOM.render_html ~skipRoot:true (RouterEngine.Plan.resolvedElement resolved))
+                Lwt_main.run (ReactServerDOM.render_html ~skipRoot:true (Router.Server.Plan.resolvedElement resolved))
               in
               html
           | _ -> Alcotest.fail ("expected a page plan for " ^ pathname)))
@@ -29,15 +29,15 @@ let check_contains label ~sub value =
   if not (contains ~sub value) then Alcotest.failf "%s: %S not in %S" label sub value
 
 let test_helper_names () =
-  let href = Router.Note.href ~id:1 ~searchValues:2 ~tryDestination:3 ~pattern:"p" ~input:"i" ~value:4 () in
+  let href = Routes.Note.href ~id:1 ~searchValues:2 ~tryDestination:3 ~pattern:"p" ~input:"i" ~value:4 () in
   Alcotest.(check string) "href" "/n/1/2/3/p/i/4" href;
   check_contains "page" ~sub:"1,2,3,p,i,4" (render href)
 
 let test_default_is_not_captured () =
-  Alcotest.(check int) "client default" max_int (Router.Page.search ()).limit;
+  Alcotest.(check int) "client default" max_int (Routes.Page.search ()).limit;
   check_contains "server default" ~sub:("5:" ^ string_of_int max_int) (render "/p/5")
 
-let test_route_named_like_a_module () = Alcotest.(check string) "href" "/stdlib" (Router.Stdlib.href ())
+let test_route_named_like_a_module () = Alcotest.(check string) "href" "/stdlib" (Routes.Stdlib.href ())
 
 let () =
   Alcotest.run "router generated names"

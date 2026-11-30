@@ -1,27 +1,28 @@
 (tests
  (names test_search_key test_search_parse)
  (modules
-  RouterPattern
-  RouterQuery
-  RouterSearchKey
-  RouterSearchParse
-  RouterUrl
+  Pattern
+  Query
+  SearchKey
+  SearchParse
+  Url
   SearchKeyCases
   SearchParseCases
   test_search_key
   test_search_parse))
 
 (copy_files
- (files ../../../react/shared/RouterSearchKey.re))
+ (files ../../../react/shared/SearchKey.re))
 
 (copy_files
- (files ../SearchKeyCases.re))
+ (files ../{SearchKeyCases.re,SearchParseCases.re,UrlCases.ml}))
 
 (copy_files
- (files ../../../runtime/shared/RouterPattern.re))
+ (files
+  ../../../runtime/shared/{Pattern.re,Pattern.rei,SearchParse.ml,Url.ml}))
 
 (copy_files
- (files ../../../runtime/shared/RouterPattern.rei))
+ (files ../../../native/Query.ml))
 
 (tests
  (names test_location_scope test_active_link)
@@ -33,18 +34,6 @@
   server-reason-react.reactDom
   server-reason-react.router-native))
 
-(copy_files
- (files ../../../native/RouterQuery.ml))
-
-(copy_files
- (files ../../../runtime/shared/RouterSearchParse.ml))
-
-(copy_files
- (files ../SearchParseCases.re))
-
-(copy_files
- (files ../../../runtime/shared/RouterUrl.ml))
-
 (executable
  (name test_url_native)
  (modules UrlCases test_url_native)
@@ -55,6 +44,3 @@
   (with-stdout-to
    url-native.txt
    (run %{exe:test_url_native.exe}))))
-
-(copy_files
- (files ../UrlCases.ml))

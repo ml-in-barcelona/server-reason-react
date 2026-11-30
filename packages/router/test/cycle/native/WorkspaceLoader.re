@@ -16,22 +16,18 @@ let record = event => events := [event, ...events^];
 let events = () => List.rev(events^);
 
 let load =
-    (~workspaceId, ~search: Router.search, ())
-    : Lwt.t(RouterRuntime.Loader.result(string, string)) => {
+    (~workspaceId, ~search: Routes.search, ())
+    : Lwt.t(Router.Loader.result(string, string)) => {
   record("workspace");
   if (shouldError^) {
-    Lwt.return(RouterRuntime.Loader.Error("denied"));
+    Lwt.return(Router.Loader.Error("denied"));
   } else if (shouldRedirect^) {
-    Lwt.return(
-      RouterRuntime.Loader.Redirect(
-        RouterRuntime.destination(~path="/login"),
-      ),
-    );
+    Lwt.return(Router.Loader.Redirect(Router.destination(~path="/login")));
   } else if (shouldNotFound^) {
-    Lwt.return(RouterRuntime.Loader.NotFound);
+    Lwt.return(Router.Loader.NotFound);
   } else {
     Lwt.return(
-      RouterRuntime.Loader.Data(
+      Router.Loader.Data(
         WorkspaceId.to_string(workspaceId)
         ++ ":"
         ++ Int.to_string(search.page),

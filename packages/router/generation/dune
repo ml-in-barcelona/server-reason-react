@@ -5,10 +5,4 @@
  (libraries ppxlib ppxlib.astlib))
 
 (copy_files
- (files ../runtime/shared/RouterPattern.re))
-
-(copy_files
- (files ../runtime/shared/RouterPattern.rei))
-
-(copy_files
- (files ../runtime/shared/RouterUrl.ml))
+ (files ../runtime/shared/{Pattern.re,Pattern.rei,Url.ml}))

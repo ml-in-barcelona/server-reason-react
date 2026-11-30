@@ -8,7 +8,7 @@ let headers =
   Fetch.HeadersInit.make({ "Accept": "application/react.component" });
 let fetch =
   Fetch.fetchWithInit(
-    Routes.serverOnlyRSC,
+    DemoRoutes.serverOnlyRSC,
     Fetch.RequestInit.make(~method_=Fetch.Get, ~headers, ()),
   );
 

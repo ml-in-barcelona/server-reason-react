@@ -2,9 +2,9 @@ Router.make ~basePath:"/"
   [
     Router.route Fun ~page:Pages.Plain ~path:"/fun";
     Router.route Stdlib ~page:Pages.Plain ~path:"/stdlib";
-    Router.route RouterRuntime ~page:Pages.Plain ~path:"/router-runtime";
-    Router.route RouterReact ~page:Pages.Plain ~path:"/router-react";
-    Router.route RouterServer ~page:Pages.Plain ~path:"/router-server";
+    Router.route Router ~page:Pages.Plain ~path:"/router";
+    Router.route Routes ~page:Pages.Plain ~path:"/routes";
+    Router.route Generated ~page:Pages.Plain ~path:"/generated";
     Router.route RSC ~page:Pages.Plain ~path:"/rsc";
     Router.route React ~page:Pages.Plain ~path:"/react";
     Router.route Js ~page:Pages.Plain ~path:"/js";

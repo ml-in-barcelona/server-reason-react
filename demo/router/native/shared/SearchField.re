@@ -40,14 +40,14 @@ let useDebouncedCallback = (~delay, callback) => {
 
 [@react.client.component]
 let make = () => {
-  let { Router.search: { text }, updateSearch, _ } = Router.useRoute();
+  let { Routes.search: { text }, updateSearch, _ } = Routes.useRoute();
   let routerText = text |> Option.value(~default="");
   let (text, setText) =
     React.Experimental.useOptimistic(routerText, (_current, next) => next);
   let (isSearching, startSearching) = React.Experimental.useTransitionAsync();
 
   let%melange_only search = value =>
-    updateSearch(_ => { Router.text: value == "" ? None : Some(value) })
+    updateSearch(_ => { Routes.text: value == "" ? None : Some(value) })
     |> Js.Promise.then_(_ => Js.Promise.resolve());
   let (searchLater, flushSearch) = useDebouncedCallback(~delay=300, search);
 

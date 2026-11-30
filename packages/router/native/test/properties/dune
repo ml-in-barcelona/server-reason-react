@@ -1,22 +1,10 @@
-; Property and fuzz tests for the route path syntax. RouterPattern and RouterUrl
-; are private to router-native, so the test compiles its own copies under other
-; names.
+; Property and fuzz tests for the route path syntax. Url is private to
+; router-native, so the test compiles its own copies of Pattern and Url.
 ; ROUTER_PROPERTY_COUNT and ROUTER_PROPERTY_SEED widen a run.
 
 (test
  (name test_router_path_properties)
  (libraries alcotest server-reason-react.router-native))
 
-(rule
- (with-stdout-to
-  Pattern.re
-  (run
-   sed
-   "s/RouterUrl\\./Url./g"
-   %{dep:../../../runtime/shared/RouterPattern.re})))
-
-(rule
- (copy ../../../runtime/shared/RouterPattern.rei Pattern.rei))
-
-(rule
- (copy ../../../runtime/shared/RouterUrl.ml Url.ml))
+(copy_files
+ (files ../../../runtime/shared/{Pattern.re,Pattern.rei,Url.ml}))

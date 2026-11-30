@@ -12,14 +12,14 @@ let encode value =
   Buffer.contents buffer
 
 let native search =
-  match RouterQuery.parse search with Ok values -> Ok values | Error RouterQuery.QueryTooLong -> Error "too long"
+  match Query.parse search with Ok values -> Ok values | Error Query.QueryTooLong -> Error "too long"
 
 let shared search =
   match
-    RouterSearchParse.parse ~text:Fun.id ~slice:(fun value start stop -> String.sub value start (stop - start)) search
+    SearchParse.parse ~text:Fun.id ~slice:(fun value start stop -> String.sub value start (stop - start)) search
   with
   | Ok values -> Ok values
-  | Error RouterSearchParse.QueryTooLong -> Error "too long"
+  | Error SearchParse.QueryTooLong -> Error "too long"
 
 let check name parse =
   match SearchParseCases.failures ~parse ~encode with
@@ -27,5 +27,5 @@ let check name parse =
   | failures -> failwith (name ^ " differs from the case table: " ^ String.concat ", " failures)
 
 let () =
-  check "native RouterQuery.parse" native;
-  check "shared RouterSearchParse on native" shared
+  check "native Query.parse" native;
+  check "shared SearchParse on native" shared

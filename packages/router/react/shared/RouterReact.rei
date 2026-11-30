@@ -66,6 +66,20 @@ type invalidation =
   | All
   | Prefix(RouterRuntime.destination);
 
+/** Router settings that only the browser uses. Wrap the element given to
+    [hydrateRoot] or [createRoot] with it. [onNavigationError] receives every
+    failed client navigation. On the server it returns [children]. */
+module ClientOptions: {
+  [@react.component]
+  let make:
+    (
+      ~onNavigationError: navigationError => unit=?,
+      ~children: React.element,
+      unit
+    ) =>
+    React.element;
+};
+
 module Provider: {
   [@react.component]
   let make:
@@ -79,7 +93,6 @@ module Provider: {
       ~routes: array(string)=?,
       ~interceptLinks: bool=?,
       ~viewTransitions: bool=?,
-      ~onNavigationError: navigationError => unit=?,
       ~metadata: React.element,
       ~children: React.element,
       unit

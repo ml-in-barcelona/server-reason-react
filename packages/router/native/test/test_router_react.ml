@@ -1,5 +1,5 @@
 let committed search =
-  RouterRuntime.Navigation.
+  Router.Navigation.
     {
       location = { pathname = "/"; search; hash = ""; key = "r1" };
       matches = [ { routeId = "/"; parameters = [] } ];
@@ -13,7 +13,7 @@ let capture () =
     React.Upper_case_component
       ( "Capture",
         fun () ->
-          values := Some (RouterReact.useRoute ()).search;
+          values := Some (Router.React.useRoute ()).search;
           React.null )
   in
   (values, element)
@@ -22,8 +22,8 @@ let render_search search =
   let values, element = capture () in
   let _ =
     ReactDOM.renderToString
-      (RouterReact.Provider.make
-         (RouterReact.Provider.makeProps ~initial:(committed search) ~registryFingerprint:"f" ~basePath:"/"
+      (Router.React.Provider.make
+         (Router.React.Provider.makeProps ~initial:(committed search) ~registryFingerprint:"f" ~basePath:"/"
             ~metadata:React.null ~children:element ()))
   in
   match !values with Some values -> values | None -> Alcotest.fail "component did not render"
@@ -47,28 +47,29 @@ let requires_provider () =
       ignore (ReactDOM.renderToString element))
 
 let link path =
-  RouterReact.Link.make
-    (RouterReact.Link.makeProps ~destination:(RouterRuntime.destination ~path) ~children:(React.string "go") ())
+  Router.React.Link.make
+    (Router.React.Link.makeProps ~destination:(Router.destination ~path) ~children:(React.string "go") ())
 
 let routed path =
   React.Upper_case_component
     ( "Routed",
       fun () ->
-        let { RouterReact.location; _ } = RouterReact.useRoute () in
-        let destination = RouterRuntime.destination ~path in
-        RouterReact.Link.make
-          (RouterReact.Link.makeProps ~destination
-             ~isActive:(RouterReact.sameUrl location destination)
+        let { Router.React.location; _ } = Router.React.useRoute () in
+        let destination = Router.destination ~path in
+        Router.React.Link.make
+          (Router.React.Link.makeProps ~destination
+             ~isActive:(Router.React.sameUrl location destination)
              ~children:(React.string "go") ()) )
 
 let at_location pathname search children =
   let initial =
-    RouterRuntime.Navigation.
+    Router.Navigation.
       { location = { pathname; search; hash = ""; key = "r1" }; matches = []; layouts = []; revision = "r1" }
   in
   ReactDOM.renderToStaticMarkup
-    (RouterReact.Provider.make
-       (RouterReact.Provider.makeProps ~initial ~registryFingerprint:"f" ~basePath:"/" ~metadata:React.null ~children ()))
+    (Router.React.Provider.make
+       (Router.React.Provider.makeProps ~initial ~registryFingerprint:"f" ~basePath:"/" ~metadata:React.null ~children
+          ()))
 
 let contains ~needle value =
   let limit = String.length value - String.length needle in

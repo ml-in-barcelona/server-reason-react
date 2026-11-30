@@ -2,7 +2,7 @@
 let make =
     (
       ~workspaceId: WorkspaceId.t,
-      ~search: Router.SearchResults.search,
+      ~search: Routes.SearchResults.search,
       ~workspace: string,
     ) => {
   ignore(workspaceId);

@@ -32,7 +32,7 @@ let handler = _request => {
             <Text size=Medium> "." </Text>
           </div>
         </div>
-        <Routes.Menu />
+        <DemoRoutes.Menu />
       </div>
     </Document>;
 

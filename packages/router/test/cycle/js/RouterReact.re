@@ -79,7 +79,7 @@ let updateSearchWith: updateSearchWith =
   searchUpdates := [(owned, values), ...searchUpdates^];
   searchShallow := [shallow, ...searchShallow^];
   searchValues :=
-    RouterEngine.SearchValues.update(~owned, ~values, searchValues^);
+    Generated.SearchValues.update(~owned, ~values, searchValues^);
   Js.Promise.resolve(RouterRuntime.Navigation.Result.Canceled);
 };
 let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>

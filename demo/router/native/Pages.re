@@ -120,9 +120,9 @@ module NoteLoader = {
     DB.fetchNoteOption(id)
     |> Lwt.map(result =>
          switch (result) {
-         | Ok(Some(note)) => Router.Loader.Data(note)
-         | Ok(None) => Router.Loader.NotFound
-         | Error(error) => Router.Loader.Error(error)
+         | Ok(Some(note)) => Routes.Loader.Data(note)
+         | Ok(None) => Routes.Loader.NotFound
+         | Error(error) => Routes.Loader.Error(error)
          }
        );
 };
@@ -176,22 +176,22 @@ module E2e = {
       <a id="plain-missing" href="/demo/router/e2e/missing.txt">
         {React.string("Plain anchor to a URL without a route")}
       </a>
-      <Router.E2eOff className="link-off">
+      <Routes.E2eOff className="link-off">
         {React.string("Prefetch off")}
-      </Router.E2eOff>
-      <Router.E2eLong className="link-long">
+      </Routes.E2eOff>
+      <Routes.E2eLong className="link-long">
         {React.string("Long page")}
-      </Router.E2eLong>
-      <Router.E2eGroupSlow className="link-group-slow">
+      </Routes.E2eLong>
+      <Routes.E2eGroupSlow className="link-group-slow">
         {React.string("Slow page in a group")}
-      </Router.E2eGroupSlow>
-      <Router.E2eGroupFast className="link-group-fast">
+      </Routes.E2eGroupSlow>
+      <Routes.E2eGroupFast className="link-group-fast">
         {React.string("Fast page in a group")}
-      </Router.E2eGroupFast>
+      </Routes.E2eGroupFast>
       <E2ePending />
-      <Router.E2eCrash className="link-crash">
+      <Routes.E2eCrash className="link-crash">
         {React.string("A page that fails to render")}
-      </Router.E2eCrash>
+      </Routes.E2eCrash>
       <form id="visit-form" action={`Function(E2eActions.countVisit)}>
         <span id="visits">
           {React.string(string_of_int(E2eState.visits^))}
@@ -202,9 +202,9 @@ module E2e = {
       </form>
       <E2eTools />
       <div style={ReactDOM.Style.make(~height="2400px", ())} />
-      <Router.E2eViewport className="link-viewport">
+      <Routes.E2eViewport className="link-viewport">
         {React.string("Viewport prefetch")}
-      </Router.E2eViewport>
+      </Routes.E2eViewport>
       <h2 id="section"> {React.string("Section")} </h2>
       <div style={ReactDOM.Style.make(~height="1200px", ())} />
     </div>;
@@ -215,9 +215,9 @@ module E2eLong = {
   let make = (~search as _) =>
     <div className="p-4" id="e2e-long">
       <h1> {React.string("Long page")} </h1>
-      <Router.E2e className="long-back">
+      <Routes.E2e className="long-back">
         {React.string("Checks")}
-      </Router.E2e>
+      </Routes.E2e>
       <div
         id="long-panel"
         dataRouterScroll="e2e-long-panel"
@@ -254,7 +254,7 @@ module E2eSlow = {
 
 module E2eSearch = {
   [@react.component]
-  let make = (~search: Router.E2eSearch.search) =>
+  let make = (~search: Routes.E2eSearch.search) =>
     <div className="flex flex-col gap-2 p-4" id="e2e-search">
       <span id="server-view">
         {React.string(Option.value(search.view, ~default="none"))}
