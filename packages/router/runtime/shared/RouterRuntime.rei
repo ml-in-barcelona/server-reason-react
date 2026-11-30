@@ -1,14 +1,14 @@
 /** Destinations, statuses, loader results, metadata and navigation types shared by the server and the browser.
-    Generated [Router] re-exports the modules as [Router.Status], [Router.Loader], [Router.Error], [Router.Metadata],
-    [Router.Headers] and [Router.Navigation]. Generated code also uses {!RouterEngine}, which is not a stable API. */
+    Included in [Router]. The generated [Routes] re-exports the modules as [Routes.Status], [Routes.Loader],
+    [Routes.Error], [Routes.Metadata], [Routes.Headers] and [Routes.Navigation]. */
 
-type destination = RouterTypes.destination;
+type destination = Types.destination;
 
 /** How eagerly the client may prefetch a route, from least to most eager:
     [Off], [Intent], [Viewport], [Idle]. A route declares its level with
     [~prefetch]; the default is [Intent]. */
 module PrefetchLevel: {
-  type t = RouterTypes.PrefetchLevel.t = | Off | Intent | Viewport | Idle;
+  type t = Types.PrefetchLevel.t = | Off | Intent | Viewport | Idle;
 
   /** The lower-case name, as sent in the [Router-Prefetch] header. */
   let toString: t => string;
@@ -29,8 +29,7 @@ let href: destination => string;
 let absoluteHref: (~origin: string, destination) => string;
 
 /** Sets the fragment of [destination] to [hash], percent-encoded like a
-    search value. An empty [hash] removes the fragment. Raises
-    [Invalid_argument] for text [encodeURIComponent] cannot encode. */
+    search value. An empty [hash] removes the fragment. */
 let withHash: (destination, ~hash: string) => destination;
 
 /** The prefetch level of the route [destination] points to. Generated
@@ -43,7 +42,7 @@ let withPrefetch: (destination, PrefetchLevel.t) => destination;
 
 module Status: {
   type t =
-    RouterTypes.Status.t =
+    Types.Status.t =
       | Ok
       | BadRequest
       | Unauthorized
@@ -61,7 +60,7 @@ module Status: {
 
 module Loader: {
   type result('data, 'error) =
-    RouterTypes.Loader.result('data, 'error) =
+    Types.Loader.result('data, 'error) =
       | Data('data)
       | Error('error)
       | NotFound
@@ -71,11 +70,11 @@ module Loader: {
 
 module Error: {
   type notFoundReason =
-    RouterTypes.Error.notFoundReason =
+    Types.Error.notFoundReason =
       | NoMatchingRoute | LoaderNotFound | RenderNotFound;
 
   type t('applicationError) =
-    RouterTypes.Error.t('applicationError) =
+    Types.Error.t('applicationError) =
       | NotFound({reason: notFoundReason})
       | Application('applicationError)
       | InvalidPathParameter({name: string})
@@ -84,10 +83,10 @@ module Error: {
 };
 
 module Metadata: {
-  type metaAttribute = RouterTypes.Metadata.metaAttribute = | Name | Property;
+  type metaAttribute = Types.Metadata.metaAttribute = | Name | Property;
 
   type entry =
-    RouterTypes.Metadata.entry =
+    Types.Metadata.entry =
       | Meta({
           key: string,
           attr: metaAttribute,
@@ -121,7 +120,7 @@ module Metadata: {
     entry;
 
   type t =
-    RouterTypes.Metadata.t = {
+    Types.Metadata.t = {
       title: option(string),
       description: option(string),
       entries: list(entry),
@@ -139,10 +138,10 @@ module Metadata: {
 };
 
 module Headers: {
-  type t = RouterTypes.Headers.t;
+  type t = Types.Headers.t;
 
   type error =
-    RouterTypes.Headers.error =
+    Types.Headers.error =
       | ForbiddenHeader(string)
       | InvalidHeaderName(string)
       | InvalidHeaderValue(string);
@@ -155,33 +154,32 @@ module Headers: {
 module Navigation: {
   [@deriving rsc]
   type location =
-    RouterTypes.Navigation.location = {
+    Types.Navigation.location = {
       pathname: string,
       search: string,
       hash: string,
       key: string,
     };
 
-  type historyAction =
-    RouterTypes.Navigation.historyAction = | Push | Replace | Pop;
+  type historyAction = Types.Navigation.historyAction = | Push | Replace | Pop;
 
   [@deriving rsc]
   type matched =
-    RouterTypes.Navigation.matched = {
+    Types.Navigation.matched = {
       routeId: string,
       parameters: list((string, string)),
     };
 
   [@deriving rsc]
   type layout =
-    RouterTypes.Navigation.layout = {
+    Types.Navigation.layout = {
       id: string,
       instanceKey: string,
     };
 
   [@deriving rsc]
   type committed =
-    RouterTypes.Navigation.committed = {
+    Types.Navigation.committed = {
       location,
       matches: list(matched),
       layouts: list(layout),
@@ -189,13 +187,13 @@ module Navigation: {
     };
 
   type failure =
-    RouterTypes.Navigation.failure = {
+    Types.Navigation.failure = {
       requestId: int,
       message: string,
     };
 
   type status =
-    RouterTypes.Navigation.status =
+    Types.Navigation.status =
       | Idle
       | Loading({
           requestId: int,
@@ -207,7 +205,7 @@ module Navigation: {
 
   module Result: {
     type t =
-      RouterTypes.Navigation.Result.t =
+      Types.Navigation.Result.t =
         | Committed(committed)
         | Redirected(string)
         | Canceled

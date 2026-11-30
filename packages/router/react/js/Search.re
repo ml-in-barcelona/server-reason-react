@@ -47,7 +47,7 @@ let slice: (string, int, int) => string = [%mel.raw
 ];
 
 let parse = search =>
-  RouterSearchParse.parse(~text=utf8Text, ~slice, asciiSearch(search));
+  SearchParse.parse(~text=utf8Text, ~slice, asciiSearch(search));
 
 let valid = search => Result.is_ok(parse(search));
 
@@ -58,7 +58,7 @@ let valuesFromString = search =>
   };
 
 let toString = values => {
-  let encoded = RouterEncoding.encodeSearch(values);
+  let encoded = Encoding.encodeSearch(values);
   String.equal(encoded, "") ? "" : "?" ++ encoded;
 };
 

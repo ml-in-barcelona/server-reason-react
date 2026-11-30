@@ -1,7 +1,7 @@
 module AppError = {
-  let status = (_: string) => RouterRuntime.Status.InternalServerError;
+  let status = (_: string) => Router.Status.InternalServerError;
   [@react.component]
-  let make = (~error: RouterRuntime.Error.t(string)) => {
+  let make = (~error: Router.Error.t(string)) => {
     ignore(error);
     React.null;
   };
@@ -25,19 +25,17 @@ module DocsApi = {
 
 module AccountLoader = {
   let load = (~context: string, ()) =>
-    Lwt.return(RouterRuntime.Loader.Data("viewer:" ++ context));
+    Lwt.return(Router.Loader.Data("viewer:" ++ context));
 };
 
 module AccountMetadata = {
   let make = (~context: string, ~accountLoader as _, ()) =>
-    Lwt.return(
-      RouterRuntime.Metadata.make(~title="account:" ++ context, ()),
-    );
+    Lwt.return(Router.Metadata.make(~title="account:" ++ context, ()));
 };
 
 module AccountHeaders = {
   let make = (~context: string, ~accountLoader as _, ()) =>
-    switch (RouterRuntime.Headers.make([("X-Viewer", context)])) {
+    switch (Router.Headers.make([("X-Viewer", context)])) {
     | Ok(headers) => Lwt.return(headers)
     | Error(_) => assert(false)
     };
@@ -66,7 +64,7 @@ module HelpTopic = {
 
 module Note = {
   [@react.component]
-  let make = (~id: int, ~search: Router.Note.search) =>
+  let make = (~id: int, ~search: Routes.Note.search) =>
     React.string(
       "note:" ++ string_of_int(id) ++ ":" ++ language(search.tab),
     );
@@ -74,7 +72,7 @@ module Note = {
 
 module Inspector = {
   [@react.component]
-  let make = (~search: Router.Inspector.search) =>
+  let make = (~search: Routes.Inspector.search) =>
     React.string(
       String.concat(
         "|",
@@ -92,7 +90,7 @@ module Inspector = {
 
 module Support = {
   [@react.component]
-  let make = (~search: Router.Support.search) =>
+  let make = (~search: Routes.Support.search) =>
     React.string(
       String.concat(
         "|",
@@ -128,14 +126,14 @@ module SettingsMembers = {
 
 module SettingsError = {
   [@react.component]
-  let make = (~error: RouterRuntime.Error.t(string)) => {
+  let make = (~error: Router.Error.t(string)) => {
     ignore(error);
     React.string("settings-error");
   };
 };
 
 module ReportGates = {
-  type gate = Lwt.u(RouterRuntime.Loader.result(string, string));
+  type gate = Lwt.u(Router.Loader.result(string, string));
   let events: ref(list(string)) = ref([]);
   let report: ref(option(gate)) = ref(None);
   let stats: ref(option(gate)) = ref(None);
@@ -182,9 +180,9 @@ module Report = {
 
 module ReportError = {
   [@react.component]
-  let make = (~reportId as _: string, ~error: RouterRuntime.Error.t(string)) =>
+  let make = (~reportId as _: string, ~error: Router.Error.t(string)) =>
     switch (error) {
-    | RouterRuntime.Error.Application(error) =>
+    | Router.Error.Application(error) =>
       React.string("report-error:" ++ error)
     | _ => React.string("report-error")
     };

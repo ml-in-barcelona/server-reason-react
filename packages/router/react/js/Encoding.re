@@ -1,32 +1,31 @@
 type pattern =
-  | Pattern(RouterPattern.t);
+  | Pattern(Pattern.t);
 
-let encode = value =>
-  try(Js.Global.encodeURIComponent(value)) {
-  | _ => invalid_arg("URI malformed")
-  };
-let encodeSegment = value => {
-  if (value == ""
-      || value == "."
-      || value == ".."
-      || String.contains(value, '/')
-      || !
-           String.for_all(
-             character => {
-               let code = Char.code(character);
-               code >= 0x20 && code != 0x7f;
-             },
-             value,
-           )) {
-    invalid_arg("route parameters must be valid non-empty path segments");
-  };
-  try(encode(value)) {
-  | _ => invalid_arg("route parameters must be valid non-empty path segments")
-  };
-};
+let wellFormed: string => string = [%mel.raw
+  {|function (value) {
+    if (typeof value.toWellFormed === "function") return value.toWellFormed();
+    var result = "";
+    for (var index = 0; index < value.length; index++) {
+      var unit = value.charCodeAt(index);
+      if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < value.length) {
+        var next = value.charCodeAt(index + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          result += value[index] + value[index + 1];
+          index++;
+          continue;
+        }
+      }
+      result += unit >= 0xd800 && unit <= 0xdfff ? "\uFFFD" : value[index];
+    }
+    return result;
+  }|}
+];
+
+let encode = value => Js.Global.encodeURIComponent(wellFormed(value));
+let encodeSegment = encode;
 
 let pattern = path =>
-  switch (RouterPattern.parseTemplate(path)) {
+  switch (Pattern.parseTemplate(path)) {
   | Ok(pattern) => Pattern(pattern)
   | Error(_) => invalid_arg("invalid generated route pattern " ++ path)
   };
@@ -73,7 +72,7 @@ let encodeSearch = search =>
 
 let destinationFromPattern = (~pattern, ~parameters, ~search) => {
   let Pattern(pattern) = pattern;
-  RouterTypes.renderDestination(
+  Types.renderDestination(
     ~pattern,
     ~parameters,
     ~search,
@@ -82,4 +81,4 @@ let destinationFromPattern = (~pattern, ~parameters, ~search) => {
   );
 };
 
-let withHash = RouterTypes.destinationWithHash(~encode);
+let withHash = Types.destinationWithHash(~encode);

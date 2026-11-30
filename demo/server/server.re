@@ -31,7 +31,7 @@ let server =
         "/static/**",
         Dream.static("./_build/default/demo/client/dist"),
       ),
-      getAndPost(Routes.renderToString, _request =>
+      getAndPost(DemoRoutes.renderToString, _request =>
         Dream.html(
           ReactDOM.renderToString(
             <Document script="/static/demo/RenderRoot.re.js">
@@ -40,7 +40,7 @@ let server =
           ),
         )
       ),
-      getAndPost(Routes.renderToStaticMarkup, _request =>
+      getAndPost(DemoRoutes.renderToStaticMarkup, _request =>
         Dream.html(
           ReactDOM.renderToStaticMarkup(
             <Document script="/static/demo/HydrateRoot.re.js">
@@ -49,12 +49,12 @@ let server =
           ),
         )
       ),
-      getAndPost(Routes.renderToStream, Examples.Comments.handler),
-      getAndPost(Routes.singlePageRSC, Examples.SinglePageRSC.handler),
-      getAndPost(Routes.serverOnlyRSC, Examples.ServerOnlyRSC.handler),
+      getAndPost(DemoRoutes.renderToStream, Examples.Comments.handler),
+      getAndPost(DemoRoutes.singlePageRSC, Examples.SinglePageRSC.handler),
+      getAndPost(DemoRoutes.serverOnlyRSC, Examples.ServerOnlyRSC.handler),
       ...List.concat([
            DreamRouter.routes(
-             ~server=RouterRegistry.server,
+             ~server=RoutesRegistry.server,
              ~context=_ => (),
              ~actionHandler=serverFunctionHandler,
              ~lookup=FunctionReferences.get,
@@ -66,7 +66,7 @@ let server =
              (),
            ),
            DreamRouter.routes(
-             ~server=Demo_hacker_news_router_native.RouterRegistry.server,
+             ~server=Demo_hacker_news_router_native.RoutesRegistry.server,
              ~context=_ => (),
              ~actionHandler=serverFunctionHandler,
              ~lookup=FunctionReferences.get,

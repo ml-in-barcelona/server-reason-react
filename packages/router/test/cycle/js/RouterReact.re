@@ -11,17 +11,19 @@ type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
+    ~shallow: list(string)=?,
     ~history: RouterRuntime.Navigation.historyAction=?,
     unit
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateSearchWith =
   (
     ~owned: list(string),
+    ~shallow: list(string)=?,
     ~history: RouterRuntime.Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateHash =
   (~hash: string, ~history: RouterRuntime.Navigation.historyAction=?, unit) =>
   navigationResult;
@@ -48,7 +50,7 @@ module Link = {
         ~className as _=?,
         ~target as _=?,
         ~download as _=?,
-        ~ariaCurrent as _=?,
+        ~isActive as _=?,
         ~history as _=?,
         ~revalidate as _=?,
         ~resetScroll as _=?,
@@ -64,35 +66,51 @@ let searchValues: ref(list((string, list(string)))) = ref([]);
 let searchUpdates:
   ref(list((list(string), list((string, list(string)))))) =
   ref([]);
-let updateSearch: updateSearch = (~owned, ~values, ~history as _=?, ()) => {
+let searchShallow: ref(list(list(string))) = ref([]);
+let updateSearch: updateSearch =
+    (~owned, ~values, ~shallow=[], ~history as _=?, ()) => {
   searchUpdates := [(owned, values), ...searchUpdates^];
-  RouterRuntime.Navigation.Result.Canceled;
+  searchShallow := [shallow, ...searchShallow^];
+  Js.Promise.resolve(RouterRuntime.Navigation.Result.Canceled);
 };
-let updateSearchWith: updateSearchWith = (~owned, ~history as _=?, update) => {
+let updateSearchWith: updateSearchWith =
+    (~owned, ~shallow=[], ~history as _=?, update) => {
   let values = update(searchValues^);
   searchUpdates := [(owned, values), ...searchUpdates^];
+  searchShallow := [shallow, ...searchShallow^];
   searchValues :=
-    RouterEngine.SearchValues.update(~owned, ~values, searchValues^);
-  RouterRuntime.Navigation.Result.Canceled;
+    Generated.SearchValues.update(~owned, ~values, searchValues^);
+  Js.Promise.resolve(RouterRuntime.Navigation.Result.Canceled);
 };
 let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>
   assert(false);
-let useNavigation = () => (navigate, RouterRuntime.Navigation.Idle);
-let currentRoute: ref(option((string, list((string, string))))) =
-  ref(None);
+type route = {
+  location: RouterRuntime.Navigation.location,
+  matches: list(RouterRuntime.Navigation.matched),
+  status: RouterRuntime.Navigation.status,
+  pending: option(RouterRuntime.Navigation.location),
+  search: list((string, list(string))),
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 let matches: ref(list(RouterRuntime.Navigation.matched)) = ref([]);
-let useCurrentRoute = () => currentRoute^;
-let useMatches = () => matches^;
-let useLocation = () =>
-  RouterRuntime.Navigation.{
+let useRoute = () => {
+  location: {
     pathname: "/",
     search: "",
     hash: "",
     key: "test",
-  };
-let useIsCurrent = _destination => false;
+  },
+  matches: matches^,
+  status: RouterRuntime.Navigation.Idle,
+  pending: None,
+  search: searchValues^,
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 let useBlocker = _shouldBlock => Unblocked;
 let useInvalidate = ((), _invalidation) => ();
-let useSearch = () => (searchValues^, updateSearch);
-let useUpdateSearchWith = () => updateSearchWith;
-let useUpdateHash = () => updateHash;

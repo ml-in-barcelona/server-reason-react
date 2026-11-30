@@ -2,7 +2,7 @@ type componentClass;
 type props = {
   .
   "fallback": React.element,
-  "resetKey": RouterOutlet.operation,
+  "resetKey": Outlet.operation,
   "children": React.element,
 };
 
@@ -10,7 +10,7 @@ type props = {
 
 let define: componentClass => React.component(props) = [%mel.raw
   {|function (Component) {
-  class RouterErrorBoundary extends Component {
+  class ErrorBoundary extends Component {
     constructor(props) {
       super(props);
       this.state = { failed: false, resetKey: props.resetKey };
@@ -27,7 +27,7 @@ let define: componentClass => React.component(props) = [%mel.raw
       return this.state.failed ? this.props.fallback : this.props.children;
     }
   }
-  return RouterErrorBoundary;
+  return ErrorBoundary;
 }|}
 ];
 
@@ -38,7 +38,7 @@ let make = (~fallback, ~children) =>
     boundary,
     {
       "fallback": fallback,
-      "resetKey": React.useContext(RouterOutlet.context),
+      "resetKey": React.useContext(Outlet.context),
       "children": children,
     },
   );

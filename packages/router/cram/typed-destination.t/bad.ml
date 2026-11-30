@@ -1,1 +1,1 @@
-let _ : string = Router.Note.href ()
+let _ : string = Routes.Note.href ()

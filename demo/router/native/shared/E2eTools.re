@@ -13,20 +13,19 @@ let seenInvalidate = ref(None);
 
 let%melange_only describe = result =>
   switch (result) {
-  | RouterRuntime.Navigation.Result.Committed(committed) =>
+  | Routes.Navigation.Result.Committed(committed) =>
     "committed " ++ committed.location.pathname ++ committed.location.search
-  | RouterRuntime.Navigation.Result.Redirected(url) => "redirected " ++ url
-  | RouterRuntime.Navigation.Result.Canceled => "canceled"
-  | RouterRuntime.Navigation.Result.Failed(message) => "failed " ++ message
+  | Routes.Navigation.Result.Redirected(url) => "redirected " ++ url
+  | Routes.Navigation.Result.Canceled => "canceled"
+  | Routes.Navigation.Result.Failed(message) => "failed " ++ message
   };
 
 [@react.client.component]
 let make = () => {
-  let (navigate, _) = Router.useNavigation();
-  let (_, updateRouteSearch) = Router.useSearch();
-  let (_, updateSearch) = RouterReact.useSearch();
-  let updateHash = Router.useUpdateHash();
-  let invalidate = RouterReact.useInvalidate();
+  let { Routes.navigate, updateSearch: updateRouteSearch, updateHash, _ } =
+    Routes.useRoute();
+  let { Router.React.updateSearch, _ } = Router.React.useRoute();
+  let invalidate = Router.React.useInvalidate();
   let (navigateResult, setNavigateResult) = RR.useStateValue("");
   let (identity, setIdentity) = RR.useStateValue("stable");
   let (renders, setRenders) = RR.useStateValue(0);
@@ -34,13 +33,13 @@ let make = () => {
     React.useState(() => (ref(None), ref(None)));
   let (blocking, setBlocking) = RR.useStateValue(false);
   let (actionState, setActionState) = RR.useStateValue("idle");
-  let blocker = RouterReact.useBlocker(blocking);
+  let blocker = Router.React.useBlocker(blocking);
   React.useEffect(() => {
     let proceedStable =
       switch (blocker) {
-      | RouterReact.Blocked({ proceed, _ }) =>
+      | Router.React.Blocked({ proceed, _ }) =>
         firstSeen(seenProceed, proceed)
-      | RouterReact.Unblocked =>
+      | Router.React.Unblocked =>
         seenProceed := None;
         true;
       };
@@ -49,7 +48,7 @@ let make = () => {
         ("navigate", firstSeen(seenNavigate, navigate)),
         ("updateSearch", firstSeen(seenUpdateSearch, updateSearch)),
         (
-          "Router.useSearch",
+          "Routes.updateSearch",
           firstSeen(seenUpdateRouteSearch, updateRouteSearch),
         ),
         ("updateHash", firstSeen(seenUpdateHash, updateHash)),
@@ -65,7 +64,7 @@ let make = () => {
   });
   let%melange_only onCurrent = (~revalidate, _) => {
     setNavigateResult("pending");
-    navigate(~revalidate, Router.E2e.destination())
+    navigate(~revalidate, Routes.E2e.destination())
     |> Js.Promise.then_(result => {
          setNavigateResult(describe(result));
          Js.Promise.resolve();
@@ -73,18 +72,18 @@ let make = () => {
     |> ignore;
   };
   let%melange_only onSearch = _ =>
-    updateRouteSearch({ Router.text: Some("identity") }) |> ignore;
+    updateRouteSearch(_ => { Routes.text: Some("identity") }) |> ignore;
   let%melange_only onRerender = _ => setRenders(renders + 1);
   let%melange_only onRedirect = _ =>
-    navigate(Router.unsafeDestination("/demo/router/e2e/old")) |> ignore;
+    navigate(Routes.unsafeDestination("/demo/router/e2e/old")) |> ignore;
   let%melange_only onHash = _ =>
-    navigate(Router.E2e.destination(~hash="section", ())) |> ignore;
+    navigate(Routes.E2e.destination(~hash="section", ())) |> ignore;
   let%melange_only onRefreshInPlace = _ =>
     navigate(
       ~history=Replace,
       ~revalidate=true,
       ~resetScroll=false,
-      Router.E2e.destination(),
+      Routes.E2e.destination(),
     )
     |> ignore;
   let%melange_only onAction = _ => {
@@ -160,9 +159,9 @@ let make = () => {
       {React.string(blocking ? "Stop blocking" : "Block navigation")}
     </button>
     {switch (blocker) {
-     | RouterReact.Unblocked =>
+     | Router.React.Unblocked =>
        <span id="blocker-state"> {React.string("unblocked")} </span>
-     | RouterReact.Blocked({ target, proceed, cancel, _ }) =>
+     | Router.React.Blocked({ target, proceed, cancel, _ }) =>
        <span id="blocker-state">
          {React.string("blocked " ++ target)}
          <button id="blocker-proceed" type_="button" onClick={_ => proceed()}>

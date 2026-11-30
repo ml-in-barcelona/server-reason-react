@@ -4,9 +4,9 @@ end
 
 module NoteLoader = struct
   let load ~id ~searchValues ~tryDestination ~pattern ~input ~value ~search:_ () :
-      (string, string) RouterRuntime.Loader.result Lwt.t =
+      (string, string) Router.Loader.result Lwt.t =
     Lwt.return
-      (RouterRuntime.Loader.Data
+      (Router.Loader.Data
          (String.concat ","
             [
               NoteId.to_string id;
@@ -25,6 +25,6 @@ module Note = struct
 end
 
 module Page = struct
-  let[@react.component] make ~(max_int : int) ~(search : Router.Page.search) () =
+  let[@react.component] make ~(max_int : int) ~(search : Routes.Page.search) () =
     React.string (string_of_int max_int ^ ":" ^ string_of_int search.limit)
 end

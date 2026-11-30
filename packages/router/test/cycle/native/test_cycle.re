@@ -1,9 +1,9 @@
 let testGeneratedHref = () => {
   let href =
-    Router.Note.href(
+    Routes.Note.href(
       ~workspaceId=WorkspaceId.make(7),
       ~id=NoteId.make(42),
-      ~search=Router.Note.search(~filter=Filter.make("active/ü"), ()),
+      ~search=Routes.Note.search(~filter=Filter.make("active/ü"), ()),
       (),
     );
   Alcotest.check(
@@ -16,11 +16,11 @@ let testGeneratedHref = () => {
 
 let testCanonicalSearch = () => {
   let href =
-    Router.Note.href(
+    Routes.Note.href(
       ~workspaceId=WorkspaceId.make(7),
       ~id=NoteId.make(42),
       ~search=
-        Router.Note.search(~page=2, ~filter=Filter.make("active/ü"), ()),
+        Routes.Note.search(~page=2, ~filter=Filter.make("active/ü"), ()),
       (),
     );
   Alcotest.check(
@@ -33,10 +33,10 @@ let testCanonicalSearch = () => {
 
 let testEncodeURIComponentParity = () => {
   let href =
-    Router.Note.href(
+    Routes.Note.href(
       ~workspaceId=WorkspaceId.make(7),
       ~id=NoteId.make(42),
-      ~search=Router.Note.search(~filter=Filter.make("it's"), ()),
+      ~search=Routes.Note.search(~filter=Filter.make("it's"), ()),
       (),
     );
   Alcotest.check(
@@ -48,7 +48,7 @@ let testEncodeURIComponentParity = () => {
 };
 
 let testCatchAllHref = () => {
-  let href = Router.Asset.href(~parts=["img", "café", "a+b"], ());
+  let href = Routes.Asset.href(~parts=["img", "café", "a+b"], ());
   Alcotest.check(
     Alcotest.string,
     "catch-all href",
@@ -59,18 +59,18 @@ let testCatchAllHref = () => {
 
 let testCatchAllActiveRoute = () => {
   let search =
-    switch (RouterEngine.Search.parse("")) {
+    switch (Router.Server.Search.parse("")) {
     | Ok(search) => search
     | Error(_) => Alcotest.fail("expected valid search")
     };
   switch (
-    RouterEngine.EndpointRegistry.find(
-      RouterRegistry.registry,
+    Router.Server.EndpointRegistry.find(
+      RoutesRegistry.registry,
       ~pathname="/assets/a/b",
     )
   ) {
   | Ok(Some(matched)) =>
-    switch (RouterEngine.EndpointRegistry.decode(matched, ~search)) {
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
     | Error(_) => Alcotest.fail("expected catch-all decode")
     | Ok(prepared) =>
       Alcotest.check(
@@ -82,8 +82,8 @@ let testCatchAllActiveRoute = () => {
         ),
         "catch-all active route",
         [("Asset", [("parts", "a/b")])],
-        RouterEngine.EndpointRegistry.matches(matched, prepared)
-        |> List.map(({ RouterRuntime.Navigation.routeId, parameters }) =>
+        Router.Server.EndpointRegistry.matches(matched, prepared)
+        |> List.map(({ Router.Navigation.routeId, parameters }) =>
              (routeId, parameters)
            ),
       )
@@ -94,7 +94,7 @@ let testCatchAllActiveRoute = () => {
 
 let testCustomScalarHref = () => {
   let value = ScalarId.make("café+@");
-  let href = Router.Scalar.href(~scalarId=value, ());
+  let href = Routes.Scalar.href(~scalarId=value, ());
   Alcotest.check(
     Alcotest.string,
     "custom scalar href",
@@ -102,19 +102,19 @@ let testCustomScalarHref = () => {
     href,
   );
   let search =
-    switch (RouterEngine.Search.parse("")) {
+    switch (Router.Server.Search.parse("")) {
     | Ok(search) => search
     | Error(_) => Alcotest.fail("expected valid search")
     };
   ScalarId.reset();
   switch (
-    RouterEngine.EndpointRegistry.find(
-      RouterRegistry.registry,
+    Router.Server.EndpointRegistry.find(
+      RoutesRegistry.registry,
       ~pathname="/scalar/caf%C3%A9%2B%40",
     )
   ) {
   | Ok(Some(matched)) =>
-    switch (RouterEngine.EndpointRegistry.decode(matched, ~search)) {
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
     | Error(_) => Alcotest.fail("expected custom scalar decode")
     | Ok(_) =>
       Alcotest.check(
@@ -128,21 +128,16 @@ let testCustomScalarHref = () => {
   };
 };
 
-let testCustomScalarRejectsSlash = () => {
-  let rejected =
-    try(
-      {
-        ignore(Router.Scalar.href(~scalarId=ScalarId.make("a/b"), ()));
-        false;
-      }
-    ) {
-    | Invalid_argument(_) => true
-    };
-  Alcotest.check(Alcotest.bool, "slash rejected", true, rejected);
-};
+let testCustomScalarEncodesSlash = () =>
+  Alcotest.check(
+    Alcotest.string,
+    "slash",
+    "/fixture/scalar/a%2Fb",
+    Routes.Scalar.href(~scalarId=ScalarId.make("a/b"), ()),
+  );
 
 let testRouteSearch = () => {
-  let committed: RouterRuntime.Navigation.committed = {
+  let committed: Router.Navigation.committed = {
     location: {
       pathname: "/fixture/workspaces/7/search",
       search: "?page=two&view=4&filter=open&searchText=a%20b&other=1",
@@ -158,7 +153,7 @@ let testRouteSearch = () => {
     "root and route fields, bad page falls back",
     "1|a b|open|4",
     ReactDOM.renderToStaticMarkup(
-      RouterReact.locationScope(
+      Router.React.locationScope(
         ~committed,
         ~children=
           Attachments.SearchProbe.make(Attachments.SearchProbe.makeProps()),
@@ -170,15 +165,15 @@ let testRouteSearch = () => {
 
 let testGeneratedLink = () => {
   let link =
-    <Router.Note
+    <Routes.Note
       workspaceId={WorkspaceId.make(7)}
       id={NoteId.make(42)}
       className="note-link"
       target="_blank"
       download="note.txt"
-      ariaCurrent="page">
+      isActive=true>
       {React.string("Open")}
-    </Router.Note>;
+    </Routes.Note>;
   let html = ReactDOM.renderToStaticMarkup(link);
   Alcotest.check(
     Alcotest.string,
@@ -192,32 +187,32 @@ let testGeneratedEndpoint = () => {
   WorkspaceLoader.reset();
   Attachments.reset();
   let search =
-    switch (RouterEngine.Search.parse("")) {
+    switch (Router.Server.Search.parse("")) {
     | Ok(search) => search
     | Error(_) => Alcotest.fail("expected valid search")
     };
   switch (
-    RouterEngine.EndpointRegistry.find(
-      RouterRegistry.registry,
+    Router.Server.EndpointRegistry.find(
+      RoutesRegistry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
   | Ok(Some(matched)) =>
-    switch (RouterEngine.EndpointRegistry.decode(matched, ~search)) {
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
     | Error(_) => Alcotest.fail("expected decoded endpoint")
     | Ok(prepared) =>
       switch (
         Lwt_main.run(
-          RouterEngine.Execution.run(
-            RouterEngine.Endpoint.execution(prepared, ~context=()),
+          Router.Server.Execution.run(
+            Router.Server.Endpoint.execution(prepared, ~context=()),
           ),
         )
       ) {
-      | RouterRuntime.Loader.Data(plan) =>
+      | Router.Loader.Data(plan) =>
         let result =
           Lwt_main.run(
-            RouterEngine.Plan.resolve(plan, ~applicationStatus=_ =>
-              RouterRuntime.Status.InternalServerError
+            Router.Server.Plan.resolve(plan, ~applicationStatus=_ =>
+              Router.Status.InternalServerError
             ),
           );
         Alcotest.check(
@@ -252,7 +247,7 @@ let testGeneratedEndpoint = () => {
             ("X-Route", "note"),
             ("Vary", "Accept"),
           ],
-          RouterRuntime.Headers.toList(result.headers),
+          Router.Headers.toList(result.headers),
         );
         Alcotest.check(
           Alcotest.list(Alcotest.string),
@@ -276,21 +271,21 @@ let testGeneratedEndpoint = () => {
 
 let testGeneratedDecodeIsLazy = () => {
   let search =
-    switch (RouterEngine.Search.parse("")) {
+    switch (Router.Server.Search.parse("")) {
     | Ok(search) => search
     | Error(_) => Alcotest.fail("expected valid search")
     };
   NotePage.fail();
   switch (
-    RouterEngine.EndpointRegistry.find(
-      RouterRegistry.registry,
+    Router.Server.EndpointRegistry.find(
+      RoutesRegistry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
   | Ok(Some(matched)) =>
-    switch (RouterEngine.EndpointRegistry.decode(matched, ~search)) {
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
     | Ok(prepared) =>
-      let _branch = RouterEngine.Endpoint.branch(prepared);
+      let _branch = Router.Server.Endpoint.branch(prepared);
       NotePage.reset();
     | Error(_) => Alcotest.fail("expected decoded endpoint")
     }
@@ -302,37 +297,36 @@ let testGeneratedDecodeError = () => {
   WorkspaceLoader.reset();
   Attachments.reset();
   let search =
-    switch (RouterEngine.Search.parse("")) {
+    switch (Router.Server.Search.parse("")) {
     | Ok(search) => search
     | Error(_) => Alcotest.fail("expected valid search")
     };
   switch (
-    RouterEngine.EndpointRegistry.find(
-      RouterRegistry.registry,
+    Router.Server.EndpointRegistry.find(
+      RoutesRegistry.registry,
       ~pathname="/workspaces/7/notes/nope",
     )
   ) {
   | Ok(Some(matched)) =>
-    switch (RouterEngine.EndpointRegistry.decode(matched, ~search)) {
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
     | Error(_) => Alcotest.fail("expected recoverable typed path error")
     | Ok(prepared) =>
       switch (
         Lwt_main.run(
-          RouterEngine.Execution.run(
-            RouterEngine.Endpoint.execution(prepared, ~context=()),
+          Router.Server.Execution.run(
+            Router.Server.Endpoint.execution(prepared, ~context=()),
           ),
         )
       ) {
-      | RouterRuntime.Loader.Data(plan) =>
+      | Router.Loader.Data(plan) =>
         let resolved =
           Lwt_main.run(
-            RouterEngine.Plan.resolve(plan, ~applicationStatus=_ =>
-              RouterRuntime.Status.InternalServerError
+            Router.Server.Plan.resolve(plan, ~applicationStatus=_ =>
+              Router.Status.InternalServerError
             ),
           );
         switch (resolved.error) {
-        | Some(RouterRuntime.Error.InvalidPathParameter({ name: "id" })) =>
-          ()
+        | Some(Router.Error.InvalidPathParameter({ name: "id" })) => ()
         | _ => Alcotest.fail("expected typed path error")
         };
         Alcotest.check(
@@ -359,39 +353,39 @@ let testGeneratedLoaderShortCircuit = () => {
   Attachments.reset();
   WorkspaceLoader.notFound();
   let search =
-    switch (RouterEngine.Search.parse("")) {
+    switch (Router.Server.Search.parse("")) {
     | Ok(search) => search
     | Error(_) => Alcotest.fail("expected valid search")
     };
   switch (
-    RouterEngine.EndpointRegistry.find(
-      RouterRegistry.registry,
+    Router.Server.EndpointRegistry.find(
+      RoutesRegistry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
   | Ok(Some(matched)) =>
-    switch (RouterEngine.EndpointRegistry.decode(matched, ~search)) {
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
     | Error(_) => Alcotest.fail("expected decoded endpoint")
     | Ok(prepared) =>
       switch (
         Lwt_main.run(
-          RouterEngine.Execution.run(
-            RouterEngine.Endpoint.execution(prepared, ~context=()),
+          Router.Server.Execution.run(
+            Router.Server.Endpoint.execution(prepared, ~context=()),
           ),
         )
       ) {
-      | RouterRuntime.Loader.Data(plan) =>
+      | Router.Loader.Data(plan) =>
         let result =
           Lwt_main.run(
-            RouterEngine.Plan.resolve(plan, ~applicationStatus=_ =>
-              RouterRuntime.Status.InternalServerError
+            Router.Server.Plan.resolve(plan, ~applicationStatus=_ =>
+              Router.Status.InternalServerError
             ),
           );
         Alcotest.check(
           Alcotest.int,
           "status",
           404,
-          RouterRuntime.Status.toInt(result.status),
+          Router.Status.toInt(result.status),
         );
         Alcotest.check(
           Alcotest.list(Alcotest.string),
@@ -421,23 +415,23 @@ let testGeneratedLoaderShortCircuit = () => {
 let testGeneratedBadDefaultSearch = () => {
   WorkspaceLoader.reset();
   let search =
-    switch (RouterEngine.Search.parse("?page=nope")) {
+    switch (Router.Server.Search.parse("?page=nope")) {
     | Ok(search) => search
     | Error(_) => Alcotest.fail("expected structurally valid search")
     };
   switch (
-    RouterEngine.EndpointRegistry.find(
-      RouterRegistry.registry,
+    Router.Server.EndpointRegistry.find(
+      RoutesRegistry.registry,
       ~pathname="/workspaces/7/notes/42",
     )
   ) {
   | Ok(Some(matched)) =>
-    switch (RouterEngine.EndpointRegistry.decode(matched, ~search)) {
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
     | Ok(prepared) =>
       ignore(
         Lwt_main.run(
-          RouterEngine.Execution.run(
-            RouterEngine.Endpoint.execution(prepared, ~context=()),
+          Router.Server.Execution.run(
+            Router.Server.Endpoint.execution(prepared, ~context=()),
           ),
         ),
       );
@@ -457,23 +451,23 @@ let runEngine =
     (
       ~pathname,
       ~search="",
-      ~kind=RouterEngine.ServerEngine.Rsc,
+      ~kind=Router.Server.ServerEngine.Rsc,
       ~navigation=None,
       (),
     ) =>
   Lwt_main.run(
-    RouterEngine.ServerEngine.run(
+    Router.Server.ServerEngine.run(
       ~context=(),
-      ~registry=RouterRegistry.registry,
-      ~basePath=RouterRegistry.basePath,
-      ~trailingSlash=RouterEngine.TrailingSlash.Redirect,
-      ~fallback=RouterRegistry.fallback,
-      ~applicationStatus=RouterRegistry.applicationStatus,
+      ~registry=RoutesRegistry.registry,
+      ~basePath=RoutesRegistry.basePath,
+      ~trailingSlash=Router.Server.TrailingSlash.Redirect,
+      ~fallback=RoutesRegistry.fallback,
+      ~applicationStatus=RoutesRegistry.applicationStatus,
       ~diagnosticId=_ => "diagnostic-1",
       ~revision=() => "revision-1",
       ~protocolVersion=1,
       {
-        RouterEngine.ServerEngine.pathname,
+        Router.Server.ServerEngine.pathname,
         search,
         hash: "",
         kind,
@@ -497,27 +491,27 @@ let testRscFullResponse = () => {
       Alcotest.int,
       "status",
       200,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     Alcotest.check(
       Alcotest.string,
       "content type",
       "application/react.component",
-      RouterRuntime.Headers.toList(response.resolved.headers)
+      Router.Headers.toList(response.resolved.headers)
       |> List.assoc("Content-Type"),
     );
     Alcotest.check(
       Alcotest.string,
       "response kind",
       "full",
-      RouterRuntime.Headers.toList(response.resolved.headers)
+      Router.Headers.toList(response.resolved.headers)
       |> List.assoc("Router-Response"),
     );
     Alcotest.check(
       Alcotest.string,
       "cache",
       "private, no-store",
-      RouterRuntime.Headers.toList(response.resolved.headers)
+      Router.Headers.toList(response.resolved.headers)
       |> List.assoc("Cache-Control"),
     );
     Alcotest.check(
@@ -540,7 +534,7 @@ let testDocumentNotFoundResponse = () => {
   switch (
     runEngine(
       ~pathname="/fixture/missing",
-      ~kind=RouterEngine.ServerEngine.Document,
+      ~kind=Router.Server.ServerEngine.Document,
       (),
     )
   ) {
@@ -554,7 +548,7 @@ let testDocumentNotFoundResponse = () => {
       Alcotest.int,
       "status",
       404,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     Alcotest.check(
       Alcotest.bool,
@@ -566,7 +560,7 @@ let testDocumentNotFoundResponse = () => {
       Alcotest.string,
       "content type",
       "text/html; charset=utf-8",
-      RouterRuntime.Headers.toList(response.resolved.headers)
+      Router.Headers.toList(response.resolved.headers)
       |> List.assoc("Content-Type"),
     );
     Alcotest.check(
@@ -604,11 +598,10 @@ let testInternalResponseIsSafe = () => {
       Alcotest.int,
       "status",
       500,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     switch (response.resolved.error) {
-    | Some(RouterRuntime.Error.Internal({ diagnosticId: "diagnostic-1" })) =>
-      ()
+    | Some(Router.Error.Internal({ diagnosticId: "diagnostic-1" })) => ()
     | _ => Alcotest.fail("expected safe diagnostic id")
     };
     Alcotest.check(
@@ -634,7 +627,7 @@ let testEngineDecodeError = () => {
       Alcotest.int,
       "status",
       400,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     Alcotest.check(
       Alcotest.bool,
@@ -665,10 +658,10 @@ let testEngineDecodeError = () => {
       "safe active routes",
       ["Workspaces"],
       response.matches
-      |> List.map(({ RouterRuntime.Navigation.routeId, _ }) => routeId),
+      |> List.map(({ Router.Navigation.routeId, _ }) => routeId),
     );
     let initial =
-      RouterRuntime.Navigation.{
+      Router.Navigation.{
         location: {
           pathname: "/fixture/workspaces/7/notes/nope",
           search: "",
@@ -684,11 +677,11 @@ let testEngineDecodeError = () => {
         Attachments.ActiveRouteProbe.makeProps(),
       );
     let provider =
-      RouterReact.Provider.make(
-        RouterReact.Provider.makeProps(
+      Router.React.Provider.make(
+        Router.React.Provider.makeProps(
           ~initial,
           ~registryFingerprint=response.registry_fingerprint,
-          ~basePath=RouterRegistry.basePath,
+          ~basePath=RoutesRegistry.basePath,
           ~metadata=React.null,
           ~children=probe,
           (),
@@ -723,11 +716,10 @@ let testNestedSearchDecodeError = () => {
       Alcotest.int,
       "status",
       400,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     switch (response.resolved.error) {
-    | Some(RouterRuntime.Error.InvalidSearchParameter({ name: "view" })) =>
-      ()
+    | Some(Router.Error.InvalidSearchParameter({ name: "view" })) => ()
     | _ => Alcotest.fail("expected nested search error")
     };
     Alcotest.check(
@@ -771,7 +763,7 @@ let testBadRootSearchRendersPage = () => {
       Alcotest.int,
       "status",
       200,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     Alcotest.check(
       Alcotest.bool,
@@ -802,7 +794,7 @@ let testEngineRedirect = () => {
       Alcotest.string,
       "destination",
       "/login",
-      RouterRuntime.href(destination),
+      Router.href(destination),
     )
   };
 };
@@ -826,7 +818,7 @@ let testDeclaredRedirect = () => {
       Alcotest.string,
       "destination",
       "/fixture/workspaces/7/notes/42?page=2&searchText=legacy",
-      RouterRuntime.href(destination),
+      Router.href(destination),
     )
   };
   Alcotest.check(
@@ -851,7 +843,7 @@ let testApplicationErrorPolicy = () => {
       Alcotest.int,
       "status",
       403,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     Alcotest.check(
       Alcotest.bool,
@@ -863,11 +855,11 @@ let testApplicationErrorPolicy = () => {
 };
 
 let registryFingerprint = () =>
-  "1." ++ RouterEngine.EndpointRegistry.fingerprint(RouterRegistry.registry);
+  "1." ++ Router.Server.EndpointRegistry.fingerprint(RoutesRegistry.registry);
 
 let navigationFacts = (~from, ~registry, ~baseRevision) =>
   Some({
-    RouterEngine.ServerEngine.from: Some(from),
+    Router.Server.ServerEngine.from: Some(from),
     registry: Some(registry),
     base_revision: Some(baseRevision),
   });
@@ -881,7 +873,7 @@ let navigateFrom = from =>
 
 let revalidate =
   Some({
-    RouterEngine.ServerEngine.from: None,
+    Router.Server.ServerEngine.from: None,
     registry: Some(registryFingerprint()),
     base_revision: Some("base-1"),
   });
@@ -913,7 +905,7 @@ let testPatchResponse = () => {
       Alcotest.string,
       "cache",
       "private, no-store",
-      RouterRuntime.Headers.toList(response.resolved.headers)
+      Router.Headers.toList(response.resolved.headers)
       |> List.assoc("Cache-Control"),
     );
   | Full(_)
@@ -974,7 +966,7 @@ let checkPatchGraft = (~from, ~to_, ~graft, ~layouts) => {
     Alcotest.int,
     "status",
     200,
-    RouterRuntime.Status.toInt(response.resolved.status),
+    Router.Status.toInt(response.resolved.status),
   );
   checkLayouts(layouts);
 };
@@ -985,7 +977,7 @@ let checkFullResponse = (~to_, ~navigation, ~layouts) => {
     Alcotest.int,
     "status",
     200,
-    RouterRuntime.Status.toInt(response.resolved.status),
+    Router.Status.toInt(response.resolved.status),
   );
   checkLayouts(layouts);
 };
@@ -1167,7 +1159,7 @@ let testPatchGroupLoaderRedirectEscapes = () => {
       Alcotest.string,
       "destination",
       "/login",
-      RouterRuntime.href(destination),
+      Router.href(destination),
     )
   | Full(_)
   | Patch(_)
@@ -1188,14 +1180,14 @@ let testDecodeErrorPatchResponse = () => {
       Alcotest.int,
       "status",
       400,
-      RouterRuntime.Status.toInt(response.resolved.status),
+      Router.Status.toInt(response.resolved.status),
     );
     Alcotest.check(
       Alcotest.list(Alcotest.string),
       "safe active routes",
       ["Workspaces"],
       response.matches
-      |> List.map(({ RouterRuntime.Navigation.routeId, _ }) => routeId),
+      |> List.map(({ Router.Navigation.routeId, _ }) => routeId),
     );
     Alcotest.check(
       Alcotest.list(Alcotest.string),
@@ -1296,9 +1288,9 @@ let () =
             testCustomScalarHref,
           ),
           Alcotest.test_case(
-            "custom scalar rejects slash",
+            "custom scalar encodes slash",
             `Quick,
-            testCustomScalarRejectsSlash,
+            testCustomScalarEncodesSlash,
           ),
           Alcotest.test_case("generated link", `Quick, testGeneratedLink),
           Alcotest.test_case("route search", `Quick, testRouteSearch),

@@ -35,7 +35,7 @@ let make = (~children, ~background=Theme.Color.Gray2, ~mode=Fit) => {
           Theme.text(Theme.Color.Gray12),
           Theme.hover([Theme.text(Theme.Color.Gray10)]),
         ])}
-        href=Routes.home>
+        href=DemoRoutes.home>
         <Arrow direction=Left />
         {React.string("Home")}
       </a>

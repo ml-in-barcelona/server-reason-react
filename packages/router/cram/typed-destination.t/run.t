@@ -1,5 +1,5 @@
   $ export OCAMLRUNPARAM=
-  $ server-reason-react.router-gen --mode handles --source input.ml < input.ml > Router.ml
+  $ server-reason-react.router-gen --mode handles --source input.ml < input.ml > Routes.ml
   $ server-reason-react.router-gen --mode interface --source input.ml < input.ml > Router_compat.mli
 
   $ server-reason-react.router-gen --mode handles --source catch-all-group.ml < catch-all-group.ml
@@ -102,52 +102,54 @@ A route can have five optional segments, since each one doubles the patterns it 
   Error: router: invalid route path /docs/:rest?<string...>/raw
   [2]
 
-  $ server-reason-react.router-gen --mode registry --source input.ml < input.ml | grep -Eo 'activeRoutes:\[\]|RouterEngine.Execution.redirect|Router.Note.destination' | sort -u
-  Router.Note.destination
-  RouterEngine.Execution.redirect
+  $ server-reason-react.router-gen --mode registry --source input.ml < input.ml | grep -Eo 'activeRoutes:\[\]|Router.Server.Execution.redirect|Routes.Note.destination' | sort -u
+  Router.Server.Execution.redirect
+  Routes.Note.destination
   activeRoutes:[]
   $ server-reason-react.router-gen --mode registry --source input.ml < input.ml | grep -A2 'id:"Asset"' | tr -d ' ~\n' | grep -Eo 'activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
   activeRoutes:[("Asset",["parts"])]
   $ ocamlc -c RouterRuntime.ml
-  $ ocamlc -c RouterEngine.ml
+  $ ocamlc -c Generated.ml
   $ ocamlc -c RSC.ml
   $ ocamlc -c Js.ml
   $ ocamlc -c React.ml
   $ ocamlc -c RouterReact.ml
+  $ ocamlc -c Router.ml
   $ ocamlc -c NoteId.ml
   $ ocamlc -c Router_compat.mli
-  $ ocamlc -i Router.ml > Router.interface
-  $ grep -E '^type route|^val useRoute' Router.interface
+  $ ocamlc -i Routes.ml > Routes.interface
+  $ grep -E '^type route|^type state|^val useRoute' Routes.interface
   type route =
-  val useRoute : unit -> route option
-  $ grep -E 'RouterRuntime\.(Navigation\.|Search\.)|RouterReact' Router.interface
-  val useBlocker : bool -> RouterReact.blocker
-  val useInvalidate : unit -> RouterReact.invalidation -> unit
-        ?attributes:RouterReact.Link.attributes ->
-        ?attributes:RouterReact.Link.attributes ->
-        ?attributes:RouterReact.Link.attributes ->
-  $ grep -o 'enabled:bool' Router.interface | sort -u
+  type state = {
+  val useRoute : unit -> state
+  $ grep -E 'Router\.(Navigation\.|Search\.|React)' Routes.interface
+  val useBlocker : bool -> Router.React.blocker
+  val useInvalidate : unit -> Router.React.invalidation -> unit
+        ?attributes:Router.React.Link.attributes ->
+        ?attributes:Router.React.Link.attributes ->
+        ?attributes:Router.React.Link.attributes ->
+  $ grep -o 'enabled:bool' Routes.interface | sort -u
   enabled:bool
-  $ grep -o 'parts:string list' Router.interface | sort -u
+  $ grep -o 'parts:string list' Routes.interface | sort -u
   parts:string list
-  $ grep -o '?className:string' Router.interface | sort -u
+  $ grep -o '?className:string' Routes.interface | sort -u
   ?className:string
-  $ grep -o 'children:React.element' Router.interface | sort -u
+  $ grep -o 'children:React.element' Routes.interface | sort -u
   children:React.element
-  $ grep -E 'old-notes|redirect:2' Router.interface
+  $ grep -E 'old-notes|redirect:2' Routes.interface
   [1]
-  $ grep 'val pattern' Router.interface
+  $ grep 'val pattern' Routes.interface
   [1]
-  $ ocamlc -c Router.ml
+  $ ocamlc -c Routes.ml
   $ ocamlc -c OptionalRoutes.mli
   $ ocamlc -c OptionalRoutes.ml
-  $ grep -o '?hash:string' Router.interface | sort -u
+  $ grep -o '?hash:string' Routes.interface | sort -u
   ?hash:string
   $ ocamlc -c unsafe_destination.ml
   $ ocamlc -c loader_redirect.ml
   $ ocamlc -c bad.ml
   File "bad.ml", line 1, characters 17-36:
-  1 | let _ : string = Router.Note.href ()
+  1 | let _ : string = Routes.Note.href ()
                        ^^^^^^^^^^^^^^^^^^^
   Error: This expression has type id:NoteId.t -> string
          but an expression was expected of type string
@@ -238,8 +240,8 @@ A route can have five optional segments, since each one doubles the patterns it 
   Error: router: branch input label history conflicts with a generated router argument
   [2]
 
-  $ server-reason-react.router-gen --mode handles --source options-label.ml < options-label.ml > Router.ml
-  $ ocamlc -c Router.ml
+  $ server-reason-react.router-gen --mode handles --source options-label.ml < options-label.ml > Routes.ml
+  $ ocamlc -c Routes.ml
 
   $ server-reason-react.router-gen --mode handles --source stdlib-shadow.ml < stdlib-shadow.ml > Stdlib_shadow.ml
   $ ocamlc -c Stdlib_shadow.ml
@@ -301,11 +303,11 @@ use the names of runtime modules.
   Error: router: invalid router base path /app?preview
   [2]
 
-  $ cp ../../runtime/shared/RouterUrl.ml .
-  $ ocamlc -c RouterUrl.ml
-  $ refmt --parse re --print ml ../../runtime/shared/RouterPattern.re > RouterPattern.ml
-  $ ocamlc -w -53 -c RouterPattern.ml
-  $ ocamlc -o pattern-test RouterUrl.cmo RouterPattern.cmo pattern_test.ml
+  $ cp ../../runtime/shared/Url.ml .
+  $ ocamlc -c Url.ml
+  $ refmt --parse re --print ml ../../runtime/shared/Pattern.re > Pattern.ml
+  $ ocamlc -w -53 -c Pattern.ml
+  $ ocamlc -o pattern-test Url.cmo Pattern.cmo pattern_test.ml
   $ ./pattern-test
   matchesPath passed
   static path grammar and UTF-8 href rendering passed
@@ -313,11 +315,11 @@ use the names of runtime modules.
   $ server-reason-react.router-gen --mode registry --source unicode-path.ml < unicode-path.ml > unicode-registry.ml
   $ grep 'let basePath' unicode-registry.ml
   let basePath = "/m%C3%BCnchen"
-  $ grep -o 'trailingSlash:RouterEngine.TrailingSlash.Redirect' unicode-registry.ml
-  trailingSlash:RouterEngine.TrailingSlash.Redirect
+  $ grep -o 'trailingSlash:Router.Server.TrailingSlash.Redirect' unicode-registry.ml
+  trailingSlash:Router.Server.TrailingSlash.Redirect
 
-  $ server-reason-react.router-gen --mode registry --source trailing-slash-reject.ml < trailing-slash-reject.ml | grep -o 'trailingSlash:RouterEngine.TrailingSlash.Reject'
-  trailingSlash:RouterEngine.TrailingSlash.Reject
+  $ server-reason-react.router-gen --mode registry --source trailing-slash-reject.ml < trailing-slash-reject.ml | grep -o 'trailingSlash:Router.Server.TrailingSlash.Reject'
+  trailingSlash:Router.Server.TrailingSlash.Reject
 
   $ server-reason-react.router-gen --mode registry --source trailing-slash-invalid.ml < trailing-slash-invalid.ml
   File "trailing-slash-invalid.ml", line 1, characters 44-53:
@@ -439,9 +441,9 @@ sub-delims, ":" and "@") and rejects every other printable ASCII character.
 
 A redirect is temporary unless it sets ~permanent:true.
 
-  $ server-reason-react.router-gen --mode registry --source permanent-redirect.ml < permanent-redirect.ml | grep -Eo 'RouterEngine.Execution.(permanentRedirect|redirect)'
-  RouterEngine.Execution.permanentRedirect
-  RouterEngine.Execution.redirect
+  $ server-reason-react.router-gen --mode registry --source permanent-redirect.ml < permanent-redirect.ml | grep -Eo 'Router.Server.Execution.(permanentRedirect|redirect)'
+  Router.Server.Execution.permanentRedirect
+  Router.Server.Execution.redirect
   $ server-reason-react.router-gen --mode handles --source invalid-permanent.ml < invalid-permanent.ml
   File "invalid-permanent.ml", line 1, characters 115-120:
   Error: router: ~permanent must be true or false
@@ -466,7 +468,7 @@ nothing.
   PrefetchLevel.Off
 
 The level does not change the interface: a destination reads it with
-RouterRuntime.prefetchLevel.
+Router.prefetchLevel.
 
   $ server-reason-react.router-gen --mode interface --source prefetch.ml < prefetch.ml | tr -s ' \n' ' ' | grep -Eo 'module [A-Z][A-Za-z]* : sig|val destination : [?a-z: >-]*destination'
   module Home : sig
@@ -546,7 +548,7 @@ an application error answers 500.
   $ server-reason-react.router-gen --mode registry --source error-status.ml < error-status.ml | grep 'let applicationStatus'
   let applicationStatus = AppError.status
   $ server-reason-react.router-gen --mode registry --source error-boundary-only.ml < error-boundary-only.ml | grep 'let applicationStatus'
-  let applicationStatus _ = RouterRuntime.Status.InternalServerError
+  let applicationStatus _ = Router.Status.InternalServerError
   $ server-reason-react.router-gen --mode registry --source error-boundary-only.ml < error-boundary-only.ml | grep -c 'status AppBoundary\|AppBoundary.status'
   0
   [1]
@@ -573,16 +575,17 @@ parameter.
   3
   $ grep -c 'val search_of_rsc : RSC.t -> search' SearchNames.mli
   3
-  $ server-reason-react.router-gen --mode registry --source search-names.ml < search-names.ml | grep -Eo 'type redirect_[0-9_]+_search|Router\.[A-Za-z]+\.search\)|~search:routeSearch|~search:search' | sort -u
-  Router.Inspector.search)
-  Router.Note.search)
+  $ server-reason-react.router-gen --mode registry --source search-names.ml < search-names.ml | grep -Eo 'type redirect_[0-9_]+_search|Routes\.[A-Za-z]+\.search\)|~search:routeSearch|~search:search' | sort -u
+  Routes.Inspector.search)
+  Routes.Note.search)
   type redirect_2_search
   ~search:routeSearch
   ~search:search
 
 A route that adds search parameters to the root ones gets its own
 `useSearch`. It decodes the root fields and its own, and its update owns both.
-A route without its own parameters shares the root record and hook.
+A route without its own parameters shares the root record, which `useRoute`
+returns with its update.
 
   $ server-reason-react.router-gen --mode handles --source route-search.ml < route-search.ml > RouteSearch.ml
   $ server-reason-react.router-gen --mode interface --source route-search.ml < route-search.ml > RouteSearch.mli
@@ -590,7 +593,6 @@ A route without its own parameters shares the root record and hook.
   $ ocamlc -c RouteSearch.ml
   $ tr -s ' \n' ' ' < RouteSearch.mli | grep -Eo 'module [A-Za-z]+ : sig|type (nonrec )?search = [^}]*}|val useSearch : unit -> \(search'
   type search = { q: string option }
-  val useSearch : unit -> (search
   module Home : sig
   type nonrec search = search = { q: string option }
   module Results : sig
@@ -598,10 +600,8 @@ A route without its own parameters shares the root record and hook.
   val useSearch : unit -> (search
   module ActiveSearch : sig
   $ grep -Eo '~owned:\[[^]]*\]' RouteSearch.ml
-  ~owned:["q"]
-  ~owned:["q"]
   ~owned:["q"; "page"]
-  ~owned:["q"; "page"]
+  ~owned:["q"]
   $ ocamlc -c route_search_use.ml
 
   $ server-reason-react.router-gen --mode registry --source duplicate-search.ml < duplicate-search.ml
@@ -611,23 +611,23 @@ A route without its own parameters shares the root record and hook.
 
 `~context` on Router.make declares the type of the request context. Every
 loader, `~metadata` and `~headers` receives it as `~context`. Executions take
-it as their argument, the fallback takes `~context`, and `RouterServer.run
+it as their argument, the fallback takes `~context`, and `Router.Server.run
 ~context` reaches them. A redirect ignores it.
 
-  $ server-reason-react.router-gen --mode registry --source context.ml < context.ml | tr -s ' \n' ' ' | grep -Eo '(fun |~context:)\([_a-z]+ : [A-Za-z.]+\)|[A-Za-z]+\.[a-z]+ ~context|RouterEngine.Server.make[A-Za-z]*' | sort | uniq -c | sed "s/^ *//"
+  $ server-reason-react.router-gen --mode registry --source context.ml < context.ml | tr -s ' \n' ' ' | grep -Eo '(fun |~context:)\([_a-z]+ : [A-Za-z.]+\)|[A-Za-z]+\.[a-z]+ ~context|Router.Server.make[A-Za-z]*' | sort | uniq -c | sed "s/^ *//"
   2 NoteHeaders.make ~context
   1 NoteLoader.load ~context
   6 RootMetadata.make ~context
-  1 RouterEngine.Server.make
+  1 Router.Server.make
   1 fun (_ : Session.t)
   2 fun (context : Session.t)
   1 ~context:(context : Session.t)
 
 Without `~context`, executions take `()` and the fallback takes
-`~context:()`, so `RouterServer.run ~context:()` runs it.
+`~context:()`, so `Router.Server.run ~context:()` runs it.
 
-  $ server-reason-react.router-gen --mode registry --source loader-label.ml < loader-label.ml | tr -s ' \n' ' ' | grep -Eo '~execution:\(fun [^-]*->|context|RouterEngine.Server.make[A-Za-z]*' | sort | uniq -c | sed "s/^ *//"
-  1 RouterEngine.Server.make
+  $ server-reason-react.router-gen --mode registry --source loader-label.ml < loader-label.ml | tr -s ' \n' ' ' | grep -Eo '~execution:\(fun [^-]*->|context|Router.Server.make[A-Za-z]*' | sort | uniq -c | sed "s/^ *//"
+  1 Router.Server.make
   1 context
   1 ~execution:(fun () ->
 
@@ -660,7 +660,7 @@ equal another field's label.
   type search = { infoPage: string option ; siteTarget: string option ; target: string ; kind: string ; tags: int list }
   val search : ?infoPage:string -> ?siteTarget:string -> ?target:string -> kind:string -> ?tags:int list -> unit -> search
   $ tr -s ' \n' ' ' < SearchKeyAlias.ml | grep -Eo '~name:"[^"]*"|\("[^"]*", *\[|~owned:\[[^]]*\]' | sort | uniq -c | sed "s/^ *//"
-  4 ("info-page", [
+  3 ("info-page", [
   1 ("site", [
   1 ("target", [
   1 ("type", [
@@ -669,14 +669,14 @@ equal another field's label.
   4 ~name:"tag"
   4 ~name:"target"
   4 ~name:"type"
-  2 ~owned:["info-page"; "target"; "site"; "type"; "tag"]
-  2 ~owned:["info-page"]
+  1 ~owned:["info-page"; "target"; "site"; "type"; "tag"]
+  1 ~owned:["info-page"]
   $ server-reason-react.router-gen --mode registry --source search-key-alias.ml < search-key-alias.ml | tr -s ' \n' ' ' | grep -Eo 'search(Required|Optional|Default|Many) ~input ~name:"[^"]*"|[a-zA-Z.]+ = search_[0-9]+' | sort | uniq -c | sed "s/^ *//"
-  1 Router.Inspector.kind = search_2
-  1 Router.Inspector.siteTarget = search_0
-  1 Router.Inspector.tags = search_3
-  1 Router.Inspector.target = search_1
-  3 Router.infoPage = search_0
+  1 Routes.Inspector.kind = search_2
+  1 Routes.Inspector.siteTarget = search_0
+  1 Routes.Inspector.tags = search_3
+  1 Routes.Inspector.target = search_1
+  3 Routes.infoPage = search_0
   1 oldTarget = search_0
   1 searchDefault ~input ~name:"site"
   1 searchMany ~input ~name:"tag"
@@ -727,7 +727,7 @@ other labelled argument.
 
 `~shallow:true` marks a search parameter whose changes need no server
 response. Generated destinations list the URL keys of their route's shallow
-parameters, root parameters included, with `RouterEngine.withShallowSearch`.
+parameters, root parameters included, with `Router.Generated.withShallowSearch`.
 The flag is part of the registry fingerprint. It takes a boolean literal.
 
   $ server-reason-react.router-gen --mode handles --source shallow-search.ml < shallow-search.ml | tr -s ' \n' ' ' | grep -Eo 'withShallowSearch|~hash\) \["[^]]*\]'
@@ -752,7 +752,7 @@ parameters named like generated helpers, routes named like modules the
 generated code uses, and free names in spliced expressions. A wildcard or
 keyword label is rejected.
 
-  $ for name in search-values try-destination fun stdlib router-runtime react codec; do
+  $ for name in search-values try-destination fun stdlib router react codec; do
   >   server-reason-react.router-gen --mode handles --source collision-$name.ml < collision-$name.ml > Collision.ml
   >   ocamlc -c Collision.ml || echo "$name failed"
   > done

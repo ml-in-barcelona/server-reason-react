@@ -1,7 +1,7 @@
 type request = {
   id: int,
   target: string,
-  action: RouterTypes.Navigation.historyAction,
+  action: Types.Navigation.historyAction,
   resume: unit => unit,
   drop: unit => unit,
 };
@@ -94,7 +94,7 @@ let pop = (blocker, ~current, ~target, ~content, ~url, ~traverse, ~handle) =>
       hold(
         blocker,
         ~target=url,
-        ~action=RouterTypes.Navigation.Pop,
+        ~action=Types.Navigation.Pop,
         ~resume=
           () => {
             blocker.bypassPop = true;

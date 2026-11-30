@@ -13,70 +13,56 @@ if (Client.scalarHref("caf" ++ Js.String.fromCharCode(233) ++ "+@")
     != "/fixture/scalar/caf%C3%A9%2B%40") {
   failwith("generated Melange custom scalar href did not encode the value");
 };
-try(
-  {
-    ignore(Client.scalarHref("a/b"));
-    failwith("generated Melange custom scalar href accepted a slash");
-  }
-) {
-| Invalid_argument(_) => ()
+if (Client.scalarHref("a/b") != "/fixture/scalar/a%2Fb") {
+  failwith("generated Melange custom scalar href did not encode a slash");
 };
 let unicodeHref =
-  RouterEngine.destinationFromPattern(
-    ~pattern=RouterEngine.pattern("/café/東京"),
+  Router.Generated.destinationFromPattern(
+    ~pattern=Router.Generated.pattern("/café/東京"),
     ~parameters=[],
     ~search=[],
   )
-  |> RouterRuntime.href;
+  |> Router.href;
 if (unicodeHref != "/caf%C3%A9/%E6%9D%B1%E4%BA%AC") {
   failwith("Melange static paths did not use UTF-8 encoding");
 };
-let scalarPattern = RouterEngine.pattern("/notes/:id<string>");
+let scalarPattern = Router.Generated.pattern("/notes/:id<string>");
 let scalarHref = value =>
-  RouterEngine.destinationFromPattern(
+  Router.Generated.destinationFromPattern(
     ~pattern=scalarPattern,
     ~parameters=[("id", value)],
     ~search=[],
   )
-  |> RouterRuntime.href;
+  |> Router.href;
 if (scalarHref("!$&'()*+,:;=@_~-")
     != "/notes/!%24%26'()*%2B%2C%3A%3B%3D%40_~-") {
   failwith("Melange scalar paths did not encode URI punctuation");
 };
-let rejectedScalar = value =>
-  try(
-    {
-      ignore(scalarHref(value));
-      false;
-    }
-  ) {
-  | _ => true
-  };
 [
-  "",
-  ".",
-  "..",
-  "a/b",
-  Js.String.fromCharCode(0),
-  Js.String.fromCharCode(31),
-  Js.String.fromCharCode(127),
-  Js.String.fromCharCode(0xD800),
+  ("", "/notes/"),
+  (".", "/notes/."),
+  ("..", "/notes/.."),
+  ("a/b", "/notes/a%2Fb"),
+  (Js.String.fromCharCode(0), "/notes/%00"),
+  (Js.String.fromCharCode(31), "/notes/%1F"),
+  (Js.String.fromCharCode(127), "/notes/%7F"),
+  (Js.String.fromCharCode(0xD800), "/notes/%EF%BF%BD"),
 ]
-|> List.iter(value =>
-     if (!rejectedScalar(value)) {
-       failwith("Melange scalar destination accepted an invalid segment");
+|> List.iter(((value, expected)) =>
+     if (scalarHref(value) != expected) {
+       failwith("Melange scalar destination printed " ++ scalarHref(value));
      }
    );
 
 let location =
-  RouterRuntime.Navigation.{
+  Router.Navigation.{
     pathname: "/from",
     search: "",
     hash: "",
     key: "initial",
   };
 let committed =
-  RouterRuntime.Navigation.{
+  Router.Navigation.{
     location,
     matches: [],
     layouts: [
@@ -88,16 +74,16 @@ let committed =
     revision: "r1",
   };
 let (loading, requestId) =
-  RouterEngine.Navigation.start(
-    RouterEngine.Navigation.make(committed),
+  Router.Generated.Navigation.start(
+    Router.Generated.Navigation.make(committed),
     ~to_={
       ...location,
       pathname: "/to",
     },
-    ~action=RouterRuntime.Navigation.Push,
+    ~action=Router.Navigation.Push,
   );
 let response =
-  RouterTransaction.{
+  Transaction.{
     baseRevision: "r1",
     canonicalUrl: "/to",
     targetRevision: "r2",
@@ -111,8 +97,8 @@ let response =
     content: Replace(React.string("next")),
   };
 switch (
-  RouterTransaction.prepare(
-    ~action=RouterRuntime.Navigation.Push,
+  Transaction.prepare(
+    ~action=Router.Navigation.Push,
     ~requestId,
     ~validatedRequestId=requestId,
     ~currentState=loading,
@@ -140,16 +126,16 @@ switch (
 };
 
 let (patchLoading, patchRequestId) =
-  RouterEngine.Navigation.start(
-    RouterEngine.Navigation.make(committed),
+  Router.Generated.Navigation.start(
+    Router.Generated.Navigation.make(committed),
     ~to_={
       ...location,
       pathname: "/to",
     },
-    ~action=RouterRuntime.Navigation.Replace,
+    ~action=Router.Navigation.Replace,
   );
 let patch =
-  RouterTransaction.{
+  Transaction.{
     ...response,
     content:
       Graft({
@@ -158,8 +144,8 @@ let patch =
       }),
   };
 switch (
-  RouterTransaction.prepare(
-    ~action=RouterRuntime.Navigation.Replace,
+  Transaction.prepare(
+    ~action=Router.Navigation.Replace,
     ~requestId=patchRequestId,
     ~validatedRequestId=patchRequestId,
     ~currentState=patchLoading,
@@ -176,15 +162,14 @@ switch (
     patch,
   )
 ) {
-| Ok({ render: RouterTransaction.GraftPayload({ graftAt: "root", _ }), _ }) =>
-  ()
+| Ok({ render: Transaction.GraftPayload({ graftAt: "root", _ }), _ }) => ()
 | Ok(_) => failwith("router transaction did not preserve the patch operation")
 | Error(_) =>
   failwith("router transaction unexpectedly rejected a valid patch")
 };
 
 let invalidPatch =
-  RouterTransaction.{
+  Transaction.{
     ...patch,
     content:
       Graft({
@@ -193,8 +178,8 @@ let invalidPatch =
       }),
   };
 switch (
-  RouterTransaction.prepare(
-    ~action=RouterRuntime.Navigation.Replace,
+  Transaction.prepare(
+    ~action=Router.Navigation.Replace,
     ~requestId=patchRequestId,
     ~validatedRequestId=patchRequestId,
     ~currentState=patchLoading,
@@ -211,24 +196,24 @@ switch (
     invalidPatch,
   )
 ) {
-| Error(RouterTransaction.InvalidGraft) => ()
+| Error(Transaction.InvalidGraft) => ()
 | Ok(_)
 | Error(_) => failwith("router transaction accepted an invalid patch graft")
 };
 
 let (hashLoading, hashRequestId) =
-  RouterEngine.Navigation.start(
-    RouterEngine.Navigation.make(committed),
+  Router.Generated.Navigation.start(
+    Router.Generated.Navigation.make(committed),
     ~to_={
       ...location,
       pathname: "/to",
       hash: "#details",
     },
-    ~action=RouterRuntime.Navigation.Push,
+    ~action=Router.Navigation.Push,
   );
 switch (
-  RouterTransaction.prepare(
-    ~action=RouterRuntime.Navigation.Push,
+  Transaction.prepare(
+    ~action=Router.Navigation.Push,
     ~requestId=hashRequestId,
     ~validatedRequestId=hashRequestId,
     ~currentState=hashLoading,

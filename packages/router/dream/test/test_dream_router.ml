@@ -1,5 +1,5 @@
 let test title fn = Alcotest.test_case title `Quick fn
-let fallback ~context:_ ~search:_ ~error = RouterEngine.Plan.failure ~scopes:[] ~error ()
+let fallback ~context:_ ~search:_ ~error = Router.Server.Plan.failure ~scopes:[] ~error ()
 
 let contains ~needle value =
   let limit = String.length value - String.length needle in
@@ -8,28 +8,26 @@ let contains ~needle value =
   in
   loop 0
 
-let registry seen : ((React.element, string) RouterEngine.Plan.t, string, unit) RouterEngine.EndpointRegistry.t =
+let registry seen : ((React.element, string) Router.Server.Plan.t, string, unit) Router.Server.EndpointRegistry.t =
   let endpoint =
     let metadata =
-      RouterEngine.Plan.Scope.make ~metadata:(fun () -> Lwt.return (RouterRuntime.Metadata.make ~title:"Item" ())) ()
+      Router.Server.Plan.Scope.make ~metadata:(fun () -> Lwt.return (Router.Metadata.make ~title:"Item" ())) ()
     in
-    RouterEngine.Endpoint.make ~id:"item" ~path:"/item"
+    Router.Server.Endpoint.make ~id:"item" ~path:"/item"
       ~activeRoutes:[ ("item", []) ]
       ~fingerprint:"item"
       ~decode:(fun _input ->
         seen := DreamRouter.get_header "X-Test";
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-               RouterEngine.Execution.done_
-                 (RouterEngine.Plan.success ~scopes:[ metadata ]
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+               Router.Server.Execution.done_
+                 (Router.Server.Plan.success ~scopes:[ metadata ]
                     ~page:(React.createElement "main" [] [ React.string "item" ])))))
   in
-  RouterEngine.EndpointRegistry.makeExn [ endpoint ]
+  Router.Server.EndpointRegistry.makeExn [ endpoint ]
 
 let server ?(basePath = "/app") registry =
-  RouterEngine.Server.make ~basePath ~registry ~fallback
-    ~applicationStatus:(fun _ -> RouterRuntime.Status.InternalServerError)
-    ()
+  Router.Server.make ~basePath ~registry ~fallback ~applicationStatus:(fun _ -> Router.Status.InternalServerError) ()
 
 let document ~head children =
   React.createElement "html" []
@@ -302,24 +300,24 @@ let registry_mismatch_returns_reload_required () =
   Alcotest.(check (option string)) "response kind" (Some "reload-required") (Dream.header response "Router-Response");
   Alcotest.(check (option string)) "endpoint skipped" None !seen
 
-let patch_registry () : ((React.element, string) RouterEngine.Plan.t, string, unit) RouterEngine.EndpointRegistry.t =
-  let root_branch = RouterEngine.Branch.Scope.make ~id:"root" ~parameters:[] ~search:[] ~reusable:true in
-  let route_branch id = RouterEngine.Branch.Scope.make ~id ~parameters:[] ~search:[] ~reusable:true in
+let patch_registry () : ((React.element, string) Router.Server.Plan.t, string, unit) Router.Server.EndpointRegistry.t =
+  let root_branch = Router.Server.Branch.Scope.make ~id:"root" ~parameters:[] ~search:[] ~reusable:true in
+  let route_branch id = Router.Server.Branch.Scope.make ~id ~parameters:[] ~search:[] ~reusable:true in
   let root_scope =
-    RouterEngine.Plan.Scope.make ~layout:(fun child -> React.array [| React.string (String.make 2000 'x'); child |]) ()
+    Router.Server.Plan.Scope.make ~layout:(fun child -> React.array [| React.string (String.make 2000 'x'); child |]) ()
   in
   let endpoint ~id ~path ~page =
-    RouterEngine.Endpoint.make ~id ~path
+    Router.Server.Endpoint.make ~id ~path
       ~activeRoutes:[ (id, []) ]
       ~fingerprint:(id ^ path)
       ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared
+          (Router.Server.Endpoint.prepared
              ~branch:[ root_branch; route_branch ("route:" ^ id) ]
              ~execution:(fun () ->
-               RouterEngine.Execution.done_ (RouterEngine.Plan.success ~scopes:[ root_scope ] ~page))))
+               Router.Server.Execution.done_ (Router.Server.Plan.success ~scopes:[ root_scope ] ~page))))
   in
-  RouterEngine.EndpointRegistry.makeExn
+  Router.Server.EndpointRegistry.makeExn
     [
       endpoint ~id:"home" ~path:"/" ~page:(React.string "home");
       endpoint ~id:"detail" ~path:"/detail" ~page:(React.string "detail");
@@ -341,7 +339,7 @@ let patch_handler registry request =
 let patch_payload_is_smaller_than_full () =
   let registry = patch_registry () in
   let full_request = Dream.request ~target:"/app/detail" ~headers:[ ("Accept", "application/react.component") ] "" in
-  let fingerprint = RouterEngine.EndpointRegistry.fingerprint registry in
+  let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
   let patch_request =
     Dream.request ~target:"/app/detail"
       ~headers:
@@ -367,7 +365,7 @@ let empty_query_keeps_the_patch () =
       ~headers:
         [
           ("Accept", "application/react.component");
-          ("Router-Registry", "1." ^ RouterEngine.EndpointRegistry.fingerprint registry);
+          ("Router-Registry", "1." ^ Router.Server.EndpointRegistry.fingerprint registry);
           ("Router-Navigation-From", "/app");
           ("Router-Base-Revision", "base");
         ]
@@ -379,19 +377,19 @@ let empty_query_keeps_the_patch () =
 
 let rsc_redirect_uses_navigation_envelope () =
   let endpoint =
-    RouterEngine.Endpoint.make ~id:"redirect" ~path:"/redirect"
+    Router.Server.Endpoint.make ~id:"redirect" ~path:"/redirect"
       ~activeRoutes:[ ("redirect", []) ]
       ~fingerprint:"redirect"
       ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-               RouterEngine.Execution.load
-                 (fun () -> Lwt.return (RouterRuntime.Loader.Redirect (RouterRuntime.destination ~path:"/outside")))
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+               Router.Server.Execution.load
+                 (fun () -> Lwt.return (Router.Loader.Redirect (Router.destination ~path:"/outside")))
                  (fun (_ : unit) ->
-                   RouterEngine.Execution.done_ (RouterEngine.Plan.success ~scopes:[] ~page:React.null)))))
+                   Router.Server.Execution.done_ (Router.Server.Plan.success ~scopes:[] ~page:React.null)))))
   in
-  let registry = RouterEngine.EndpointRegistry.makeExn [ endpoint ] in
-  let fingerprint = RouterEngine.EndpointRegistry.fingerprint registry in
+  let registry = Router.Server.EndpointRegistry.makeExn [ endpoint ] in
+  let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
   let request =
     Dream.request ~target:"/app/redirect"
       ~headers:
@@ -412,23 +410,22 @@ let rsc_redirect_uses_navigation_envelope () =
 
 let loader_permanent_redirect_answers_308_and_rsc_envelope () =
   let endpoint =
-    RouterEngine.Endpoint.make ~id:"redirect" ~path:"/redirect"
+    Router.Server.Endpoint.make ~id:"redirect" ~path:"/redirect"
       ~activeRoutes:[ ("redirect", []) ]
       ~fingerprint:"redirect"
       ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-               RouterEngine.Execution.load
-                 (fun () ->
-                   Lwt.return (RouterRuntime.Loader.PermanentRedirect (RouterRuntime.destination ~path:"/outside")))
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+               Router.Server.Execution.load
+                 (fun () -> Lwt.return (Router.Loader.PermanentRedirect (Router.destination ~path:"/outside")))
                  (fun (_ : unit) ->
-                   RouterEngine.Execution.done_ (RouterEngine.Plan.success ~scopes:[] ~page:React.null)))))
+                   Router.Server.Execution.done_ (Router.Server.Plan.success ~scopes:[] ~page:React.null)))))
   in
-  let registry = RouterEngine.EndpointRegistry.makeExn [ endpoint ] in
+  let registry = Router.Server.EndpointRegistry.makeExn [ endpoint ] in
   let document = Dream.test (patch_handler registry) (Dream.request ~target:"/app/redirect" "") in
   Alcotest.(check int) "document status" 308 (Dream.status document |> Dream.status_to_int);
   Alcotest.(check (option string)) "location" (Some "/outside") (Dream.header document "Location");
-  let fingerprint = RouterEngine.EndpointRegistry.fingerprint registry in
+  let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
   let rsc =
     Dream.test (patch_handler registry)
       (Dream.request ~target:"/app/redirect"
@@ -464,9 +461,9 @@ let trailing_slash_rsc_uses_navigation_envelope () =
 let trailing_slash_reject_returns_not_found () =
   let seen = ref None in
   let router =
-    RouterEngine.Server.make ~basePath:"/app" ~registry:(registry seen) ~trailingSlash:RouterEngine.TrailingSlash.Reject
+    Router.Server.make ~basePath:"/app" ~registry:(registry seen) ~trailingSlash:Router.Server.TrailingSlash.Reject
       ~fallback
-      ~applicationStatus:(fun _ -> RouterRuntime.Status.InternalServerError)
+      ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
       ()
   in
   let routes =
@@ -571,20 +568,20 @@ let prefetch_above_route_level_is_refused () =
 
 let loaders_read_the_context () =
   let endpoint =
-    RouterEngine.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
+    Router.Server.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun context ->
-               RouterEngine.Execution.load
-                 (fun () -> Lwt.return (RouterRuntime.Loader.Data context))
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun context ->
+               Router.Server.Execution.load
+                 (fun () -> Lwt.return (Router.Loader.Data context))
                  (fun viewer ->
-                   RouterEngine.Execution.done_
-                     (RouterEngine.Plan.success ~scopes:[] ~page:(React.string ("viewer:" ^ viewer)))))))
+                   Router.Server.Execution.done_
+                     (Router.Server.Plan.success ~scopes:[] ~page:(React.string ("viewer:" ^ viewer)))))))
   in
   let server =
-    RouterEngine.Server.make ~basePath:"/app"
-      ~registry:(RouterEngine.EndpointRegistry.makeExn [ endpoint ])
-      ~fallback:(fun ~context:_ ~search:_ ~error -> RouterEngine.Plan.failure ~scopes:[] ~error ())
-      ~applicationStatus:(fun _ -> RouterRuntime.Status.InternalServerError)
+    Router.Server.make ~basePath:"/app"
+      ~registry:(Router.Server.EndpointRegistry.makeExn [ endpoint ])
+      ~fallback:(fun ~context:_ ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
+      ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
       ()
   in
   let router =
@@ -622,11 +619,11 @@ let loaders_see_their_own_request () =
   let record label = seen := (label, target ()) :: !seen in
   let endpoint =
     let scope =
-      RouterEngine.Plan.Scope.make
+      Router.Server.Plan.Scope.make
         ~metadata:(fun () ->
           Lwt.bind (Lwt.pause ()) (fun () ->
               record "metadata";
-              Lwt.return (RouterRuntime.Metadata.make ~title:(target ()) ())))
+              Lwt.return (Router.Metadata.make ~title:(target ()) ())))
         ()
     in
     let streamed =
@@ -638,24 +635,24 @@ let loaders_see_their_own_request () =
                     record "stream";
                     Lwt.return (React.string ("streamed:" ^ target ())))) )
     in
-    RouterEngine.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
+    Router.Server.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-               RouterEngine.Execution.load
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+               Router.Server.Execution.load
                  (fun () ->
                    Lwt.bind (Lwt.pause ()) (fun () ->
                        record "loader";
-                       Lwt.return (RouterRuntime.Loader.Data (target ()))))
+                       Lwt.return (Router.Loader.Data (target ()))))
                  (fun loaded ->
-                   RouterEngine.Execution.done_
-                     (RouterEngine.Plan.success ~scopes:[ scope ]
+                   Router.Server.Execution.done_
+                     (Router.Server.Plan.success ~scopes:[ scope ]
                         ~page:(React.list [ React.string ("loaded:" ^ loaded); streamed ]))))))
   in
   let router =
     Dream.router
       (DreamRouter.routes
          ~context:(fun _ -> ())
-         ~server:(server (RouterEngine.EndpointRegistry.makeExn [ endpoint ]))
+         ~server:(server (Router.Server.EndpointRegistry.makeExn [ endpoint ]))
          ~actionHandler:(fun _ -> Dream.empty `OK)
          ~document ())
   in
@@ -684,20 +681,18 @@ let form_page_registry () =
   in
   let page = React.list [ form "save"; form "move"; form "fail" ] in
   let boundary error =
-    let status =
-      RouterRuntime.Status.toInt (RouterServer.statusOfError ~application:(fun _ -> InternalServerError) error)
-    in
+    let status = Router.Status.toInt (Router.Server.statusOfError ~application:(fun _ -> InternalServerError) error) in
     React.createElement "p" [] [ React.string ("boundary " ^ string_of_int status) ]
   in
   let endpoint =
-    RouterEngine.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
+    Router.Server.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-               RouterEngine.Execution.done_
-                 (RouterEngine.Plan.withFailure (RouterEngine.Plan.success ~scopes:[] ~page) (fun error ->
-                      RouterEngine.Plan.failure ~scopes:[] ~error ~errorBoundary:boundary ())))))
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+               Router.Server.Execution.done_
+                 (Router.Server.Plan.withFailure (Router.Server.Plan.success ~scopes:[] ~page) (fun error ->
+                      Router.Server.Plan.failure ~scopes:[] ~error ~errorBoundary:boundary ())))))
   in
-  RouterEngine.EndpointRegistry.makeExn [ endpoint ]
+  Router.Server.EndpointRegistry.makeExn [ endpoint ]
 
 let multipart fields =
   let part (name, value) = "--b\r\nContent-Disposition: form-data; name=\"" ^ name ^ "\"\r\n\r\n" ^ value ^ "\r\n" in
@@ -745,8 +740,7 @@ let form_fixture () =
                Lwt.return (React.Model.Element (React.string "saved"))))
     | "move" ->
         Some
-          (ReactServerDOM.FormData
-             (fun _ _ -> RouterServer.redirect (RouterRuntime.destination ~path:"/app/other?from=form")))
+          (ReactServerDOM.FormData (fun _ _ -> Router.Server.redirect (Router.destination ~path:"/app/other?from=form")))
     | "fail" ->
         Some
           (ReactServerDOM.FormData
@@ -756,8 +750,7 @@ let form_fixture () =
                Lwt.fail (Failure "save failed")))
     | "escape" ->
         Some
-          (ReactServerDOM.FormData
-             (fun _ _ -> RouterServer.redirect (RouterRuntime.destination ~path:"javascript:alert(1)")))
+          (ReactServerDOM.FormData (fun _ _ -> Router.Server.redirect (Router.destination ~path:"javascript:alert(1)")))
     | _ -> None
   in
   let router =
@@ -816,21 +809,21 @@ let no_js_form_failure_honours_render_signals () =
       []
   in
   let endpoint path boundary =
-    RouterEngine.Endpoint.make ~id:path ~path ~activeRoutes:[] ~fingerprint:path ~decode:(fun _ ->
+    Router.Server.Endpoint.make ~id:path ~path ~activeRoutes:[] ~fingerprint:path ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-               RouterEngine.Execution.done_
-                 (RouterEngine.Plan.withFailure (RouterEngine.Plan.success ~scopes:[] ~page:form) (fun error ->
-                      RouterEngine.Plan.failure ~scopes:[] ~error
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+               Router.Server.Execution.done_
+                 (Router.Server.Plan.withFailure (Router.Server.Plan.success ~scopes:[] ~page:form) (fun error ->
+                      Router.Server.Plan.failure ~scopes:[] ~error
                         ~notFound:(fun _ -> React.createElement "p" [] [ React.string "gone" ])
                         ~errorBoundary:(fun _ -> React.Upper_case_component ("Boundary", boundary))
                         ())))))
   in
   let registry =
-    RouterEngine.EndpointRegistry.makeExn
+    Router.Server.EndpointRegistry.makeExn
       [
-        endpoint "/moved" (fun () -> RouterServer.redirect (RouterRuntime.destination ~path:"/app/login"));
-        endpoint "/gone" (fun () -> RouterServer.notFound ());
+        endpoint "/moved" (fun () -> Router.Server.redirect (Router.destination ~path:"/app/login"));
+        endpoint "/gone" (fun () -> Router.Server.notFound ());
       ]
   in
   let lookup = function
@@ -892,7 +885,7 @@ let js_action_redirect_sets_header () =
              (fun _args ->
                Lwt.bind (Lwt.pause ()) (fun () ->
                    DreamRouter.set_cookie ~path:"/app" "moved" "yes";
-                   RouterServer.redirect (RouterRuntime.destination ~path:"/app/next?from=action"))))
+                   Router.Server.redirect (Router.destination ~path:"/app/next?from=action"))))
     | _ -> None
   in
   let request =
@@ -914,21 +907,23 @@ let server_links_see_the_location () =
     React.Upper_case_component
       ( "ServerPage",
         fun () ->
-          RouterReact.Link.make
-            (RouterReact.Link.makeProps
-               ~destination:(RouterRuntime.destination ~path:"/app/item")
+          let { Router.React.location; _ } = Router.React.useRoute () in
+          let destination = Router.destination ~path:"/app/item" in
+          Router.React.Link.make
+            (Router.React.Link.makeProps ~destination
+               ~isActive:(Router.React.sameUrl location destination)
                ~children:(React.string "item") ()) )
   in
   let endpoint =
-    RouterEngine.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
+    Router.Server.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
         Ok
-          (RouterEngine.Endpoint.prepared ~branch:[] ~execution:(fun () ->
-               RouterEngine.Execution.done_ (RouterEngine.Plan.success ~scopes:[] ~page))))
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun () ->
+               Router.Server.Execution.done_ (Router.Server.Plan.success ~scopes:[] ~page))))
   in
   let routes =
     DreamRouter.routes
       ~context:(fun _ -> ())
-      ~server:(server (RouterEngine.EndpointRegistry.makeExn [ endpoint ]))
+      ~server:(server (Router.Server.EndpointRegistry.makeExn [ endpoint ]))
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~document ()
   in
@@ -978,8 +973,7 @@ let js_action_unsafe_redirect_is_refused () =
   let lookup = function
     | "go" ->
         Some
-          (ReactServerDOM.Body
-             (fun _args -> RouterServer.redirect (RouterRuntime.destination ~path:"javascript:alert(1)")))
+          (ReactServerDOM.Body (fun _args -> Router.Server.redirect (Router.destination ~path:"javascript:alert(1)")))
     | _ -> None
   in
   let request =

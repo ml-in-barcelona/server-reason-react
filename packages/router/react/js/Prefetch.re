@@ -104,3 +104,44 @@ let request = (state, ~run, ~url, ~level, ~trigger) =>
   };
 
 let clear = state => state.queued = [];
+
+let prefetchTarget = (~basePath, ~page, anchor) =>
+  Option.map(
+    url => (url, levelOfAttribute(Links.getAttribute(anchor, attribute))),
+    Links.anchorUrl(~basePath, ~page, anchor),
+  );
+
+type observer;
+
+let observeAnchors: (Links.anchor => unit) => Js.Nullable.t(observer) = [%mel.raw
+  {|(visible) => {
+  if (typeof IntersectionObserver !== "function") return null;
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        observer.unobserve(entry.target);
+        visible(entry.target);
+      }
+    }
+  }, { rootMargin: "200px" });
+  return observer;
+}|}
+];
+[@mel.send] external observe: (observer, Links.anchor) => unit = "observe";
+[@mel.send] external disconnect: observer => unit = "disconnect";
+
+let anchorsWithLevels: array(string) => array(Links.anchor) = [%mel.raw
+  {|(levels) => Array.from(document.querySelectorAll(levels.map((level) => "a[href][data-router-prefetch=" + level + "]").join(",")))|}
+];
+
+let onIdle: (unit => unit, unit) => unit = [%mel.raw
+  {|(callback) => {
+  if (typeof requestIdleCallback !== "function") return () => {};
+  const handle = requestIdleCallback(() => callback(), { timeout: 2000 });
+  return () => cancelIdleCallback(handle);
+}|}
+];
+
+let saveData: unit => bool = [%mel.raw
+  {|() => { const connection = typeof navigator !== "undefined" ? navigator.connection : undefined; return !!(connection && connection.saveData); }|}
+];

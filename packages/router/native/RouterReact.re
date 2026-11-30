@@ -1,7 +1,7 @@
-type navigationResult = RouterTypes.Navigation.Result.t;
+type navigationResult = Types.Navigation.Result.t;
 type navigate =
   (
-    ~history: RouterTypes.Navigation.historyAction=?,
+    ~history: Types.Navigation.historyAction=?,
     ~revalidate: bool=?,
     ~resetScroll: bool=?,
     RouterRuntime.destination
@@ -11,19 +11,21 @@ type updateSearch =
   (
     ~owned: list(string),
     ~values: list((string, list(string))),
-    ~history: RouterTypes.Navigation.historyAction=?,
+    ~shallow: list(string)=?,
+    ~history: Types.Navigation.historyAction=?,
     unit
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateSearchWith =
   (
     ~owned: list(string),
-    ~history: RouterTypes.Navigation.historyAction=?,
+    ~shallow: list(string)=?,
+    ~history: Types.Navigation.historyAction=?,
     list((string, list(string))) => list((string, list(string)))
   ) =>
-  navigationResult;
+  Js.Promise.t(navigationResult);
 type updateHash =
-  (~hash: string, ~history: RouterTypes.Navigation.historyAction=?, unit) =>
+  (~hash: string, ~history: Types.Navigation.historyAction=?, unit) =>
   navigationResult;
 
 type navigationErrorRecovery =
@@ -40,7 +42,7 @@ type blocker =
   | Unblocked
   | Blocked({
       target: string,
-      action: RouterTypes.Navigation.historyAction,
+      action: Types.Navigation.historyAction,
       proceed: unit => unit,
       cancel: unit => unit,
     });
@@ -49,18 +51,25 @@ type invalidation =
   | All
   | Prefix(RouterRuntime.destination);
 
-type activeWhen =
-  | Url
-  | Route
-  | Subtree;
+type route = {
+  location: Types.Navigation.location,
+  matches: list(Types.Navigation.matched),
+  status: Types.Navigation.status,
+  pending: option(Types.Navigation.location),
+  search: list((string, list(string))),
+  navigate,
+  updateSearch,
+  updateSearchWith,
+  updateHash,
+};
 
 type contextValue = {
-  committed: RouterTypes.Navigation.committed,
+  committed: Types.Navigation.committed,
   search: list((string, list(string))),
 };
 
 let parseSearch = search =>
-  switch (RouterQuery.parse(search)) {
+  switch (Query.parse(search)) {
   | Ok(values) => values
   | Error(_) => []
   };
@@ -68,6 +77,12 @@ let parseSearch = search =>
 let context: React.Context.t(option(contextValue)) =
   React.createContext(None);
 let provider = React.Context.provider(context);
+
+module ClientOptions = {
+  [@react.component]
+  let make =
+      (~onNavigationError as _: option(navigationError => unit)=?, ~children) => children;
+};
 
 module Provider = {
   [@react.component]
@@ -82,7 +97,6 @@ module Provider = {
         ~routes as _: array(string)=[||],
         ~interceptLinks as _=true,
         ~viewTransitions as _=false,
-        ~onNavigationError as _: option(navigationError => unit)=?,
         ~metadata as _,
         ~children,
       ) =>
@@ -105,10 +119,10 @@ let navigate: navigate =
     (~history as _=?, ~revalidate as _=?, ~resetScroll as _=?, _destination) =>
   unavailable();
 let updateSearch: updateSearch =
-    (~owned as _, ~values as _, ~history as _=?, ()) =>
+    (~owned as _, ~values as _, ~shallow as _=?, ~history as _=?, ()) =>
   unavailable();
 let updateSearchWith: updateSearchWith =
-    (~owned as _, ~history as _=?, _update) =>
+    (~owned as _, ~shallow as _=?, ~history as _=?, _update) =>
   unavailable();
 let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>
   unavailable();
@@ -119,19 +133,21 @@ let useContextValue = () =>
   | None => invalid_arg("router hooks require an ancestor Router.Provider")
   };
 
-let useNavigation = () => (navigate, RouterTypes.Navigation.Idle);
-let useCurrentRoute = () =>
-  switch (List.rev(useContextValue().committed.matches)) {
-  | [{ routeId, parameters }, ..._] => Some((routeId, parameters))
-  | [] => None
+let useRoute = () => {
+  let { committed, search } = useContextValue();
+  {
+    location: committed.location,
+    matches: committed.matches,
+    status: Types.Navigation.Idle,
+    pending: None,
+    search,
+    navigate,
+    updateSearch,
+    updateSearchWith,
+    updateHash,
   };
-let useSearch = () => (useContextValue().search, updateSearch);
-let useUpdateSearchWith = () => updateSearchWith;
-let useUpdateHash = () => updateHash;
-let useLocation = () => useContextValue().committed.location;
-let useMatches = () => useContextValue().committed.matches;
-let locationScope =
-    (~committed: RouterTypes.Navigation.committed, ~children, ()) =>
+};
+let locationScope = (~committed: Types.Navigation.committed, ~children, ()) =>
   provider(
     React.Context.makeProps(
       ~value=
@@ -146,54 +162,37 @@ let locationScope =
 
 let useInvalidate = ((), _invalidation) => ();
 
-let isCurrent = (~location: RouterTypes.Navigation.location, href) =>
-  RouterSearchKey.isCurrent(
+let sameUrl = (location: Types.Navigation.location, destination) =>
+  SearchKey.isCurrent(
     ~pathname=location.pathname,
     ~search=location.search,
-    href,
-  );
-
-let useIsCurrent = destination =>
-  isCurrent(~location=useLocation(), RouterRuntime.href(destination));
-
-let isActive = (~activeWhen, ~location: RouterTypes.Navigation.location, href) =>
-  switch (activeWhen) {
-  | Url => isCurrent(~location, href)
-  | Route =>
-    RouterSearchKey.isActive(~prefix=false, ~pathname=location.pathname, href)
-  | Subtree =>
-    RouterSearchKey.isActive(~prefix=true, ~pathname=location.pathname, href)
-  };
-
-let activeRule =
-  fun
-  | Url => ""
-  | Route => "route"
-  | Subtree => "subtree";
-
-let useIsActive = (~activeWhen=Route, destination) =>
-  isActive(
-    ~activeWhen,
-    ~location=useLocation(),
     RouterRuntime.href(destination),
   );
 
-let useIsPending = (~activeWhen as _=Route, _destination) => false;
+let samePath = (location: Types.Navigation.location, destination) =>
+  SearchKey.isActive(
+    ~prefix=false,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
+
+let underPath = (location: Types.Navigation.location, destination) =>
+  SearchKey.isActive(
+    ~prefix=true,
+    ~pathname=location.pathname,
+    RouterRuntime.href(destination),
+  );
+
 let useBlocker = _shouldBlock => Unblocked;
 
 let outlet = (~owner, ~children, ()) =>
-  RouterOutlet.make(
-    ~key=owner,
-    RouterOutlet.makeProps(~owner, ~children, ()),
-  );
+  Outlet.make(~key=owner, Outlet.makeProps(~owner, ~children, ()));
 
 let suspense = (~fallback, ~children, ()) =>
   <React.Suspense fallback> children </React.Suspense>;
 
 let errorBoundary = (~fallback, ~children, ()) =>
-  RouterErrorBoundary.make(
-    RouterErrorBoundary.makeProps(~fallback, ~children, ()),
-  );
+  ErrorBoundary.make(ErrorBoundary.makeProps(~fallback, ~children, ()));
 
 module Link = {
   type attributes = {
@@ -235,8 +234,7 @@ module Link = {
         ~className=?,
         ~target=?,
         ~download=?,
-        ~ariaCurrent=?,
-        ~activeWhen=Url,
+        ~isActive=false,
         ~id=?,
         ~title=?,
         ~rel=?,
@@ -268,25 +266,7 @@ module Link = {
       | RouterRuntime.PrefetchLevel.Intent => None
       | level => Some(RouterRuntime.PrefetchLevel.toString(level))
       };
-    let routerContext = React.useContext(context);
-    let dataRouterLink =
-      switch (ariaCurrent, routerContext) {
-      | (None, Some(_)) => Some(activeRule(activeWhen))
-      | (Some(_), _)
-      | (None, None) => None
-      };
-    let ariaCurrent =
-      switch (ariaCurrent) {
-      | Some(_) => ariaCurrent
-      | None =>
-        switch (routerContext) {
-        | Some({ committed, _ })
-            when isActive(~activeWhen, ~location=committed.location, href) =>
-          Some("page")
-        | Some(_)
-        | None => None
-        }
-      };
+    let ariaCurrent = isActive ? Some("page") : None;
     let link =
       <a
         href
@@ -299,13 +279,12 @@ module Link = {
         ?rel
         ?ariaLabel
         ?style
-        ?dataRouterPrefetch
-        ?dataRouterLink>
+        ?dataRouterPrefetch>
         children
       </a>;
     switch (
       List.filter(
-        ((name, _)) => RouterTypes.validAttributeName(name),
+        ((name, _)) => Types.validAttributeName(name),
         attributes.data @ data,
       )
     ) {
