@@ -372,6 +372,41 @@ expect(
   == Generated.Navigation.HashOnly,
 );
 
+let stateWithoutContentIdentity: History.state =
+  Obj.magic({
+    "key": "target",
+    "revision": "content-2",
+    "position": 1,
+  });
+expect(
+  "history state without a content identity is a content navigation",
+  History.contentIdentity(stateWithoutContentIdentity) == None
+  && Location.historyPopKind(
+       ~committed,
+       ~currentIdentity="content-2",
+       ~historyState=Some(stateWithoutContentIdentity),
+       searchTarget,
+     )
+  == Generated.Navigation.Content,
+);
+expect(
+  "a pop to the same content identity was not shallow",
+  Location.historyPopKind(
+    ~committed,
+    ~currentIdentity="content-2",
+    ~historyState=
+      Some(
+        History.makeState(
+          ~key="target",
+          ~contentIdentity="content-2",
+          ~position=1,
+        ),
+      ),
+    searchTarget,
+  )
+  == Generated.Navigation.SearchOnly,
+);
+
 let navigationState = Generated.Navigation.make(committed);
 let (firstState, firstRequest) =
   Generated.Navigation.start(

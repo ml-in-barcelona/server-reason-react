@@ -88,6 +88,31 @@ let popKind = (~search, kind) =>
   | kind => kind
   };
 
+let historyPopKind =
+    (
+      ~committed: Types.Navigation.committed,
+      ~currentIdentity,
+      ~historyState,
+      target: Types.Navigation.location,
+    ) =>
+  popKind(~search=target.search) @@
+  (
+    switch (historyState) {
+    | None
+        when
+          String.equal(target.pathname, committed.location.pathname)
+          && String.equal(target.search, committed.location.search) => Types.Navigation.HashOnly
+    | Some(_)
+    | None =>
+      Types.Navigation.classifyPopByContentIdentity(
+        committed,
+        ~target,
+        ~currentIdentity,
+        ~targetIdentity=Option.bind(historyState, History.contentIdentity),
+      )
+    }
+  );
+
 type outcome =
   | Ignore
   | DocumentLoad(string)

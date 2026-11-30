@@ -664,8 +664,11 @@ module Provider = {
           | None => None
           };
         let nextContentIdentity =
-          switch (action, currentHistoryState) {
-          | (Navigation.Pop, Some(state)) => state.contentIdentity
+          switch (
+            action,
+            Option.bind(currentHistoryState, History.contentIdentity),
+          ) {
+          | (Navigation.Pop, Some(identity)) => identity
           | (Navigation.Pop, None)
           | (Navigation.Push, _)
           | (Navigation.Replace, _) =>
@@ -1472,15 +1475,14 @@ module Provider = {
           updateModel(next);
           Navigation.committed(navigationState);
         };
-      switch (previousEntry) {
-      | Some(state) when String.equal(browserHash, "") =>
+      switch (
+        previousEntry,
+        Option.bind(previousEntry, History.contentIdentity),
+      ) {
+      | (Some(state), Some(contentIdentity))
+          when String.equal(browserHash, "") =>
         switch (
-          Scroll.find(
-            Scroll.entryId(
-              ~contentIdentity=state.contentIdentity,
-              ~key=state.key,
-            ),
-          )
+          Scroll.find(Scroll.entryId(~contentIdentity, ~key=state.key))
         ) {
         | Some(saved) =>
           Scroll.restoreContainers(saved);
@@ -1488,8 +1490,7 @@ module Provider = {
           DOM.Window.scrollTo(x, y, window);
         | None => ()
         }
-      | Some(_)
-      | None => ()
+      | _ => ()
       };
       mutateHistory(
         ~action=Navigation.Replace,
@@ -1596,28 +1597,12 @@ module Provider = {
             | None => current.location.key
             };
           let target = locationFromUrl(~key, currentUrl());
-          let targetIdentity =
-            switch (historyState) {
-            | Some(state) => Some(state.contentIdentity)
-            | None => None
-            };
           let kind =
-            Location.popKind(~search=target.search) @@
-            (
-              switch (historyState) {
-              | None
-                  when
-                    String.equal(target.pathname, current.location.pathname)
-                    && String.equal(target.search, current.location.search) => Navigation.HashOnly
-              | Some(_)
-              | None =>
-                Navigation.classifyPopByContentIdentity(
-                  current,
-                  ~target,
-                  ~currentIdentity=contentIdentity.current,
-                  ~targetIdentity,
-                )
-              }
+            Location.historyPopKind(
+              ~committed=current,
+              ~currentIdentity=contentIdentity.current,
+              ~historyState,
+              target,
             );
           Blocker.pop(
             blockers,
