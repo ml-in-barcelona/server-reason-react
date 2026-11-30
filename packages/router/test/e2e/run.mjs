@@ -63,9 +63,9 @@ async function startServer() {
   child.stdout.on("data", (chunk) => (log += chunk));
   child.stderr.on("data", (chunk) => (log += chunk));
   const origin = `http://127.0.0.1:${port}`;
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 100 && child.exitCode === null; attempt++) {
     try {
-      await fetch(`${origin}/demo/router`);
+      await fetch(`${origin}/demo/router`, { signal: AbortSignal.timeout(5_000) });
       return { origin, stop: () => child.kill(), log: () => log };
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -73,6 +73,14 @@ async function startServer() {
   }
   child.kill();
   throw new Error(`the demo server did not start:\n${log}`);
+}
+
+function within(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function watch(page) {
@@ -145,6 +153,15 @@ function prefetchOf(page, path, level) {
     (response) =>
       new URL(response.url()).pathname === path && response.request().headers()["router-prefetch"] === level,
   );
+}
+
+function prefetchEnded(page, path, level) {
+  const matches = (request) =>
+    new URL(request.url()).pathname === path && request.headers()["router-prefetch"] === level;
+  return Promise.race([
+    page.waitForEvent("requestfinished", { predicate: matches, timeout: 30_000 }),
+    page.waitForEvent("requestfailed", { predicate: matches, timeout: 30_000 }),
+  ]);
 }
 
 const clickWithoutHover = (page, selector) => page.$eval(selector, (element) => element.click());
@@ -544,9 +561,9 @@ check("hover prefetches once and the click uses the cache", async ({ page, net, 
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, ".link-long");
   const mark = net.mark();
-  const prefetched = prefetchOf(page, "/demo/router/e2e/long", "intent");
+  const prefetched = prefetchEnded(page, "/demo/router/e2e/long", "intent");
   await page.hover(".link-long");
-  await (await prefetched).finished();
+  await prefetched;
   await page.mouse.move(0, 0);
   await page.hover(".link-long");
   await absenceWindow(page);
@@ -863,9 +880,9 @@ check("error pages are not cached", async ({ page, net, origin }) => {
   });
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, "#plain-missing-note");
-  const prefetched = prefetchOf(page, "/demo/router/999", "intent");
+  const prefetched = prefetchEnded(page, "/demo/router/999", "intent");
   await page.hover("#plain-missing-note");
-  await (await prefetched).finished();
+  await prefetched;
   const click = net.mark();
   await page.click("#plain-missing-note");
   await page.waitForFunction(() => document.querySelector("main")?.innerText.includes("No route matches this location") || document.querySelector("main")?.innerText.includes("could not be loaded"));
@@ -1367,6 +1384,7 @@ check("a search update on the old page during a pending page stays on the old pa
   }),
 );
 
+const checkTimeout = 300_000;
 const server = await startServer();
 const browser = await chromium.launch({ executablePath: await chromiumPath() });
 let failures = 0;
@@ -1375,11 +1393,19 @@ try {
   for (const { name, run } of checks) {
     if (only && !name.includes(only)) continue;
     ran++;
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    const page = await context.newPage();
-    const net = watch(page);
+    let context;
+    let net = { console: [], failed: [] };
     try {
-      const detail = await run({ page, net, origin: server.origin, browser });
+      const detail = await within(
+        (async () => {
+          context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+          const page = await context.newPage();
+          net = watch(page);
+          return run({ page, net, origin: server.origin, browser });
+        })(),
+        checkTimeout,
+        `the check did not finish within ${checkTimeout / 1000} s`,
+      );
       console.log(`PASS ${name}: ${detail}`);
     } catch (error) {
       failures++;
@@ -1390,7 +1416,9 @@ try {
       if (net.console.length) console.log(`  console: ${JSON.stringify(net.console)}`);
       if (net.failed.length) console.log(`  failed responses: ${JSON.stringify(net.failed)}`);
     }
-    await context.close();
+    await within(context?.close(), 30_000, "the browser context did not close within 30 s").catch((error) =>
+      console.log(`  ${error.message}`),
+    );
   }
 } finally {
   await browser.close();
