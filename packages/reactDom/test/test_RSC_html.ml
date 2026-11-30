@@ -683,7 +683,9 @@ let writer_subtree_with_client_component () =
   let app =
     React.Writer
       {
-        emit = (fun _ -> raise (Invalid_argument "emit must not be used when the subtree has a client component"));
+        emit =
+          (fun _ ~separators:_ ~render_child:_ ->
+            raise (Invalid_argument "emit must not be used when the subtree has a client component"));
         original = (fun () -> original);
       }
   in

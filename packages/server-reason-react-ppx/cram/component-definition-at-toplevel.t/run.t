@@ -81,7 +81,7 @@
                   React.Writer
                     {
                       emit =
-                        (fun __buf ~separators:__separators ->
+                        (fun __buf ~separators:_ ~render_child:__render_child ->
                           Buffer.add_string __buf "<div";
                           Buffer.add_char __buf ' ';
                           Buffer.add_string __buf "class";
@@ -91,9 +91,7 @@
                           Buffer.add_char __buf '"';
                           Buffer.add_string __buf ">";
                           (let (_ : bool) =
-                             ReactDOM.write_element_to_buffer_internal __buf
-                               ~separators:__separators ~prev_text:false
-                               __jsx_value__002_
+                             __render_child ~prev_text:false __jsx_value__002_
                            in
                            ());
                           Buffer.add_string __buf "</div>";

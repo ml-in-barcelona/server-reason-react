@@ -475,6 +475,7 @@ let emit_parts_emit_fn ~loc parts =
     | Ct_unknown -> Some [%expr if !__prev_text && __separators then Buffer.add_string __buf "<!-- -->"]
   in
   let uses_separators = ref false in
+  let uses_render_child = ref false in
   let writes =
     let rec loop state = function
       | [] -> []
@@ -498,26 +499,19 @@ let emit_parts_emit_fn ~loc parts =
                 Some [%expr ReactDOM.write_int_to_buffer __buf [%e e]]
             | Dynamic_element e ->
                 let loc = e.pexp_loc in
-                uses_separators := true;
                 let prev_text_arg =
                   match state with
                   | Ct_text -> [%expr true]
                   | Ct_markup -> [%expr false]
                   | Ct_unknown -> [%expr !__prev_text]
                 in
+                uses_render_child := true;
                 if prev_text_ref_needed then
-                  Some
-                    [%expr
-                      __prev_text :=
-                        ReactDOM.write_element_to_buffer_internal __buf ~separators:__separators
-                          ~prev_text:[%e prev_text_arg] [%e e]]
+                  Some [%expr __prev_text := __render_child ~prev_text:[%e prev_text_arg] [%e e]]
                 else
                   Some
                     [%expr
-                      let (_ : bool) =
-                        ReactDOM.write_element_to_buffer_internal __buf ~separators:__separators
-                          ~prev_text:[%e prev_text_arg] [%e e]
-                      in
+                      let (_ : bool) = __render_child ~prev_text:[%e prev_text_arg] [%e e] in
                       ()]
             | Dynamic_attr_slot { info; expr; is_optional } -> Some (write_attr_slot ~info ~expr ~is_optional)
           in
@@ -539,8 +533,10 @@ let emit_parts_emit_fn ~loc parts =
         [%e body]]
     else body
   in
-  if !uses_separators then [%expr fun __buf ~separators:__separators -> [%e body]]
-  else [%expr fun __buf ~separators:_ -> [%e body]]
+  let bind_if used name = if used then pvar ~loc name else ppat_any ~loc in
+  let separators = bind_if !uses_separators "__separators" in
+  let render_child = bind_if !uses_render_child "__render_child" in
+  [%expr fun __buf ~separators:[%p separators] ~render_child:[%p render_child] -> [%e body]]
 
 let reject_repeated_props ~tag_name args =
   let seen = Hashtbl.create 8 in

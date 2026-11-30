@@ -10,9 +10,9 @@ let writer_with_async_suspense_in_stream () =
     React.Writer
       {
         emit =
-          (fun buf ~separators ->
+          (fun buf ~separators:_ ~render_child ->
             Buffer.add_string buf "<div>";
-            let (_ : bool) = ReactDOM.write_element_to_buffer_internal buf ~separators ~prev_text:false (child ()) in
+            let (_ : bool) = render_child ~prev_text:false (child ()) in
             Buffer.add_string buf "</div>");
         original = (fun () -> React.createElement "div" [] [ child () ]);
       }
@@ -27,6 +27,112 @@ let writer_with_async_suspense_in_stream () =
        f=a.parentNode,c=a.nextSibling,e=0;do{if(c&&8===c.nodeType){var d=c.data;if(\"/$\"===d)if(0===e)break;else \
        e--;else\"$\"!==d&&\"$?\"!==d&&\"$!\"!==d||e++}d=c.nextSibling;f.removeChild(c);c=d}while(c);for(;b.firstChild;)f.insertBefore(b.firstChild,c);a.data=\"$\";a._reactRetry&&a._reactRetry()}}$RC('B:0','S:0')</script>";
     ]
+
+module Reads = struct
+  let make ~promise ~renders () =
+    incr renders;
+    span ~children:[ React.string (React.Experimental.usePromise promise) ] () [@JSX]
+  [@@react.component]
+end
+
+module Counted = struct
+  let make ~renders () =
+    incr renders;
+    span ~children:[ React.string "Before" ] () [@JSX]
+  [@@react.component]
+end
+
+module Throws = struct
+  let make () = raise (Failure "boom") [@@react.component]
+end
+
+let assert_writer element =
+  match element with React.Writer _ -> () | _ -> Alcotest.fail "the PPX should compile this element to a Writer"
+
+let jsx_writer_with_suspending_child_in_stream () =
+  let promise = Lwt.map (fun () -> "Done") (Lwt.pause ()) in
+  let renders = ref 0 in
+  let app =
+    (div
+       ~children:
+         [
+           (React.Suspense.createElement ~fallback:(React.string "Loading")
+              ~children:[ (Reads.createElement ~promise ~renders () [@JSX]) ]
+              () [@JSX]);
+         ]
+       () [@JSX])
+  in
+  assert_writer app;
+  let%lwt stream, _abort = ReactDOM.renderToStream app in
+  let%lwt () =
+    assert_chunks stream
+      [
+        "<div><!--$?--><template id=\"B:0\"></template>Loading<!--/$--></div>";
+        "<div hidden id=\"S:0\"><span>Done</span></div>";
+        "<script>$RC('B:0','S:0')</script>";
+      ]
+  in
+  Alcotest.(check int) "suspending child renders on suspend and on resume" 2 !renders;
+  Lwt.return ()
+
+let jsx_writer_renders_siblings_before_suspense_once () =
+  let promise = Lwt.map (fun () -> "Done") (Lwt.pause ()) in
+  let reads_renders = ref 0 in
+  let sibling_renders = ref 0 in
+  let app =
+    (div
+       ~children:
+         [
+           (Counted.createElement ~renders:sibling_renders () [@JSX]);
+           (React.Suspense.createElement ~fallback:(React.string "Loading")
+              ~children:[ (Reads.createElement ~promise ~renders:reads_renders () [@JSX]) ]
+              () [@JSX]);
+         ]
+       () [@JSX])
+  in
+  assert_writer app;
+  let%lwt stream, _abort = ReactDOM.renderToStream app in
+  let%lwt () =
+    assert_chunks stream
+      [
+        "<div><span>Before</span><!--$?--><template id=\"B:0\"></template>Loading<!--/$--></div>";
+        "<div hidden id=\"S:0\"><span>Done</span></div>";
+        "<script>$RC('B:0','S:0')</script>";
+      ]
+  in
+  Alcotest.(check int) "sibling before the boundary renders once" 1 !sibling_renders;
+  Alcotest.(check int) "suspending child renders on suspend and on resume" 2 !reads_renders;
+  Lwt.return ()
+
+let jsx_writer_with_throwing_child_in_stream () =
+  let app =
+    (div
+       ~children:
+         [
+           (React.Suspense.createElement ~fallback:(React.string "Loading")
+              ~children:[ (Throws.createElement () [@JSX]) ]
+              () [@JSX]);
+         ]
+       () [@JSX])
+  in
+  assert_writer app;
+  let%lwt stream, _abort = ReactDOM.renderToStream ~env:`Prod app in
+  assert_chunks stream [ "<div><!--$!--><template></template>Loading<!--/$--></div>" ]
+
+let jsx_writer_with_text_around_suspense_in_stream () =
+  let app =
+    (div
+       ~children:
+         [
+           React.string "a";
+           (React.Suspense.createElement ~fallback:(React.string "Loading") ~children:[ React.string "b" ] () [@JSX]);
+           React.string "c";
+         ]
+       () [@JSX])
+  in
+  assert_writer app;
+  let%lwt stream, _abort = ReactDOM.renderToStream app in
+  assert_chunks stream [ "<div>a<!--$-->b<!--/$-->c</div>" ]
 
 let late_failing_app () =
   mk_suspense ~fallback:(React.string "Loading")
@@ -80,6 +186,10 @@ let suspense_rejects_after_flush_in_prod () =
 let tests =
   [
     test "writer_with_async_suspense_in_stream" writer_with_async_suspense_in_stream;
+    test "jsx_writer_with_suspending_child_in_stream" jsx_writer_with_suspending_child_in_stream;
+    test "jsx_writer_renders_siblings_before_suspense_once" jsx_writer_renders_siblings_before_suspense_once;
+    test "jsx_writer_with_throwing_child_in_stream" jsx_writer_with_throwing_child_in_stream;
+    test "jsx_writer_with_text_around_suspense_in_stream" jsx_writer_with_text_around_suspense_in_stream;
     test "suspense_with_promise_that_rejects_after_flush" suspense_with_promise_that_rejects_after_flush;
     test "suspense_rejects_after_flush_in_prod" suspense_rejects_after_flush_in_prod;
   ]

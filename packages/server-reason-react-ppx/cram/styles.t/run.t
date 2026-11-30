@@ -5,7 +5,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -37,7 +37,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             (match (__jsx_value__003_ : string option) with
             | None -> ()
@@ -78,7 +78,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -112,7 +112,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -149,7 +149,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -187,7 +187,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -230,7 +230,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             (match (__jsx_value__013_ : string option) with
             | None -> ()
@@ -273,7 +273,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -318,7 +318,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -356,7 +356,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";
@@ -392,7 +392,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             (match (__jsx_value__021_ : string option) with
             | None -> ()

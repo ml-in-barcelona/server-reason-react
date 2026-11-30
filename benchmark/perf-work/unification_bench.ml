@@ -17,7 +17,10 @@ let make_static () : React.element = React.Static { prerendered = "<div>foo</div
 
 let make_writer () : React.element =
   React.Writer
-    { emit = (fun b ~separators:_ -> Buffer.add_string b "<div>foo</div>"); original = (fun () -> React.Empty) }
+    {
+      emit = (fun b ~separators:_ ~render_child:_ -> Buffer.add_string b "<div>foo</div>");
+      original = (fun () -> React.Empty);
+    }
 
 let write_many_into_buf make =
   let buf = Buffer.create 65536 in
