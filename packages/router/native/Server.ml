@@ -275,7 +275,7 @@ let form_failure_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity
       | Redirect destination | PermanentRedirect destination -> (
           match redirectLocation destination with Some location -> see_other location | None -> unsafe_redirect_reply)
       | outcome -> reply server ~target ?pageCacheCapacity ~document ~kind:Document outcome)
-    (Server.run server ~diagnosticId ?revision ~actionError ~context
+    (Server.run server ~diagnosticId ?revision ~actionError ~context:(Lazy.force context)
        { request with kind = Document; navigation = None })
 
 let form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context
@@ -296,8 +296,9 @@ let form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity 
 let formActionReply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context (request : request)
     action =
   requestScope (fun () ->
-      form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context request.engine
-        action)
+      form_action_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document
+        ~context:(lazy (context ()))
+        request.engine action)
 
 let header headers name =
   List.find_map
@@ -489,6 +490,7 @@ let serveFormAction server ~diagnosticId ?revision ~target ?pageCacheCapacity ~d
     ?bootstrapModules ?nonce ~context (request : request) action =
   let request = request.engine in
   requestScope @@ fun () ->
+  let context = lazy (context ()) in
   render_with_signals ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~diagnosticId
     ~rerun:(form_failure_reply server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ~context request)
     ~redirect:(fun ~permanent:_ destination ->

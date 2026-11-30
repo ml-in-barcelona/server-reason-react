@@ -307,7 +307,8 @@ let form_handler ~server ~context ~lookup ~diagnosticId ~revision ~ssr ~bootstra
                   Router.Server.serveFormAction server ~diagnosticId ~revision ~target:(Dream.target request)
                     ?pageCacheCapacity ~document ~env:`Dev ~timeout:stream_timeout
                     ~skipRoot:(not (ssr request))
-                    ~bootstrapModules ~context:(context request)
+                    ~bootstrapModules
+                    ~context:(fun () -> context request)
                     (Router.Server.parseRequest ~target:(Dream.target request) ~headers:(Dream.all_headers request))
                     action
                 in

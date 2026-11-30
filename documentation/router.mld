@@ -1145,9 +1145,10 @@ module BillingLoader = {
 ]}
 
 The adapter passes the context to every [Router.Server] entry point.
-[Router.Server.serve] and [Router.Server.handle] take a function, which they
-call once, inside the request cache and only when the router runs;
-[Router.Server.run], [formActionReply] and [serveFormAction] take the value.
+[Router.Server.serve], [handle], [formActionReply] and [serveFormAction] take
+a function, which they call once, inside the request cache and only when the
+router runs: after a form post without JavaScript, only when the function
+failed and the page renders again. [Router.Server.run] takes the value.
 [DreamRouter.routes ~context] takes a function from the Dream request.
 Without [~context] on [Router.make], pass [~context=()] or
 [~context=() => ()], and [DreamRouter.routes(~context=_ => (), ...)].
@@ -1201,8 +1202,8 @@ loaders, [~metadata], [~headers] and server components share it;
 [DreamRouter.routes] uses them. [Router.Server.handle] and
 [Router.Server.formActionReply] open a cache for loaders, [~metadata] and
 [~headers] only: the server components that [Router.Server.response] streams
-afterwards run outside it. A server function runs
-outside every cache.
+afterwards run outside it. [DreamRouter.streamFunctionResponse] opens a cache
+for each server function call.
 
 The router does not memoise loaders. A request runs each loader of the
 matched branch once, and the generated code has no safe key for a loader's

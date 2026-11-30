@@ -8,9 +8,10 @@
 val request : unit -> Dream.request option
 (** The request being handled. [routes], [createFromRequest] and [streamFunctionResponse] hold it for the whole
     response, including streaming, so route loaders, [~metadata], [~headers], server components and server functions
-    read their own request after any [Lwt] wait, also when requests run concurrently. [None] outside a request. [routes]
-    and [createFromRequest] also open {!Router.Server.requestScope} around the response; a server function runs outside
-    it. *)
+    read their own request after any [Lwt] wait, also when requests run concurrently. [None] outside a request. They
+    also open {!Router.Server.requestScope} around the response, so a server function shares [Request] cache entries for
+    one call. A [Process] cache entry still sees the request that started it, and shares what it read with later
+    requests: do not read the request there. *)
 
 val get_header : string -> string option
 (** Read a request header from the ambient request.
