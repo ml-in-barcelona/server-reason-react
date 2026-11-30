@@ -1,5 +1,6 @@
 (test
  (name test_dream_router)
+ (modules test_dream_router)
  (package server-reason-react)
  (build_if %{lib-available:dream})
  (libraries
@@ -13,3 +14,21 @@
   server-reason-react.reactDom
   server-reason-react.runtime
   server-reason-react.router-native))
+
+(executable
+ (name test_process_cache_leak)
+ (modules test_process_cache_leak)
+ (optional)
+ (libraries
+  alcotest
+  dream
+  lwt
+  lwt.unix
+  server-reason-react.dream
+  server-reason-react.react
+  server-reason-react.reactDom))
+
+(rule
+ (alias known-leaks)
+ (action
+  (run %{exe:test_process_cache_leak.exe})))
