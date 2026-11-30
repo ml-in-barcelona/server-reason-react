@@ -103,10 +103,10 @@ let renderDestination =
   let parameter = name => List.assoc_opt(name, parameters);
   let path =
     switch (
-      RouterPattern.render(
+      Pattern.render(
         pattern,
         ~parameter,
-        ~encodeStatic=RouterPattern.encodeStaticSegment,
+        ~encodeStatic=Pattern.encodeStaticSegment,
         ~encodeParameter,
       )
     ) {

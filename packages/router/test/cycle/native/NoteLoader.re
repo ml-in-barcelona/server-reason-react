@@ -9,14 +9,14 @@ let reset = () => {
 
 let load =
     (~workspaceId as _, ~id, ~search as _, ~workspace, ())
-    : Lwt.t(RouterRuntime.Loader.result(int, string)) => {
+    : Lwt.t(Router.Loader.result(int, string)) => {
   if (shouldFail^) {
     raise(Failure("private loader failure"));
   };
   WorkspaceLoader.record("note:" ++ workspace);
   if (shouldNotFound^) {
-    Lwt.return(RouterRuntime.Loader.NotFound);
+    Lwt.return(Router.Loader.NotFound);
   } else {
-    Lwt.return(RouterRuntime.Loader.Data(id));
+    Lwt.return(Router.Loader.Data(id));
   };
 };

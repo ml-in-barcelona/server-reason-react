@@ -1,9 +1,9 @@
-let pattern = RouterEngine.pattern("/s/:v<string>");
+let pattern = Generated.pattern("/s/:v<string>");
 
 let encodeSegment = value => {
   let href =
     RouterRuntime.href(
-      RouterEngine.destinationFromPattern(
+      Generated.destinationFromPattern(
         ~pattern,
         ~parameters=[("v", value)],
         ~search=[],
@@ -13,14 +13,14 @@ let encodeSegment = value => {
 };
 
 let platform: UrlCases.platform = {
-  text: RouterSearch.utf8Text,
-  encodeSearch: RouterEngine.encodeSearch,
-  parseSearch: search => Result.to_option(RouterSearch.parse(search)),
+  text: Search.utf8Text,
+  encodeSearch: Generated.encodeSearch,
+  parseSearch: search => Result.to_option(Search.parse(search)),
   encodeSegment,
   decodeSegment: segment =>
-    RouterUrl.decodeSegment(segment)
+    Url.decodeSegment(segment)
     |> Result.to_option
-    |> Option.map(RouterSearch.utf8Text),
+    |> Option.map(Search.utf8Text),
 };
 
 UrlCases.run(platform, print_endline);

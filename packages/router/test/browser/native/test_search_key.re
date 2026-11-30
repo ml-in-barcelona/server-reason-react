@@ -1,4 +1,4 @@
-switch (SearchKeyCases.failures(RouterSearchKey.isCurrent)) {
+switch (SearchKeyCases.failures(SearchKey.isCurrent)) {
 | [] => ()
 | names =>
   failwith(
@@ -7,7 +7,7 @@ switch (SearchKeyCases.failures(RouterSearchKey.isCurrent)) {
   )
 };
 
-switch (SearchKeyCases.activeFailures(RouterSearchKey.isActive)) {
+switch (SearchKeyCases.activeFailures(SearchKey.isActive)) {
 | [] => ()
 | names =>
   failwith("native isActive answers differ: " ++ String.concat(", ", names))

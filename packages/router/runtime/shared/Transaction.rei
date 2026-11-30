@@ -9,8 +9,8 @@ type response('payload) = {
   baseRevision: string,
   canonicalUrl: string,
   targetRevision: string,
-  matches: list(RouterTypes.Navigation.matched),
-  layouts: list(RouterTypes.Navigation.layout),
+  matches: list(Types.Navigation.matched),
+  layouts: list(Types.Navigation.layout),
   content: content('payload),
 };
 
@@ -24,12 +24,12 @@ type render('payload) =
     });
 
 type prepared('payload) = {
-  navigationState: RouterTypes.Navigation.state,
-  committed: RouterTypes.Navigation.committed,
+  navigationState: Types.Navigation.state,
+  committed: Types.Navigation.committed,
   key: string,
   url: string,
   render: render('payload),
-  restore: (RouterTypes.Navigation.historyAction, string, string),
+  restore: (Types.Navigation.historyAction, string, string),
 };
 
 type error =
@@ -38,15 +38,14 @@ type error =
 
 let prepare:
   (
-    ~action: RouterTypes.Navigation.historyAction,
+    ~action: Types.Navigation.historyAction,
     ~requestId: int,
     ~validatedRequestId: int,
-    ~currentState: RouterTypes.Navigation.state,
-    ~currentCommitted: RouterTypes.Navigation.committed,
+    ~currentState: Types.Navigation.state,
+    ~currentCommitted: Types.Navigation.committed,
     ~targetHash: string,
     ~historyKey: option(string),
-    ~locationFromUrl:
-      (~key: string, string) => RouterTypes.Navigation.location,
+    ~locationFromUrl: (~key: string, string) => Types.Navigation.location,
     response('payload)
   ) =>
   result(prepared('payload), error);

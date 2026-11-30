@@ -1,5 +1,5 @@
 let committed search =
-  RouterRuntime.Navigation.
+  Router.Navigation.
     {
       location = { pathname = "/"; search; hash = ""; key = "r1" };
       matches = [ { routeId = "/"; parameters = [] } ];
@@ -13,7 +13,7 @@ let capture () =
     React.Upper_case_component
       ( "Capture",
         fun () ->
-          values := Some (fst (RouterReact.useSearch ()));
+          values := Some (Router.React.useRoute ()).search;
           React.null )
   in
   (values, element)
@@ -22,8 +22,8 @@ let render_search search =
   let values, element = capture () in
   let _ =
     ReactDOM.renderToString
-      (RouterReact.Provider.make
-         (RouterReact.Provider.makeProps ~initial:(committed search) ~registryFingerprint:"f" ~basePath:"/"
+      (Router.React.Provider.make
+         (Router.React.Provider.makeProps ~initial:(committed search) ~registryFingerprint:"f" ~basePath:"/"
             ~metadata:React.null ~children:element ()))
   in
   match !values with Some values -> values | None -> Alcotest.fail "component did not render"
@@ -47,17 +47,29 @@ let requires_provider () =
       ignore (ReactDOM.renderToString element))
 
 let link path =
-  RouterReact.Link.make
-    (RouterReact.Link.makeProps ~destination:(RouterRuntime.destination ~path) ~children:(React.string "go") ())
+  Router.React.Link.make
+    (Router.React.Link.makeProps ~destination:(Router.destination ~path) ~children:(React.string "go") ())
+
+let routed path =
+  React.Upper_case_component
+    ( "Routed",
+      fun () ->
+        let { Router.React.location; _ } = Router.React.useRoute () in
+        let destination = Router.destination ~path in
+        Router.React.Link.make
+          (Router.React.Link.makeProps ~destination
+             ~isActive:(Router.React.sameUrl location destination)
+             ~children:(React.string "go") ()) )
 
 let at_location pathname search children =
   let initial =
-    RouterRuntime.Navigation.
+    Router.Navigation.
       { location = { pathname; search; hash = ""; key = "r1" }; matches = []; layouts = []; revision = "r1" }
   in
   ReactDOM.renderToStaticMarkup
-    (RouterReact.Provider.make
-       (RouterReact.Provider.makeProps ~initial ~registryFingerprint:"f" ~basePath:"/" ~metadata:React.null ~children ()))
+    (Router.React.Provider.make
+       (Router.React.Provider.makeProps ~initial ~registryFingerprint:"f" ~basePath:"/" ~metadata:React.null ~children
+          ()))
 
 let contains ~needle value =
   let limit = String.length value - String.length needle in
@@ -66,12 +78,16 @@ let contains ~needle value =
   in
   loop 0
 
-let link_marks_current_page () =
-  let current = at_location "/notes" "?b=2&a=1" (link "/notes?a=1&b=2#top") in
+let link_is_not_marked_by_the_router () =
+  let html = at_location "/notes" "" (link "/notes") in
+  Alcotest.(check bool) html false (contains ~needle:"aria-current" html)
+
+let link_marks_the_page_from_use_route () =
+  let current = at_location "/notes" "?b=2&a=1" (routed "/notes?a=1&b=2#top") in
   Alcotest.(check bool) current true (contains ~needle:{|aria-current="page"|} current);
   List.iter
     (fun (pathname, search) ->
-      let other = at_location pathname search (link "/notes?a=1&b=2") in
+      let other = at_location pathname search (routed "/notes?a=1&b=2") in
       Alcotest.(check bool) other false (contains ~needle:"aria-current" other))
     [ ("/notes/1", "?a=1&b=2"); ("/notes", "?a=1"); ("/", "") ]
 
@@ -82,7 +98,7 @@ let link_without_provider () =
 let () =
   Alcotest.run "router react"
     [
-      ( "useSearch",
+      ( "useRoute search",
         [
           Alcotest.test_case "matches client parsing" `Quick matches_client_parsing;
           Alcotest.test_case "empty search" `Quick empty_search;
@@ -91,7 +107,8 @@ let () =
         ] );
       ( "Link",
         [
-          Alcotest.test_case "marks the current page" `Quick link_marks_current_page;
+          Alcotest.test_case "is not marked by the router" `Quick link_is_not_marked_by_the_router;
+          Alcotest.test_case "marks the page from useRoute" `Quick link_marks_the_page_from_use_route;
           Alcotest.test_case "works without a provider" `Quick link_without_provider;
         ] );
     ]

@@ -1,5 +1,5 @@
 type pattern =
-  | Pattern(RouterPattern.t);
+  | Pattern(Pattern.t);
 
 let wellFormed: string => string = [%mel.raw
   {|function (value) {
@@ -25,7 +25,7 @@ let encode = value => Js.Global.encodeURIComponent(wellFormed(value));
 let encodeSegment = encode;
 
 let pattern = path =>
-  switch (RouterPattern.parseTemplate(path)) {
+  switch (Pattern.parseTemplate(path)) {
   | Ok(pattern) => Pattern(pattern)
   | Error(_) => invalid_arg("invalid generated route pattern " ++ path)
   };
@@ -72,7 +72,7 @@ let encodeSearch = search =>
 
 let destinationFromPattern = (~pattern, ~parameters, ~search) => {
   let Pattern(pattern) = pattern;
-  RouterTypes.renderDestination(
+  Types.renderDestination(
     ~pattern,
     ~parameters,
     ~search,
@@ -81,4 +81,4 @@ let destinationFromPattern = (~pattern, ~parameters, ~search) => {
   );
 };
 
-let withHash = RouterTypes.destinationWithHash(~encode);
+let withHash = Types.destinationWithHash(~encode);

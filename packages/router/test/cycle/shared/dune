@@ -1,10 +1,10 @@
 (rule
- (targets Router.re RouterRegistry.re)
+ (targets Routes.re RoutesRegistry.re)
  (deps RouterDefinition.re)
  (action
   (progn
    (with-stdout-to
-    Router.re
+    Routes.re
     (pipe-outputs
      (run %{bin:refmt} --parse re --print ml %{dep:RouterDefinition.re})
      (run
@@ -15,7 +15,7 @@
       %{dep:RouterDefinition.re})
      (run %{bin:refmt} --parse ml --print re)))
    (with-stdout-to
-    RouterRegistry.re
+    RoutesRegistry.re
     (pipe-outputs
      (run %{bin:refmt} --parse re --print ml %{dep:RouterDefinition.re})
      (run

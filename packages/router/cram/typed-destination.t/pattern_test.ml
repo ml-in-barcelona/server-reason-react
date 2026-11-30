@@ -35,7 +35,7 @@ let () =
     ]
   in
   List.iter
-    (fun path -> match RouterPattern.parse path with Ok _ -> () | Error _ -> failwith ("rejected " ^ path))
+    (fun path -> match Pattern.parse path with Ok _ -> () | Error _ -> failwith ("rejected " ^ path))
     valid;
   let invalid =
     [
@@ -82,14 +82,14 @@ let () =
     ]
   in
   List.iter
-    (fun path -> match RouterPattern.parse path with Ok _ -> failwith ("accepted " ^ path) | Error _ -> ())
+    (fun path -> match Pattern.parse path with Ok _ -> failwith ("accepted " ^ path) | Error _ -> ())
     invalid;
   let pattern =
-    match RouterPattern.parse "/café/東京" with Ok pattern -> pattern | Error _ -> failwith "rejected UTF-8 path"
+    match Pattern.parse "/café/東京" with Ok pattern -> pattern | Error _ -> failwith "rejected UTF-8 path"
   in
   let rendered =
     match
-      RouterPattern.render pattern ~parameter:(fun _ -> None) ~encodeStatic:RouterPattern.encodeStaticSegment
+      Pattern.render pattern ~parameter:(fun _ -> None) ~encodeStatic:Pattern.encodeStaticSegment
         ~encodeParameter:encode
     with
     | Ok rendered -> rendered
@@ -97,14 +97,14 @@ let () =
   in
   if rendered <> "/caf%C3%A9/%E6%9D%B1%E4%BA%AC" then failwith rendered;
   let catch_all =
-    match RouterPattern.parse "/assets/:parts<string...>" with
+    match Pattern.parse "/assets/:parts<string...>" with
     | Ok pattern -> pattern
     | Error _ -> failwith "rejected catch-all path"
   in
   (match
-     RouterPattern.render catch_all
+     Pattern.render catch_all
        ~parameter:(fun _ -> Some "café/a+b")
-       ~encodeStatic:RouterPattern.encodeStaticSegment ~encodeParameter:encode
+       ~encodeStatic:Pattern.encodeStaticSegment ~encodeParameter:encode
    with
   | Ok "/assets/caf%C3%A9/a%2Bb" -> ()
   | Ok rendered -> failwith rendered
@@ -112,8 +112,8 @@ let () =
   let templates_valid = [ "/:lang?<string>"; "/docs/:rest?<string...>"; "/help/:lang?<string>/topics/:id<int>"; "/notes" ] in
   List.iter
     (fun path ->
-      match RouterPattern.parseTemplate path with
-      | Ok pattern -> if RouterPattern.toString pattern <> path then failwith ("printed " ^ RouterPattern.toString pattern)
+      match Pattern.parseTemplate path with
+      | Ok pattern -> if Pattern.toString pattern <> path then failwith ("printed " ^ Pattern.toString pattern)
       | Error _ -> failwith ("rejected template " ^ path))
     templates_valid;
   let templates_invalid =
@@ -121,23 +121,23 @@ let () =
   in
   List.iter
     (fun path ->
-      match RouterPattern.parseTemplate path with Ok _ -> failwith ("accepted template " ^ path) | Error _ -> ())
+      match Pattern.parseTemplate path with Ok _ -> failwith ("accepted template " ^ path) | Error _ -> ())
     templates_invalid;
   let template path =
-    match RouterPattern.parseTemplate path with Ok pattern -> pattern | Error _ -> failwith ("rejected " ^ path)
+    match Pattern.parseTemplate path with Ok pattern -> pattern | Error _ -> failwith ("rejected " ^ path)
   in
-  let shapes path = template path |> RouterPattern.shapes |> List.map RouterPattern.toString |> String.concat " " in
+  let shapes path = template path |> Pattern.shapes |> List.map Pattern.toString |> String.concat " " in
   if shapes "/help/:lang?<string>/topics/:id<int>" <> "/help/:lang<string>/topics/:id<int> /help/topics/:id<int>" then
     failwith (shapes "/help/:lang?<string>/topics/:id<int>");
   if shapes "/docs/:rest?<string...>" <> "/docs/:rest<string...> /docs" then failwith (shapes "/docs/:rest?<string...>");
   if shapes "/:a?<string>/:b?<string>" <> "/:a<string>/:b<string> /:a<string> /:b<string> /" then
     failwith (shapes "/:a?<string>/:b?<string>");
-  if RouterPattern.optional (template "/help/:lang?<string>/topics/:id<int>") <> [ "lang" ] then failwith "optional names";
+  if Pattern.optional (template "/help/:lang?<string>/topics/:id<int>") <> [ "lang" ] then failwith "optional names";
   let render path parameters =
     match
-      RouterPattern.render (template path)
+      Pattern.render (template path)
         ~parameter:(fun name -> List.assoc_opt name parameters)
-        ~encodeStatic:RouterPattern.encodeStaticSegment ~encodeParameter:encode
+        ~encodeStatic:Pattern.encodeStaticSegment ~encodeParameter:encode
     with
     | Ok rendered -> rendered
     | Error _ -> "error"
@@ -151,9 +151,9 @@ let () =
   expect "/docs/a/b" (render "/docs/:rest?<string...>" [ ("rest", "a/b") ]);
   let matches path pathname =
     let pattern =
-      match RouterPattern.parse path with Ok pattern -> pattern | Error _ -> failwith ("invalid pattern " ^ path)
+      match Pattern.parse path with Ok pattern -> pattern | Error _ -> failwith ("invalid pattern " ^ path)
     in
-    RouterPattern.matchesPath pattern pathname
+    Pattern.matchesPath pattern pathname
   in
   let check path pathname expected =
     if matches path pathname <> expected then
@@ -185,8 +185,8 @@ let () =
   check "/app/notes/:id<string>" "/app/notes/%FF" false;
   check "/app/notes/:id<string>" "/app/notes/a%2Cb" true;
   let within basePath path pathname expected =
-    let pattern = match RouterPattern.parse path with Ok pattern -> pattern | Error _ -> failwith path in
-    if RouterPattern.matchesPath ~basePath pattern pathname <> expected then
+    let pattern = match Pattern.parse path with Ok pattern -> pattern | Error _ -> failwith path in
+    if Pattern.matchesPath ~basePath pattern pathname <> expected then
       failwith (Printf.sprintf "matchesPath ~basePath:%s %s %s should be %b" basePath path pathname expected)
   in
   within "/a%20b" "/notes/:id<int>" "/a%20b/notes/1" true;

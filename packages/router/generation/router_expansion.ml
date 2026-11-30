@@ -7,6 +7,9 @@ module B = struct
   let pvar = `Use_Router_hygiene_pvar [@@warning "-32"]
 end
 
+let handles_module = ref "Routes"
+let handles name = !handles_module ^ "." ^ name
+
 let qualified ~loc path =
   if not (String.contains path '.') then invalid_arg ("router: unqualified generated path " ^ path);
   Ast_builder.Default.evar ~loc path
@@ -35,16 +38,17 @@ let bool_type ~loc = result_type ~loc "bool"
 
 let prefetch_level ~loc (level : Router_declaration.prefetch) =
   let name = match level with Off -> "Off" | Intent -> "Intent" | Viewport -> "Viewport" | Idle -> "Idle" in
-  B.pexp_construct ~loc { txt = Longident.parse ("RouterRuntime.PrefetchLevel." ^ name); loc } None
+  B.pexp_construct ~loc { txt = Longident.parse ("Router.PrefetchLevel." ^ name); loc } None
 
 let destination_declaration ~loc ~manifest ~private_ =
   B.type_declaration ~loc ~name:{ txt = "destination"; loc } ~params:[] ~cstrs:[] ~kind:Ptype_abstract ~private_
     ~manifest
 
+let navigation_promise_type ~loc =
+  B.ptyp_constr ~loc { txt = Longident.parse "Js.Promise.t"; loc } [ result_type ~loc "Navigation.Result.t" ]
+
 let navigate_type ~loc =
-  let result =
-    B.ptyp_constr ~loc { txt = Longident.parse "Js.Promise.t"; loc } [ result_type ~loc "Navigation.Result.t" ]
-  in
+  let result = navigation_promise_type ~loc in
   B.ptyp_arrow ~loc (Optional "history")
     (result_type ~loc "Navigation.historyAction")
     (B.ptyp_arrow ~loc (Optional "revalidate") (bool_type ~loc)
@@ -63,7 +67,7 @@ let unsafe_destination_type ~loc =
 let unsafe_destination_expression ~loc =
   B.pexp_fun ~loc Nolabel None
     (pvar ~loc (g "href"))
-    (B.pexp_apply ~loc (qualified ~loc "RouterRuntime.destination") [ (Labelled "path", var ~loc (g "href")) ])
+    (B.pexp_apply ~loc (qualified ~loc "Router.destination") [ (Labelled "path", var ~loc (g "href")) ])
 
 let react_component_attribute ~loc =
   { attr_name = { txt = "react.component"; loc }; attr_payload = PStr []; attr_loc = loc }
@@ -118,26 +122,21 @@ let link_component_type ~loc parameters search =
   let with_history =
     B.ptyp_arrow ~loc (Optional "history") (result_type ~loc "Navigation.historyAction") with_revalidate
   in
-  let with_aria_current = B.ptyp_arrow ~loc (Optional "ariaCurrent") (result_type ~loc "string") with_history in
-  let with_download = B.ptyp_arrow ~loc (Optional "download") (result_type ~loc "string") with_aria_current in
+  let with_is_active = B.ptyp_arrow ~loc (Optional "isActive") (bool_type ~loc) with_history in
+  let with_download = B.ptyp_arrow ~loc (Optional "download") (result_type ~loc "string") with_is_active in
   let with_target = B.ptyp_arrow ~loc (Optional "target") (result_type ~loc "string") with_download in
   let with_class_name = B.ptyp_arrow ~loc (Optional "className") (result_type ~loc "string") with_target in
   let with_attributes =
-    B.ptyp_arrow ~loc (Optional "attributes") (result_type ~loc "RouterReact.Link.attributes") with_class_name
+    B.ptyp_arrow ~loc (Optional "attributes") (result_type ~loc "Router.React.Link.attributes") with_class_name
   in
   route_input_type ~loc parameters search with_attributes
-
-let update_search_function_type ~loc =
-  B.ptyp_arrow ~loc (Optional "history")
-    (result_type ~loc "Navigation.historyAction")
-    (B.ptyp_arrow ~loc Nolabel (result_type ~loc "search") (result_type ~loc "Navigation.Result.t"))
 
 let update_search_with_function_type ~loc search =
   B.ptyp_arrow ~loc (Optional "history")
     (result_type ~loc "Navigation.historyAction")
     (B.ptyp_arrow ~loc Nolabel
        (B.ptyp_arrow ~loc Nolabel (decoded_search_type ~loc search) (result_type ~loc "search"))
-       (result_type ~loc "Navigation.Result.t"))
+       (navigation_promise_type ~loc))
 
 let search_constructor_type ~loc search =
   List.fold_right
@@ -314,50 +313,15 @@ let decode_route_function ~loc routes =
     (pvar ~loc (g "routeId"))
     (B.pexp_fun ~loc Nolabel None (if has_parameters then pvar ~loc (g "parameters") else B.ppat_any ~loc) body)
 
-let use_route_expression ~loc =
-  let current_route =
-    B.pexp_apply ~loc (qualified ~loc "RouterReact.useCurrentRoute") [ (Nolabel, unit_expression ~loc) ]
-  in
-  let body =
-    B.pexp_match ~loc current_route
-      [
-        B.case
-          ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "None"; loc } None)
-          ~guard:None
-          ~rhs:(B.pexp_construct ~loc { txt = Longident.Lident "None"; loc } None);
-        B.case
-          ~lhs:
-            (B.ppat_construct ~loc { txt = Longident.Lident "Some"; loc }
-               (Some (B.ppat_tuple ~loc [ pvar ~loc (g "routeId"); pvar ~loc (g "parameters") ])))
-          ~guard:None
-          ~rhs:
-            (B.pexp_apply ~loc
-               (var ~loc (g "decodeRoute"))
-               [ (Nolabel, var ~loc (g "routeId")); (Nolabel, var ~loc (g "parameters")) ]);
-      ]
-  in
-  B.pexp_fun ~loc Nolabel None (B.punit ~loc) body
+let router_field ~loc record name = B.pexp_field ~loc record { txt = Longident.parse ("Router.React." ^ name); loc }
 
-let use_matches_expression ~loc =
-  let matched =
-    B.pexp_fun ~loc Nolabel None
-      (B.ppat_record ~loc
-         [
-           ({ txt = Longident.parse "RouterRuntime.Navigation.routeId"; loc }, pvar ~loc (g "routeId"));
-           ({ txt = Longident.parse "parameters"; loc }, pvar ~loc (g "parameters"));
-         ]
-         Closed)
-      (B.pexp_apply ~loc
-         (var ~loc (g "decodeRoute"))
-         [ (Nolabel, var ~loc (g "routeId")); (Nolabel, var ~loc (g "parameters")) ])
-  in
-  B.pexp_fun ~loc Nolabel None (B.punit ~loc)
-    (B.pexp_apply ~loc
-       (qualified ~loc "Stdlib.List.filter_map")
-       [
-         (Nolabel, matched);
-         (Nolabel, B.pexp_apply ~loc (qualified ~loc "RouterReact.useMatches") [ (Nolabel, unit_expression ~loc) ]);
-       ])
+let decode_matched ~loc matched =
+  B.pexp_apply ~loc
+    (var ~loc (g "decodeRoute"))
+    [
+      (Nolabel, B.pexp_field ~loc matched { txt = Longident.parse "Router.Navigation.routeId"; loc });
+      (Nolabel, B.pexp_field ~loc matched { txt = Longident.parse "Router.Navigation.parameters"; loc });
+    ]
 
 let typed_function ~loc label name typ body =
   let typ = match label with Optional _ -> option_type ~loc typ | Labelled _ | Nolabel -> typ in
@@ -411,13 +375,7 @@ let use_search_signature ~loc search =
     (B.value_description ~loc ~name:{ txt = "useSearch"; loc }
        ~type_:
          (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-            (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_function_type ~loc ]))
-       ~prim:[])
-
-let use_update_search_signature ~loc search =
-  B.psig_value ~loc
-    (B.value_description ~loc ~name:{ txt = "useUpdateSearch"; loc }
-       ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_search_with_function_type ~loc search))
+            (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_with_function_type ~loc search ]))
        ~prim:[])
 
 let route_search_signature ~loc ~root_search search =
@@ -431,10 +389,7 @@ let route_search_signature ~loc ~root_search search =
           (B.value_description ~loc ~name:{ txt = "search"; loc } ~type_:(search_constructor_type ~loc search) ~prim:[]);
       ]
       @ search_codec_signature ~loc
-      @
-      if route_owns_search ~root_search search then
-        [ use_search_signature ~loc search; use_update_search_signature ~loc search ]
-      else []
+      @ if route_owns_search ~root_search search then [ use_search_signature ~loc search ] else []
 
 let route_signature ~root_search (route : Router_declaration.route) =
   let loc = route.loc in
@@ -467,28 +422,23 @@ let public_modules = List.filter (fun name -> not (String.equal name "ActiveSear
 let signature_alias ~loc name =
   B.psig_module ~loc
     (B.module_declaration ~loc ~name:{ txt = Some name; loc }
-       ~type_:(B.pmty_alias ~loc { txt = Longident.parse ("RouterRuntime." ^ name); loc }))
+       ~type_:(B.pmty_alias ~loc { txt = Longident.parse ("Router." ^ name); loc }))
 
 let structure_alias ~loc name =
   B.pstr_module ~loc
     (B.module_binding ~loc ~name:{ txt = Some name; loc }
-       ~expr:(B.pmod_ident ~loc { txt = Longident.parse ("RouterRuntime." ^ name); loc }))
+       ~expr:(B.pmod_ident ~loc { txt = Longident.parse ("Router." ^ name); loc }))
 
 let search_contract_signature ~loc search =
   if search = [] then []
-  else
-    (B.psig_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_signature ~loc)
-    @ [ use_search_signature ~loc search; use_update_search_signature ~loc search ]
+  else B.psig_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_signature ~loc
 
 let route_hook_types ~loc =
   [
-    ("useMatches", B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (list_type ~loc (result_type ~loc "route")));
-    ("useLocation", B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (result_type ~loc "Navigation.location"));
-    ("useIsCurrent", B.ptyp_arrow ~loc Nolabel (result_type ~loc "destination") (bool_type ~loc));
-    ("useBlocker", B.ptyp_arrow ~loc Nolabel (bool_type ~loc) (result_type ~loc "RouterReact.blocker"));
+    ("useBlocker", B.ptyp_arrow ~loc Nolabel (bool_type ~loc) (result_type ~loc "Router.React.blocker"));
     ( "useInvalidate",
       B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-        (B.ptyp_arrow ~loc Nolabel (result_type ~loc "RouterReact.invalidation") (unit_type ~loc)) );
+        (B.ptyp_arrow ~loc Nolabel (result_type ~loc "Router.React.invalidation") (unit_type ~loc)) );
   ]
 
 let active_search_declaration ~loc routes =
@@ -506,15 +456,40 @@ let active_search_declaration ~loc routes =
 
 let active_search_type ~loc = option_type ~loc (result_type ~loc "ActiveSearch.t")
 
-let active_search_signature ~loc routes =
+let state_declaration ~loc root_search =
+  let field name type_ = B.label_declaration ~loc ~name:{ txt = name; loc } ~mutable_:Immutable ~type_ in
+  let fields =
+    [
+      field "route" (option_type ~loc (result_type ~loc "route"));
+      field "matches" (list_type ~loc (result_type ~loc "route"));
+      field "location" (result_type ~loc "Navigation.location");
+      field "status" (result_type ~loc "Navigation.status");
+      field "pending" (option_type ~loc (result_type ~loc "Navigation.location"));
+      field "activeSearch" (active_search_type ~loc);
+      field "navigate" (navigate_type ~loc);
+      field "updateHash" (update_hash_type ~loc);
+    ]
+    @
+    match root_search with
+    | [] -> []
+    | search ->
+        [
+          field "search" (decoded_search_type ~loc search);
+          field "updateSearch" (update_search_with_function_type ~loc search);
+        ]
+  in
+  B.type_declaration ~loc ~name:{ txt = "state"; loc } ~params:[] ~cstrs:[] ~kind:(Ptype_record fields) ~private_:Public
+    ~manifest:None
+
+let use_route_type ~loc = B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (result_type ~loc "state")
+
+let state_signature ~loc ~root_search routes =
   [
     B.psig_module ~loc
       (B.module_declaration ~loc ~name:{ txt = Some "ActiveSearch"; loc }
          ~type_:(B.pmty_signature ~loc [ B.psig_type ~loc Recursive [ active_search_declaration ~loc routes ] ]));
-    B.psig_value ~loc
-      (B.value_description ~loc ~name:{ txt = "useActiveSearch"; loc }
-         ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (active_search_type ~loc))
-         ~prim:[]);
+    B.psig_type ~loc Recursive [ state_declaration ~loc root_search ];
+    B.psig_value ~loc (B.value_description ~loc ~name:{ txt = "useRoute"; loc } ~type_:(use_route_type ~loc) ~prim:[]);
   ]
 
 let raw_signature (declaration : Router_declaration.t) =
@@ -522,33 +497,17 @@ let raw_signature (declaration : Router_declaration.t) =
   let routes = Router_declaration.routes declaration in
   let root_search = Router_declaration.root_search declaration in
   B.psig_type ~loc Recursive
-    [ destination_declaration ~loc ~private_:Public ~manifest:(Some (result_type ~loc "RouterRuntime.destination")) ]
+    [ destination_declaration ~loc ~private_:Public ~manifest:(Some (result_type ~loc "Router.destination")) ]
   :: B.psig_value ~loc
        (B.value_description ~loc ~name:{ txt = "unsafeDestination"; loc } ~type_:(unsafe_destination_type ~loc) ~prim:[])
   :: List.map (signature_alias ~loc) public_modules
   @ [ B.psig_type ~loc Recursive [ route_type_declaration ~loc routes ] ]
-  @ [
-      B.psig_value ~loc
-        (B.value_description ~loc ~name:{ txt = "useNavigation"; loc }
-           ~type_:
-             (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-                (B.ptyp_tuple ~loc [ navigate_type ~loc; result_type ~loc "Navigation.status" ]))
-           ~prim:[]);
-      B.psig_value ~loc
-        (B.value_description ~loc ~name:{ txt = "useUpdateHash"; loc }
-           ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_hash_type ~loc))
-           ~prim:[]);
-      B.psig_value ~loc
-        (B.value_description ~loc ~name:{ txt = "useRoute"; loc }
-           ~type_:(B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (option_type ~loc (result_type ~loc "route")))
-           ~prim:[]);
-    ]
   @ List.map
       (fun (name, typ) -> B.psig_value ~loc (B.value_description ~loc ~name:{ txt = name; loc } ~type_:typ ~prim:[]))
       (route_hook_types ~loc)
   @ search_contract_signature ~loc root_search
   @ List.map (route_signature ~root_search) routes
-  @ active_search_signature ~loc routes
+  @ state_signature ~loc ~root_search routes
 
 let parameter_entries ~loc (parameter : Router_declaration.parameter) =
   let pair value =
@@ -586,10 +545,10 @@ let parameter_list ~loc parameters =
 let search_decoder ~loc (search : Router_declaration.search) =
   let callee =
     match search.kind with
-    | Required -> "RouterEngine.SearchValues.required"
-    | Optional -> "RouterEngine.SearchValues.optional"
-    | Default _ -> "RouterEngine.SearchValues.default"
-    | Many -> "RouterEngine.SearchValues.many"
+    | Required -> "Router.Generated.SearchValues.required"
+    | Optional -> "Router.Generated.SearchValues.optional"
+    | Default _ -> "Router.Generated.SearchValues.default"
+    | Many -> "Router.Generated.SearchValues.many"
   in
   let arguments =
     [ (Labelled "name", B.estring ~loc search.key); (Labelled "parse", B.pexp_ident ~loc { txt = search.parser; loc }) ]
@@ -763,92 +722,74 @@ let search_codec_structure ~loc ~values search =
     B.pstr_value ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (p "search_of_rsc")) ~expr:of_rsc ];
   ]
 
-let use_search_structure ~loc ~values search =
+let search_keys ~loc search =
+  B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search)
+
+let update_search_with_expression ~loc ~values search =
+  let shallow = search_keys ~loc (List.filter (fun (item : Router_declaration.search) -> item.shallow) search) in
+  let next =
+    B.pexp_let ~loc Nonrecursive
+      [
+        B.value_binding ~loc
+          ~pat:(B.ppat_constraint ~loc (pvar ~loc (g "search")) (result_type ~loc "search"))
+          ~expr:(B.pexp_apply ~loc (var ~loc (g "update")) [ (Nolabel, search_of_values ~loc search) ]);
+      ]
+      values
+  in
   let update =
     B.pexp_fun ~loc (Optional "history") None
       (pvar ~loc (g "history"))
       (B.pexp_fun ~loc Nolabel None
-         (B.ppat_constraint ~loc (pvar ~loc (g "search")) (result_type ~loc "search"))
+         (pvar ~loc (g "update"))
          (B.pexp_apply ~loc
-            (var ~loc (g "updateSearch"))
+            (var ~loc (g "updateSearchWith"))
             [
-              ( Labelled "owned",
-                B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search) );
-              (Labelled "values", values);
+              (Labelled "owned", search_keys ~loc search);
+              (Labelled "shallow", shallow);
               (Optional "history", var ~loc (g "history"));
-              (Nolabel, unit_expression ~loc);
+              (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "values")) next);
             ]))
   in
+  B.pexp_apply ~loc (qualified ~loc "React.useMemo1")
+    [
+      ( Nolabel,
+        B.pexp_fun ~loc Nolabel None (B.punit ~loc)
+          (B.pexp_constraint ~loc update (update_search_with_function_type ~loc search)) );
+      (Nolabel, B.pexp_array ~loc [ var ~loc (g "updateSearchWith") ]);
+    ]
+
+let bind_router_route ~loc body =
+  B.pexp_let ~loc Nonrecursive
+    [
+      B.value_binding ~loc
+        ~pat:(pvar ~loc (g "router"))
+        ~expr:(B.pexp_apply ~loc (qualified ~loc "Router.React.useRoute") [ (Nolabel, unit_expression ~loc) ]);
+    ]
+    body
+
+let bind_search_values ~loc body =
+  B.pexp_let ~loc Nonrecursive
+    [
+      B.value_binding ~loc ~pat:(pvar ~loc (g "values")) ~expr:(router_field ~loc (var ~loc (g "router")) "search");
+      B.value_binding ~loc
+        ~pat:(pvar ~loc (g "updateSearchWith"))
+        ~expr:(router_field ~loc (var ~loc (g "router")) "updateSearchWith");
+    ]
+    body
+
+let use_search_structure ~loc ~values search =
+  let body =
+    bind_router_route ~loc
+      (bind_search_values ~loc
+         (B.pexp_tuple ~loc [ search_of_values ~loc search; update_search_with_expression ~loc ~values search ]))
+  in
   let use_search =
-    let body =
-      B.pexp_let ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(B.ppat_tuple ~loc [ pvar ~loc (g "values"); pvar ~loc (g "updateSearch") ])
-            ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterReact.useSearch") [ (Nolabel, unit_expression ~loc) ]);
-        ]
-        (B.pexp_tuple ~loc
-           [
-             search_of_values ~loc search;
-             B.pexp_apply ~loc (qualified ~loc "React.useMemo1")
-               [
-                 (Nolabel, B.pexp_fun ~loc Nolabel None (B.punit ~loc) update);
-                 (Nolabel, B.pexp_array ~loc [ var ~loc (g "updateSearch") ]);
-               ];
-           ])
-    in
     B.pexp_constraint ~loc
       (B.pexp_fun ~loc Nolabel None (B.punit ~loc) body)
       (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-         (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_function_type ~loc ]))
+         (B.ptyp_tuple ~loc [ decoded_search_type ~loc search; update_search_with_function_type ~loc search ]))
   in
-  let use_update_search =
-    let next =
-      B.pexp_let ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(B.ppat_constraint ~loc (pvar ~loc (g "search")) (result_type ~loc "search"))
-            ~expr:(B.pexp_apply ~loc (var ~loc (g "update")) [ (Nolabel, search_of_values ~loc search) ]);
-        ]
-        values
-    in
-    let update =
-      B.pexp_fun ~loc (Optional "history") None
-        (pvar ~loc (g "history"))
-        (B.pexp_fun ~loc Nolabel None
-           (pvar ~loc (g "update"))
-           (B.pexp_apply ~loc
-              (var ~loc (g "updateSearchWith"))
-              [
-                ( Labelled "owned",
-                  B.elist ~loc (List.map (fun (item : Router_declaration.search) -> B.estring ~loc item.key) search) );
-                (Optional "history", var ~loc (g "history"));
-                (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "values")) next);
-              ]))
-    in
-    let body =
-      B.pexp_let ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(pvar ~loc (g "updateSearchWith"))
-            ~expr:
-              (B.pexp_apply ~loc (qualified ~loc "RouterReact.useUpdateSearchWith") [ (Nolabel, unit_expression ~loc) ]);
-        ]
-        (B.pexp_apply ~loc (qualified ~loc "React.useMemo1")
-           [
-             (Nolabel, B.pexp_fun ~loc Nolabel None (B.punit ~loc) update);
-             (Nolabel, B.pexp_array ~loc [ var ~loc (g "updateSearchWith") ]);
-           ])
-    in
-    B.pexp_constraint ~loc
-      (B.pexp_fun ~loc Nolabel None (B.punit ~loc) body)
-      (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_search_with_function_type ~loc search))
-  in
-  [
-    B.pstr_value ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (p "useSearch")) ~expr:use_search ];
-    B.pstr_value ~loc Nonrecursive
-      [ B.value_binding ~loc ~pat:(pvar ~loc (p "useUpdateSearch")) ~expr:use_update_search ];
-  ]
+  [ B.pstr_value ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (p "useSearch")) ~expr:use_search ] ]
 
 let route_module ~base_path ~root_search (route : Router_declaration.route) =
   let loc = route.loc in
@@ -868,11 +809,11 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
     if String.equal route.path "/" && not (String.equal base_path "") then base_path else base_path ^ route.path
   in
   let pattern =
-    B.pexp_apply ~loc (qualified ~loc "RouterEngine.pattern") [ (Nolabel, B.estring ~loc pattern_source) ]
+    B.pexp_apply ~loc (qualified ~loc "Router.Generated.pattern") [ (Nolabel, B.estring ~loc pattern_source) ]
   in
   let destination_body =
     B.pexp_apply ~loc
-      (qualified ~loc "RouterEngine.destinationFromPattern")
+      (qualified ~loc "Router.Generated.destinationFromPattern")
       [
         (Labelled "pattern", var ~loc (g "pattern"));
         (Labelled "parameters", parameter_list ~loc route.parameters);
@@ -893,8 +834,7 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
              ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "Some"; loc } (Some (pvar ~loc (g "hash"))))
              ~guard:None
              ~rhs:
-               (B.pexp_apply ~loc
-                  (qualified ~loc "RouterRuntime.withHash")
+               (B.pexp_apply ~loc (qualified ~loc "Router.withHash")
                   [ (Nolabel, var ~loc (g "value")); (Labelled "hash", var ~loc (g "hash")) ]);
          ])
   in
@@ -902,8 +842,7 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
     match route.prefetch with
     | Intent -> destination_body
     | level ->
-        B.pexp_apply ~loc
-          (qualified ~loc "RouterRuntime.withPrefetch")
+        B.pexp_apply ~loc (qualified ~loc "Router.withPrefetch")
           [ (Nolabel, destination_body); (Nolabel, prefetch_level ~loc level) ]
   in
   let destination_body =
@@ -911,7 +850,7 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
     | [] -> destination_body
     | shallow ->
         B.pexp_apply ~loc
-          (qualified ~loc "RouterEngine.withShallowSearch")
+          (qualified ~loc "Router.Generated.withShallowSearch")
           [
             (Nolabel, destination_body);
             ( Nolabel,
@@ -940,7 +879,7 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
       (B.pexp_constraint ~loc destination_body (result_type ~loc "destination"))
   in
   let destination_call = apply_route_inputs ~loc (var ~loc (p "destination")) route.parameters route.search in
-  let href_body = B.pexp_apply ~loc (qualified ~loc "RouterRuntime.href") [ (Nolabel, destination_call) ] in
+  let href_body = B.pexp_apply ~loc (qualified ~loc "Router.href") [ (Nolabel, destination_call) ] in
   let href_expression =
     route_function_expression ~loc route.parameters route.search
       (B.pexp_constraint ~loc href_body (result_type ~loc "string"))
@@ -948,14 +887,14 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
   let link_body =
     let element =
       B.pexp_apply ~loc
-        (qualified ~loc "RouterReact.Link.createElement")
+        (qualified ~loc "Router.React.Link.createElement")
         [
           (Labelled "destination", destination_call);
           (Optional "attributes", var ~loc (g "attributes"));
           (Optional "className", var ~loc (g "className"));
           (Optional "target", var ~loc (g "target"));
           (Optional "download", var ~loc (g "download"));
-          (Optional "ariaCurrent", var ~loc (g "ariaCurrent"));
+          (Optional "isActive", var ~loc (g "isActive"));
           (Optional "history", var ~loc (g "history"));
           (Optional "revalidate", var ~loc (g "revalidate"));
           (Optional "resetScroll", var ~loc (g "resetScroll"));
@@ -982,11 +921,11 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
       (result_type ~loc "Navigation.historyAction")
       link_with_revalidate
   in
-  let link_with_aria_current =
-    typed_function ~loc (Optional "ariaCurrent") (g "ariaCurrent") (result_type ~loc "string") link_with_history
+  let link_with_is_active =
+    typed_function ~loc (Optional "isActive") (g "isActive") (bool_type ~loc) link_with_history
   in
   let link_with_download =
-    typed_function ~loc (Optional "download") (g "download") (result_type ~loc "string") link_with_aria_current
+    typed_function ~loc (Optional "download") (g "download") (result_type ~loc "string") link_with_is_active
   in
   let link_with_target =
     typed_function ~loc (Optional "target") (g "target") (result_type ~loc "string") link_with_download
@@ -996,7 +935,7 @@ let route_module ~base_path ~root_search (route : Router_declaration.route) =
   in
   let link_with_attributes =
     typed_function ~loc (Optional "attributes") (g "attributes")
-      (result_type ~loc "RouterReact.Link.attributes")
+      (result_type ~loc "Router.React.Link.attributes")
       link_with_class_name
   in
   let link_expression = route_input_expression ~loc route.parameters route.search link_with_attributes in
@@ -1067,11 +1006,9 @@ let search_contract_structure ~loc search =
   if search = [] then []
   else
     let values = search_values_expression ~loc (var ~loc (g "search")) search in
-    (B.pstr_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_structure ~loc ~values search)
-    @ use_search_structure ~loc ~values search
+    B.pstr_type ~loc Recursive [ search_type_declaration ~loc search ] :: search_codec_structure ~loc ~values search
 
-let active_search_structure ~loc routes =
-  let uses_values = List.exists (fun (route : Router_declaration.route) -> route.search <> []) routes in
+let active_search_expression ~loc routes current =
   let constructor (route : Router_declaration.route) payload =
     B.pexp_construct ~loc (Router_hygiene.own ~loc "ActiveSearch" [ route.name ]) payload
   in
@@ -1098,48 +1035,112 @@ let active_search_structure ~loc routes =
       routes
   in
   let none = B.pexp_construct ~loc { txt = Longident.Lident "None"; loc } None in
-  let body =
-    B.pexp_let ~loc Nonrecursive
+  B.pexp_match ~loc current
+    [
+      B.case ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "None"; loc } None) ~guard:None ~rhs:none;
+      B.case
+        ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "Some"; loc } (Some (pvar ~loc (g "matched"))))
+        ~guard:None
+        ~rhs:
+          (B.pexp_match ~loc
+             (B.pexp_field ~loc (var ~loc (g "matched")) { txt = Longident.parse "Router.Navigation.routeId"; loc })
+             (cases @ [ B.case ~lhs:(B.ppat_any ~loc) ~guard:None ~rhs:none ]));
+    ]
+
+let use_route_structure ~loc ~root_search routes =
+  let router name = router_field ~loc (var ~loc (g "router")) name in
+  let current =
+    B.pexp_match ~loc
+      (B.pexp_apply ~loc (qualified ~loc "Stdlib.List.rev") [ (Nolabel, router "matches") ])
       [
-        B.value_binding ~loc
-          ~pat:(pvar ~loc (g "route"))
-          ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterReact.useCurrentRoute") [ (Nolabel, unit_expression ~loc) ]);
+        B.case
+          ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "[]"; loc } None)
+          ~guard:None
+          ~rhs:(B.pexp_construct ~loc { txt = Longident.Lident "None"; loc } None);
+        B.case
+          ~lhs:
+            (B.ppat_construct ~loc { txt = Longident.Lident "::"; loc }
+               (Some (B.ppat_tuple ~loc [ pvar ~loc (g "matched"); B.ppat_any ~loc ])))
+          ~guard:None
+          ~rhs:(some_expression ~loc (var ~loc (g "matched")));
       ]
-      (B.pexp_let ~loc Nonrecursive
-         [
-           B.value_binding ~loc
-             ~pat:
-               (B.ppat_tuple ~loc
-                  [ (if uses_values then pvar ~loc (g "values") else B.ppat_any ~loc); B.ppat_any ~loc ])
-             ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterReact.useSearch") [ (Nolabel, unit_expression ~loc) ]);
-         ]
-         (B.pexp_match ~loc
-            (var ~loc (g "route"))
-            [
-              B.case ~lhs:(B.ppat_construct ~loc { txt = Longident.Lident "None"; loc } None) ~guard:None ~rhs:none;
-              B.case
-                ~lhs:
-                  (B.ppat_construct ~loc { txt = Longident.Lident "Some"; loc }
-                     (Some (B.ppat_tuple ~loc [ pvar ~loc (g "routeId"); B.ppat_any ~loc ])))
-                ~guard:None
-                ~rhs:
-                  (B.pexp_match ~loc
-                     (var ~loc (g "routeId"))
-                     (cases @ [ B.case ~lhs:(B.ppat_any ~loc) ~guard:None ~rhs:none ]));
-            ]))
+  in
+  let route =
+    B.pexp_apply ~loc (qualified ~loc "Stdlib.Option.bind")
+      [
+        (Nolabel, var ~loc (g "current"));
+        (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "matched")) (decode_matched ~loc (var ~loc (g "matched"))));
+      ]
+  in
+  let matches =
+    B.pexp_apply ~loc
+      (qualified ~loc "Stdlib.List.filter_map")
+      [
+        (Nolabel, B.pexp_fun ~loc Nolabel None (pvar ~loc (g "matched")) (decode_matched ~loc (var ~loc (g "matched"))));
+        (Nolabel, router "matches");
+      ]
+  in
+  let field name expression = ({ txt = Longident.Lident name; loc }, expression) in
+  let search_fields =
+    match root_search with
+    | [] -> []
+    | _ -> [ field "search" (var ~loc (g "search")); field "updateSearch" (var ~loc (g "updateSearch")) ]
+  in
+  let state =
+    B.pexp_constraint ~loc
+      (B.pexp_record ~loc
+         ([
+            field "route" route;
+            field "matches" matches;
+            field "location" (router "location");
+            field "status" (router "status");
+            field "pending" (router "pending");
+            field "activeSearch" (active_search_expression ~loc routes (var ~loc (g "current")));
+            field "navigate" (router "navigate");
+            field "updateHash" (router "updateHash");
+          ]
+         @ search_fields)
+         None)
+      (result_type ~loc "state")
+  in
+  let state =
+    B.pexp_let ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (g "current")) ~expr:current ] state
+  in
+  let body =
+    match root_search with
+    | [] ->
+        if List.exists (fun (route : Router_declaration.route) -> route.search <> []) routes then
+          B.pexp_let ~loc Nonrecursive
+            [ B.value_binding ~loc ~pat:(pvar ~loc (g "values")) ~expr:(router "search") ]
+            state
+        else state
+    | search ->
+        let values = search_values_expression ~loc (var ~loc (g "search")) search in
+        bind_search_values ~loc
+          (B.pexp_let ~loc Nonrecursive
+             [
+               B.value_binding ~loc
+                 ~pat:(pvar ~loc (g "search"))
+                 ~expr:(B.pexp_constraint ~loc (search_of_values ~loc search) (decoded_search_type ~loc search));
+               B.value_binding ~loc
+                 ~pat:(pvar ~loc (g "updateSearch"))
+                 ~expr:(update_search_with_expression ~loc ~values search);
+             ]
+             state)
   in
   [
     B.pstr_module ~loc
       (B.module_binding ~loc ~name:{ txt = Some "ActiveSearch"; loc }
          ~expr:(B.pmod_structure ~loc [ B.pstr_type ~loc Recursive [ active_search_declaration ~loc routes ] ]));
+    B.pstr_type ~loc Recursive [ state_declaration ~loc root_search ];
     B.pstr_value ~loc Nonrecursive
       [
         B.value_binding ~loc
-          ~pat:(pvar ~loc (p "useActiveSearch"))
+          ~pat:(pvar ~loc (p "useRoute"))
           ~expr:
             (B.pexp_constraint ~loc
-               (B.pexp_fun ~loc Nolabel None (B.punit ~loc) body)
-               (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (active_search_type ~loc)));
+               (B.pexp_fun ~loc Nolabel None (B.punit ~loc) (bind_router_route ~loc body))
+               (use_route_type ~loc));
       ];
   ]
 
@@ -1149,7 +1150,7 @@ let raw_handles (declaration : Router_declaration.t) =
   let routes = Router_declaration.routes declaration in
   let root_search = Router_declaration.root_search declaration in
   B.pstr_type ~loc Recursive
-    [ destination_declaration ~loc ~private_:Public ~manifest:(Some (result_type ~loc "RouterRuntime.destination")) ]
+    [ destination_declaration ~loc ~private_:Public ~manifest:(Some (result_type ~loc "Router.destination")) ]
   :: B.pstr_value ~loc Nonrecursive
        [
          B.value_binding ~loc
@@ -1159,25 +1160,6 @@ let raw_handles (declaration : Router_declaration.t) =
   :: List.map (structure_alias ~loc) public_modules
   @ [ B.pstr_type ~loc Recursive [ route_type_declaration ~loc routes ] ]
   @ [
-      B.pstr_value ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(pvar ~loc (p "useNavigation"))
-            ~expr:
-              (B.pexp_constraint ~loc
-                 (qualified ~loc "RouterReact.useNavigation")
-                 (B.ptyp_arrow ~loc Nolabel (unit_type ~loc)
-                    (B.ptyp_tuple ~loc [ navigate_type ~loc; result_type ~loc "Navigation.status" ])));
-        ];
-      B.pstr_value ~loc Nonrecursive
-        [
-          B.value_binding ~loc
-            ~pat:(pvar ~loc (p "useUpdateHash"))
-            ~expr:
-              (B.pexp_constraint ~loc
-                 (qualified ~loc "RouterReact.useUpdateHash")
-                 (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (update_hash_type ~loc)));
-        ];
       B.pstr_open ~loc
         {
           popen_expr =
@@ -1190,20 +1172,19 @@ let raw_handles (declaration : Router_declaration.t) =
           popen_loc = loc;
           popen_attributes = [];
         };
-      B.pstr_value ~loc Nonrecursive
-        [ B.value_binding ~loc ~pat:(pvar ~loc (p "useRoute")) ~expr:(use_route_expression ~loc) ];
     ]
   @ List.map
       (fun (name, typ) ->
-        let expression =
-          match name with "useMatches" -> use_matches_expression ~loc | name -> qualified ~loc ("RouterReact." ^ name)
-        in
         B.pstr_value ~loc Nonrecursive
-          [ B.value_binding ~loc ~pat:(pvar ~loc (p name)) ~expr:(B.pexp_constraint ~loc expression typ) ])
+          [
+            B.value_binding ~loc
+              ~pat:(pvar ~loc (p name))
+              ~expr:(B.pexp_constraint ~loc (qualified ~loc ("Router.React." ^ name)) typ);
+          ])
       (route_hook_types ~loc)
   @ search_contract_structure ~loc root_search
   @ List.map (route_module ~base_path ~root_search) routes
-  @ active_search_structure ~loc routes
+  @ use_route_structure ~loc ~root_search routes
 
 type framework_input = Search_input | Children_input | Error_input | Context_input
 
@@ -1269,7 +1250,7 @@ let apply_native_component_inputs ~loc component parameters search loaders =
 
 let native_path_decoder ~loc (parameter : Router_declaration.parameter) =
   B.pexp_apply ~loc
-    (qualified ~loc "RouterEngine.Decode.path")
+    (qualified ~loc "Router.Server.Decode.path")
     [
       (Labelled "input", var ~loc (g "input"));
       (Labelled "name", B.estring ~loc parameter.name);
@@ -1279,10 +1260,10 @@ let native_path_decoder ~loc (parameter : Router_declaration.parameter) =
 let native_search_decoder ~loc (search : Router_declaration.search) =
   let callee =
     match search.kind with
-    | Required -> "RouterEngine.Decode.searchRequired"
-    | Optional -> "RouterEngine.Decode.searchOptional"
-    | Default _ -> "RouterEngine.Decode.searchDefault"
-    | Many -> "RouterEngine.Decode.searchMany"
+    | Required -> "Router.Server.Decode.searchRequired"
+    | Optional -> "Router.Server.Decode.searchOptional"
+    | Default _ -> "Router.Server.Decode.searchDefault"
+    | Many -> "Router.Server.Decode.searchMany"
   in
   let arguments =
     [
@@ -1312,7 +1293,7 @@ let search_record_decoder ~loc ~path ~typ ~inherited own =
     List.map
       (fun (search : Router_declaration.search) ->
         ( { txt = label search.name; loc },
-          B.pexp_field ~loc (var ~loc (g "search")) { txt = Longident.parse ("Router." ^ search.name); loc } ))
+          B.pexp_field ~loc (var ~loc (g "search")) { txt = Longident.parse (handles search.name); loc } ))
       inherited
   in
   let own_fields =
@@ -1329,7 +1310,7 @@ let search_record_decoder ~loc ~path ~typ ~inherited own =
     ok
 
 let root_search_decoder ~loc search =
-  search_record_decoder ~loc ~path:[ "Router" ] ~typ:(result_type ~loc "Router.search") ~inherited:[] search
+  search_record_decoder ~loc ~path:[ !handles_module ] ~typ:(result_type ~loc (handles "search")) ~inherited:[] search
 
 let decode_parameters ~present parameters body =
   List.fold_right
@@ -1366,11 +1347,11 @@ let branch_scope ~loc (scope : Router_declaration.scope) parameters ~search_keys
     | [] -> B.elist ~loc []
     | keys ->
         B.pexp_apply ~loc
-          (qualified ~loc "RouterEngine.Decode.searchValues")
+          (qualified ~loc "Router.Server.Decode.searchValues")
           [ (Labelled "input", var ~loc (g "input")); (Nolabel, B.elist ~loc (List.map (B.estring ~loc) keys)) ]
   in
   B.pexp_apply ~loc
-    (qualified ~loc "RouterEngine.Branch.Scope.make")
+    (qualified ~loc "Router.Server.Branch.Scope.make")
     [
       (Labelled "id", B.estring ~loc scope.id);
       (Labelled "parameters", parameter_list ~loc parameters);
@@ -1381,7 +1362,7 @@ let branch_scope ~loc (scope : Router_declaration.scope) parameters ~search_keys
 let render_error_boundary ~loc boundary parameters search loaders body =
   let error =
     B.pexp_construct ~loc
-      { txt = Longident.parse "RouterRuntime.Error.Internal"; loc }
+      { txt = Longident.parse "Router.Error.Internal"; loc }
       (Some (B.pexp_record ~loc [ ({ txt = Longident.Lident "diagnosticId"; loc }, B.estring ~loc "render") ] None))
   in
   let fallback =
@@ -1396,7 +1377,7 @@ let render_error_boundary ~loc boundary parameters search loaders body =
             ]))
   in
   B.pexp_apply ~loc
-    (qualified ~loc "RouterReact.errorBoundary")
+    (qualified ~loc "Router.React.errorBoundary")
     [ (Labelled "fallback", fallback); (Labelled "children", body); (Nolabel, unit_expression ~loc) ]
 
 let scope_plan ~context (scope : Router_declaration.scope) parameters search loaders ~boundary_loaders ~reusable =
@@ -1421,7 +1402,7 @@ let scope_plan ~context (scope : Router_declaration.scope) parameters search loa
       | layout, loading, _ ->
           let identity = branch_scope ~loc scope parameters ~search_keys:[] ~reusable in
           let instance_key =
-            B.pexp_apply ~loc (qualified ~loc "RouterEngine.Branch.Scope.instanceKey") [ (Nolabel, identity) ]
+            B.pexp_apply ~loc (qualified ~loc "Router.Server.Branch.Scope.instanceKey") [ (Nolabel, identity) ]
           in
           let children = var ~loc (g "children") in
           let body =
@@ -1429,7 +1410,7 @@ let scope_plan ~context (scope : Router_declaration.scope) parameters search loa
             | None -> catch children
             | Some layout ->
                 let outlet =
-                  B.pexp_apply ~loc (qualified ~loc "RouterReact.outlet")
+                  B.pexp_apply ~loc (qualified ~loc "Router.React.outlet")
                     [
                       (Labelled "owner", instance_key); (Labelled "children", children); (Nolabel, unit_expression ~loc);
                     ]
@@ -1441,7 +1422,8 @@ let scope_plan ~context (scope : Router_declaration.scope) parameters search loa
             match loading with
             | None -> body
             | Some loading ->
-                B.pexp_apply ~loc (qualified ~loc "RouterReact.suspense")
+                B.pexp_apply ~loc
+                  (qualified ~loc "Router.React.suspense")
                   [
                     (Labelled "fallback", component loading);
                     (Labelled "children", body);
@@ -1459,7 +1441,7 @@ let scope_plan ~context (scope : Router_declaration.scope) parameters search loa
            scope.attachments.headers)
     @ [ (Nolabel, unit_expression ~loc) ]
   in
-  B.pexp_apply ~loc (qualified ~loc "RouterEngine.Plan.Scope.make") arguments
+  B.pexp_apply ~loc (qualified ~loc "Router.Server.Plan.Scope.make") arguments
 
 let failure_plan ~loc scopes error not_found error_boundary =
   let arguments =
@@ -1468,7 +1450,7 @@ let failure_plan ~loc scopes error not_found error_boundary =
     @ optional_argument "errorBoundary" error_boundary
     @ [ (Nolabel, unit_expression ~loc) ]
   in
-  B.pexp_apply ~loc (qualified ~loc "RouterEngine.Plan.failure") arguments
+  B.pexp_apply ~loc (qualified ~loc "Router.Server.Plan.failure") arguments
 
 let loader_execution ~context (route : Router_declaration.route) =
   let loc = route.loc in
@@ -1502,7 +1484,7 @@ let loader_execution ~context (route : Router_declaration.route) =
         in
         let plan =
           B.pexp_apply ~loc
-            (qualified ~loc "RouterEngine.Plan.success")
+            (qualified ~loc "Router.Server.Plan.success")
             [ (Labelled "scopes", B.elist ~loc completed); (Labelled "page", page) ]
         in
         let failure =
@@ -1511,9 +1493,9 @@ let loader_execution ~context (route : Router_declaration.route) =
             (failure_plan ~loc completed (var ~loc (g "error")) not_found error_boundary)
         in
         let plan =
-          B.pexp_apply ~loc (qualified ~loc "RouterEngine.Plan.withFailure") [ (Nolabel, plan); (Nolabel, failure) ]
+          B.pexp_apply ~loc (qualified ~loc "Router.Server.Plan.withFailure") [ (Nolabel, plan); (Nolabel, failure) ]
         in
-        B.pexp_apply ~loc (qualified ~loc "RouterEngine.Execution.done_") [ (Nolabel, plan) ]
+        B.pexp_apply ~loc (qualified ~loc "Router.Server.Execution.done_") [ (Nolabel, plan) ]
     | (scope : Router_declaration.scope) :: rest -> (
         let parameters = parameters @ scope.Router_declaration.parameters in
         let search = scope_search search scope in
@@ -1539,7 +1521,7 @@ let loader_execution ~context (route : Router_declaration.route) =
               match List.assoc_opt loader.result_label started with
               | Some name ->
                   B.pexp_apply ~loc:loader.loc
-                    (qualified ~loc:loader.loc "RouterEngine.Execution.await")
+                    (qualified ~loc:loader.loc "Router.Server.Execution.await")
                     [ (Nolabel, var ~loc:loader.loc name) ]
               | None ->
                   B.pexp_fun ~loc:loader.loc Nolabel None (B.punit ~loc:loader.loc)
@@ -1561,7 +1543,7 @@ let loader_execution ~context (route : Router_declaration.route) =
             in
             let failure = B.pexp_fun ~loc:loader.loc Nolabel None (pvar ~loc:loader.loc (g "error")) failed in
             B.pexp_apply ~loc:loader.loc
-              (qualified ~loc:loader.loc "RouterEngine.Execution.loadWithBoundary")
+              (qualified ~loc:loader.loc "Router.Server.Execution.loadWithBoundary")
               [ (Labelled "run", run); (Labelled "failure", failure); (Labelled "next", next) ])
   in
   List.fold_right
@@ -1569,7 +1551,7 @@ let loader_execution ~context (route : Router_declaration.route) =
       let name = List.assoc loader.result_label started in
       let loc = loader.loc in
       B.pexp_apply ~loc
-        (qualified ~loc "RouterEngine.Execution.start")
+        (qualified ~loc "Router.Server.Execution.start")
         [
           (Labelled "run", B.pexp_fun ~loc Nolabel None (B.punit ~loc) (loader_call loader parameters search []));
           (Labelled "next", B.pexp_fun ~loc Nolabel None (pvar ~loc name) execution);
@@ -1578,7 +1560,7 @@ let loader_execution ~context (route : Router_declaration.route) =
     (build route.scopes [] None [] [] None None)
 
 let parsed_path path =
-  match RouterPattern.parseTemplate path with
+  match Pattern.parseTemplate path with
   | Ok pattern -> pattern
   | Error _ -> invalid_arg "validated router path failed to parse"
 
@@ -1587,8 +1569,8 @@ let active_route_candidates routes pattern =
   |> List.filter_map (fun (route, shapes) ->
       match
         shapes
-        |> List.filter (fun shape -> RouterPattern.isPrefix ~prefix:shape pattern)
-        |> List.map (fun shape -> List.length (RouterPattern.segments shape))
+        |> List.filter (fun shape -> Pattern.isPrefix ~prefix:shape pattern)
+        |> List.map (fun shape -> List.length (Pattern.segments shape))
       with
       | [] -> None
       | lengths -> Some (route, List.fold_left max 0 lengths))
@@ -1613,11 +1595,11 @@ let recover_decode_failure ~context ~loc ~branch ~scopes ~active_routes error_bo
   let plan = failure_plan ~loc scopes (var ~loc (g "decodeError")) None (Some error_boundary) in
   let execution =
     execution_function ~loc context
-      (B.pexp_apply ~loc (qualified ~loc "RouterEngine.Execution.done_") [ (Nolabel, plan) ])
+      (B.pexp_apply ~loc (qualified ~loc "Router.Server.Execution.done_") [ (Nolabel, plan) ])
   in
   let prepared =
     B.pexp_apply ~loc
-      (qualified ~loc "RouterEngine.Endpoint.recovered")
+      (qualified ~loc "Router.Server.Endpoint.recovered")
       [
         (Labelled "branch", B.elist ~loc branch);
         (Labelled "activeRoutes", B.elist ~loc (List.map (fun route -> B.estring ~loc route) active_routes));
@@ -1635,7 +1617,7 @@ let decode_endpoint ~context ~routes ~present ~root_search (route : Router_decla
         let next_parameters = parameters @ scope.parameters in
         let next_keys = keys @ search_keys scope in
         let next_search = scope_search search scope in
-        let next_pattern = RouterPattern.append pattern (parsed_path scope.path) in
+        let next_pattern = Pattern.append pattern (parsed_path scope.path) in
         let has_loader = Option.is_some scope.attachments.loader in
         let reusable = Option.is_some scope.attachments.layout in
         let next_branch = branch @ [ branch_scope ~loc scope next_parameters ~search_keys:next_keys ~reusable ] in
@@ -1661,8 +1643,8 @@ let decode_endpoint ~context ~routes ~present ~root_search (route : Router_decla
               let decoder =
                 if root then root_search_decoder ~loc own
                 else
-                  search_record_decoder ~loc ~path:[ "Router"; route.name ]
-                    ~typ:(result_type ~loc ("Router." ^ route.name ^ ".search"))
+                  search_record_decoder ~loc ~path:[ !handles_module; route.name ]
+                    ~typ:(result_type ~loc (handles (route.name ^ ".search")))
                     ~inherited:root_search own
               in
               bind_decode ~loc variable decoder success
@@ -1696,9 +1678,9 @@ let decode_endpoint ~context ~routes ~present ~root_search (route : Router_decla
 
 let encoded_path path =
   match
-    RouterPattern.render (parsed_path path)
+    Pattern.render (parsed_path path)
       ~parameter:(fun _ -> None)
-      ~encodeStatic:RouterPattern.encodeStaticSegment ~encodeParameter:RouterPattern.encodeStaticSegment
+      ~encodeStatic:Pattern.encodeStaticSegment ~encodeParameter:Pattern.encodeStaticSegment
   with
   | Ok path -> path
   | Error _ -> invalid_arg "static router path unexpectedly required a parameter"
@@ -1756,14 +1738,12 @@ let fingerprint_parts (route : Router_declaration.route) =
 let endpoint ~context ~base_path ~invalid_search ~root_search ~routes ~primary ~shape (route : Router_declaration.route)
     =
   let loc = route.loc in
-  let shape_path = RouterPattern.toString shape in
-  let present =
-    RouterPattern.parameters shape |> List.map (fun (parameter : RouterPattern.parameter) -> parameter.name)
-  in
+  let shape_path = Pattern.toString shape in
+  let present = Pattern.parameters shape |> List.map (fun (parameter : Pattern.parameter) -> parameter.name) in
   let execution = loader_execution ~context route in
   let prepared =
     B.pexp_apply ~loc
-      (qualified ~loc "RouterEngine.Endpoint.prepared")
+      (qualified ~loc "Router.Server.Endpoint.prepared")
       [ (Labelled "branch", projected_branch route); (Labelled "execution", execution_function ~loc context execution) ]
     |> fun prepared -> B.pexp_construct ~loc { txt = Longident.Lident "Ok"; loc } (Some prepared)
   in
@@ -1789,7 +1769,7 @@ let endpoint ~context ~base_path ~invalid_search ~root_search ~routes ~primary ~
   in
   let endpoint =
     B.pexp_apply ~loc
-      (qualified ~loc "RouterEngine.Endpoint.make")
+      (qualified ~loc "Router.Server.Endpoint.make")
       [
         (Labelled "id", B.estring ~loc (if primary then route.name else route.name ^ "@" ^ shape_path));
         (Labelled "path", B.estring ~loc shape_path);
@@ -1802,7 +1782,7 @@ let endpoint ~context ~base_path ~invalid_search ~root_search ~routes ~primary ~
   | Intent -> endpoint
   | level ->
       B.pexp_apply ~loc
-        (qualified ~loc "RouterEngine.Endpoint.withPrefetch")
+        (qualified ~loc "Router.Server.Endpoint.withPrefetch")
         [ (Nolabel, endpoint); (Nolabel, prefetch_level ~loc level) ]
 
 let redirect_search_type (redirect : Router_declaration.redirect) =
@@ -1827,7 +1807,7 @@ let redirect_endpoint ~context ~base_path ~invalid_search ~root_search (redirect
   let search =
     match (own, root_search) with
     | [], [] -> None
-    | [], _ -> Some (g "search", "Router.search")
+    | [], _ -> Some (g "search", handles "search")
     | _, _ -> Some (g "routeSearch", redirect_search_type redirect)
   in
   let target =
@@ -1836,7 +1816,7 @@ let redirect_endpoint ~context ~base_path ~invalid_search ~root_search (redirect
     | Some (_, search_type) ->
         let result =
           B.ptyp_arrow ~loc (Labelled "search") (result_type ~loc search_type)
-            (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (result_type ~loc "RouterRuntime.destination"))
+            (B.ptyp_arrow ~loc Nolabel (unit_type ~loc) (result_type ~loc "Router.destination"))
         in
         B.pexp_constraint ~loc redirect.target
           (List.fold_right
@@ -1846,17 +1826,17 @@ let redirect_endpoint ~context ~base_path ~invalid_search ~root_search (redirect
   in
   let destination =
     apply_native_inputs ~loc target redirect.parameters (Option.map fst search) [] |> fun destination ->
-    B.pexp_constraint ~loc destination (result_type ~loc "RouterRuntime.destination")
+    B.pexp_constraint ~loc destination (result_type ~loc "Router.destination")
   in
   let execution =
     B.pexp_apply ~loc
       (qualified ~loc
-         (if redirect.permanent then "RouterEngine.Execution.permanentRedirect" else "RouterEngine.Execution.redirect"))
+         (if redirect.permanent then "Router.Server.Execution.permanentRedirect" else "Router.Server.Execution.redirect"))
       [ (Nolabel, destination) ]
   in
   let prepared =
     B.pexp_apply ~loc
-      (qualified ~loc "RouterEngine.Endpoint.prepared")
+      (qualified ~loc "Router.Server.Endpoint.prepared")
       [
         (Labelled "branch", B.elist ~loc []);
         (Labelled "execution", execution_function ~used:false ~loc context execution);
@@ -1905,7 +1885,7 @@ let redirect_endpoint ~context ~base_path ~invalid_search ~root_search (redirect
     |> String.concat "\n" |> Digest.string |> Digest.to_hex
   in
   B.pexp_apply ~loc
-    (qualified ~loc "RouterEngine.Endpoint.make")
+    (qualified ~loc "Router.Server.Endpoint.make")
     [
       (Labelled "id", B.estring ~loc redirect.id);
       (Labelled "path", B.estring ~loc redirect.path);
@@ -1962,7 +1942,7 @@ let fallback (declaration : Router_declaration.t) =
           let fields =
             List.filter_map
               (Option.map (fun ((search : Router_declaration.search), expression) ->
-                   ({ txt = Longident.parse ("Router." ^ search.name); loc = search.loc }, expression)))
+                   ({ txt = Longident.parse (handles search.name); loc = search.loc }, expression)))
               recovery
           in
           let plan = failure_plan ~loc completed (var ~loc (g "decodeError")) not_found error_boundary in
@@ -1973,7 +1953,8 @@ let fallback (declaration : Router_declaration.t) =
                 [
                   B.value_binding ~loc
                     ~pat:(pvar ~loc (g "search"))
-                    ~expr:(B.pexp_constraint ~loc (B.pexp_record ~loc fields None) (result_type ~loc "Router.search"));
+                    ~expr:
+                      (B.pexp_constraint ~loc (B.pexp_record ~loc fields None) (result_type ~loc (handles "search")));
                 ]
                 plan)
       | None -> failure_plan ~loc [] (var ~loc (g "decodeError")) None None
@@ -1989,7 +1970,8 @@ let fallback (declaration : Router_declaration.t) =
       [
         B.value_binding ~loc
           ~pat:(input_pattern ~loc (search <> []))
-          ~expr:(B.pexp_apply ~loc (qualified ~loc "RouterEngine.Input.forSearch") [ (Nolabel, var ~loc (g "search")) ]);
+          ~expr:
+            (B.pexp_apply ~loc (qualified ~loc "Router.Server.Input.forSearch") [ (Nolabel, var ~loc (g "search")) ]);
       ]
       folded
   in
@@ -2043,7 +2025,7 @@ let raw_registry (declaration : Router_declaration.t) =
           ~pat:(pvar ~loc (p "registry"))
           ~expr:
             (B.pexp_apply ~loc
-               (qualified ~loc "RouterEngine.EndpointRegistry.makeExn")
+               (qualified ~loc "Router.Server.EndpointRegistry.makeExn")
                [ (Nolabel, B.elist ~loc route_values) ]);
       ]
   in
@@ -2055,9 +2037,7 @@ let raw_registry (declaration : Router_declaration.t) =
       match declaration.error_status with
       | Some status -> status
       | None ->
-          let body =
-            B.pexp_construct ~loc { txt = Longident.parse "RouterRuntime.Status.InternalServerError"; loc } None
-          in
+          let body = B.pexp_construct ~loc { txt = Longident.parse "Router.Status.InternalServerError"; loc } None in
           B.pexp_fun ~loc Nolabel None (B.ppat_any ~loc) body
     in
     B.pstr_value ~loc Nonrecursive [ B.value_binding ~loc ~pat:(pvar ~loc (p "applicationStatus")) ~expr:expression ]
@@ -2066,14 +2046,13 @@ let raw_registry (declaration : Router_declaration.t) =
     let trailing_slash =
       let constructor =
         match declaration.trailing_slash with
-        | Router_declaration.Redirect -> "RouterEngine.TrailingSlash.Redirect"
-        | Router_declaration.Reject -> "RouterEngine.TrailingSlash.Reject"
+        | Router_declaration.Redirect -> "Router.Server.TrailingSlash.Redirect"
+        | Router_declaration.Reject -> "Router.Server.TrailingSlash.Reject"
       in
       B.pexp_construct ~loc { txt = Longident.parse constructor; loc } None
     in
     let expression =
-      B.pexp_apply ~loc
-        (qualified ~loc "RouterEngine.Server.make")
+      B.pexp_apply ~loc (qualified ~loc "Router.Server.make")
         ([
            (Labelled "basePath", var ~loc (p "basePath"));
            (Labelled "registry", var ~loc (p "registry"));

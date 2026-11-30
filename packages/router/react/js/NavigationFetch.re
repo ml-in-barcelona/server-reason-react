@@ -1,4 +1,4 @@
-module Response = RouterTypes.NavigationResponse;
+module Response = Types.NavigationResponse;
 
 type error =
   | MissingResponseKind

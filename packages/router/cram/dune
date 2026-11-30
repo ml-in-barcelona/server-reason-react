@@ -5,5 +5,5 @@
  (deps
   %{bin:refmt}
   %{bin:server-reason-react.router-gen}
-  ../runtime/shared/RouterPattern.re
-  ../runtime/shared/RouterUrl.ml))
+  ../runtime/shared/Pattern.re
+  ../runtime/shared/Url.ml))

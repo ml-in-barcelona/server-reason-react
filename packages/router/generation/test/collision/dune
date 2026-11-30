@@ -1,10 +1,10 @@
 (rule
- (targets Router.ml Router.mli RouterRegistry.ml)
+ (targets Routes.ml Routes.mli RoutesRegistry.ml)
  (deps RouterDefinition.ml)
  (action
   (progn
    (with-stdout-to
-    Router.ml
+    Routes.ml
     (with-stdin-from
      RouterDefinition.ml
      (run
@@ -14,7 +14,7 @@
       --source
       RouterDefinition.ml)))
    (with-stdout-to
-    Router.mli
+    Routes.mli
     (with-stdin-from
      RouterDefinition.ml
      (run
@@ -24,7 +24,7 @@
       --source
       RouterDefinition.ml)))
    (with-stdout-to
-    RouterRegistry.ml
+    RoutesRegistry.ml
     (with-stdin-from
      RouterDefinition.ml
      (run
@@ -36,7 +36,7 @@
 
 (test
  (name test_collision)
- (modules NoteId Pages Router RouterRegistry Test_collision)
+ (modules NoteId Pages Routes RoutesRegistry Test_collision)
  (libraries
   alcotest
   js
@@ -50,4 +50,4 @@
   (per_module
    ((pps server-reason-react.ppx)
     Pages
-    Router))))
+    Routes))))

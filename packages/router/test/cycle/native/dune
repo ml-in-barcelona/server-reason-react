@@ -8,8 +8,8 @@
   NoteId
   NoteLoader
   NotePage
-  Router
-  RouterRegistry
+  Routes
+  RoutesRegistry
   ScalarId
   ScalarPage
   SearchPage
@@ -31,7 +31,7 @@
     AssetPage
     Attachments
     NotePage
-    Router
+    Routes
     ScalarPage
     SearchPage
     TeamMemberPage
@@ -55,10 +55,10 @@
  (files ../shared/NoteId.re))
 
 (copy_files
- (files ../shared/Router.re))
+ (files ../shared/Routes.re))
 
 (copy_files
- (files ../shared/RouterRegistry.re))
+ (files ../shared/RoutesRegistry.re))
 
 (copy_files
  (files ../shared/WorkspaceId.re))

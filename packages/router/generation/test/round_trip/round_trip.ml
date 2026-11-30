@@ -12,23 +12,23 @@ let show_props = function
       Printf.sprintf "OptRest lead=%d rest=[%s]" lead (String.concat "; " (List.map (Printf.sprintf "%S") rest))
 
 let href = function
-  | Pages.Scalars (i, s, b, c) -> Router.Scalars.href ~i ~s ~b ~c ()
-  | Optional (i, s) -> Router.Optional.href ?i ?s ()
-  | Rest parts -> Router.Rest.href ~parts ()
-  | OptRest (lead, rest) -> Router.OptRest.href ~lead ~rest ()
+  | Pages.Scalars (i, s, b, c) -> Routes.Scalars.href ~i ~s ~b ~c ()
+  | Optional (i, s) -> Routes.Optional.href ?i ?s ()
+  | Rest parts -> Routes.Rest.href ~parts ()
+  | OptRest (lead, rest) -> Routes.OptRest.href ~lead ~rest ()
 
 let serve pathname =
-  match RouterEngine.Path.stripBasePath ~basePath:"/base" pathname with
+  match Router.Server.Path.stripBasePath ~basePath:"/base" pathname with
   | None -> Error "outside the base path"
   | Some pathname -> (
-      let search = match RouterEngine.Search.parse "" with Ok search -> search | Error _ -> assert false in
-      match RouterEngine.EndpointRegistry.find RouterRegistry.registry ~pathname with
+      let search = match Router.Server.Search.parse "" with Ok search -> search | Error _ -> assert false in
+      match Router.Server.EndpointRegistry.find RoutesRegistry.registry ~pathname with
       | Error (MalformedEscape _) -> Error "malformed escape"
       | Error (EncodedSlash _) -> Error "encoded slash"
       | Error (InvalidPath _) -> Error "invalid path"
       | Ok None -> Error "no matching route"
       | Ok (Some matched) -> (
-          match RouterEngine.EndpointRegistry.decode matched ~search with
+          match Router.Server.EndpointRegistry.decode matched ~search with
           | Error (InvalidPathParameter { name }) -> Error ("invalid path parameter " ^ name)
           | Error (InvalidSearchParameter { name }) -> Error ("invalid search parameter " ^ name)
           | Error (NotFound _) -> Error "not found"
@@ -37,17 +37,16 @@ let serve pathname =
           | Ok prepared -> (
               Pages.rendered := None;
               match
-                Lwt_main.run (RouterEngine.Execution.run (RouterEngine.Endpoint.execution prepared ~context:()))
+                Lwt_main.run (Router.Server.Execution.run (Router.Server.Endpoint.execution prepared ~context:()))
               with
-              | RouterRuntime.Loader.Data plan ->
+              | Router.Loader.Data plan ->
                   let resolved =
                     Lwt_main.run
-                      (RouterEngine.Plan.resolve plan ~applicationStatus:(fun _ ->
-                           RouterRuntime.Status.InternalServerError))
+                      (Router.Server.Plan.resolve plan ~applicationStatus:(fun _ -> Router.Status.InternalServerError))
                   in
                   ignore
                     (Lwt_main.run
-                       (ReactServerDOM.render_html ~skipRoot:true (RouterEngine.Plan.resolvedElement resolved)));
+                       (ReactServerDOM.render_html ~skipRoot:true (Router.Server.Plan.resolvedElement resolved)));
                   Option.to_result ~none:"no page rendered" !Pages.rendered
               | _ -> Error "no page plan")))
 

@@ -1,7 +1,7 @@
 [@react.client.component]
 let make =
     (
-      ~initial: RouterTypes.Navigation.committed,
+      ~initial: Types.Navigation.committed,
       ~protocolVersion: int,
       ~registryFingerprint: string,
       ~basePath: string,

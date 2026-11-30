@@ -1,7 +1,7 @@
-type pattern = RouterPattern.t
+type pattern = Pattern.t
 
 let wellFormed value =
-  if RouterPattern.validUtf8 value then value
+  if Pattern.validUtf8 value then value
   else
     let length = String.length value in
     let buffer = Buffer.create length in
@@ -19,7 +19,7 @@ let encode value = Js.Global.encodeURIComponent (wellFormed value)
 let encodeSegment = encode
 
 let pattern path =
-  match RouterPattern.parseTemplate path with
+  match Pattern.parseTemplate path with
   | Ok pattern -> pattern
   | Error _ -> invalid_arg ("invalid generated route pattern " ^ path)
 
@@ -30,6 +30,6 @@ let encodeSearch search =
   |> String.concat "&"
 
 let destinationFromPattern ~pattern ~parameters ~search =
-  RouterTypes.renderDestination ~pattern ~parameters ~search ~encodeParameter:encodeSegment ~encodeSearch
+  Types.renderDestination ~pattern ~parameters ~search ~encodeParameter:encodeSegment ~encodeSearch
 
-let withHash = RouterTypes.destinationWithHash ~encode
+let withHash = Types.destinationWithHash ~encode

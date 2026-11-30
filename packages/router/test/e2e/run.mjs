@@ -199,12 +199,12 @@ check("a render error in a transition shows the error boundary and ends the pend
       document.querySelector("main")?.innerText.includes("The requested note could not be loaded."),
     );
     await absenceWindow(page);
-    const pending = await page.evaluate(() => document.querySelectorAll("a[data-router-pending]").length);
-    assert.equal(pending, 0, "pending marks stayed after the boundary was shown");
+    const pending = await page.evaluate(() => document.querySelectorAll("a.link-pending").length);
+    assert.equal(pending, 0, "pending classes stayed after the boundary was shown");
     await page.click(".layout-long");
     await page.waitForSelector("#e2e-long");
     assert.equal(pathOf(page), "/demo/router/e2e/long");
-    return `boundary shown, pending marks ${pending}, next navigation renders the page`;
+    return `boundary shown, pending classes ${pending}, next navigation renders the page`;
   }),
 );
 
@@ -350,6 +350,30 @@ check("navigate with resetScroll=false keeps the scroll position", async ({ page
   return `resetScroll=false ${kept}, default ${reset}`;
 });
 
+check("a search update that asks the server keeps the scroll with a hash in the URL", async ({ page, net, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e#section`);
+  await ready(page, "#search-update");
+  await scrollTo(page, 500);
+  const mark = net.mark();
+  await page.evaluate(() => document.querySelector("#search-update").click());
+  await page.waitForURL(`${origin}/demo/router/e2e?text=identity#section`);
+  await absenceWindow(page);
+  const kept = Math.round(await scrollY(page));
+  const asked = navigations(net.since(mark), "/demo/router/e2e?text=identity").length;
+  await page.evaluate(() => document.querySelector("#navigate-hash").click());
+  await page.waitForURL(`${origin}/demo/router/e2e#section`);
+  await page
+    .waitForFunction(() => Math.abs(document.querySelector("#section").getBoundingClientRect().top) <= 2, null, {
+      timeout: 5_000,
+    })
+    .catch(() => null);
+  const sectionTop = await page.evaluate(() => Math.round(document.querySelector("#section").getBoundingClientRect().top));
+  assert.equal(asked, 1, "the search update did not ask the server");
+  assert.equal(kept, 500, "the search update scrolled to the fragment");
+  assert.ok(Math.abs(sectionTop) <= 2, `a navigate with a hash did not scroll to the fragment (top ${sectionTop})`);
+  return `search update kept ${kept}, navigate with a hash put the section at ${sectionTop}`;
+});
+
 check("redirect is followed on the client", async ({ page, net, origin }) => {
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, "#navigate-redirect");
@@ -384,7 +408,7 @@ check("server function redirect lands on the target", async ({ page, net, origin
   return `action responses ${JSON.stringify(redirects)}, navigation requests ${navigations(after, "/demo/router/e2e/long").length}, history +1`;
 });
 
-check("aria-current on Link after hydration, no hydration warnings", async ({ page, net, origin }) => {
+check("aria-current from useRoute and sameUrl after hydration, no hydration warnings", async ({ page, net, origin }) => {
   const response = await page.goto(`${origin}/demo/router/e2e`);
   const html = await response.text();
   await ready(page, ".link-self");
@@ -441,6 +465,28 @@ check("view transitions set data-router-nav", async ({ page, origin }) => {
   const seen = await page.evaluate(() => window.__routerNav);
   assert.deepEqual(seen, ["push", "back"]);
   return `seen ${JSON.stringify(seen)}, removed after each transition`;
+});
+
+check("with view transitions navigate resolves after the new page renders", async ({ page, origin }) => {
+  await page.addInitScript(() => {
+    window.__heldUpdates = [];
+    const start = Document.prototype.startViewTransition;
+    Document.prototype.startViewTransition = function (update) {
+      return start.call(this, () => new Promise((resolve) => window.__heldUpdates.push(() => resolve(update()))));
+    };
+  });
+  await page.goto(`${origin}/demo/router/e2e`);
+  await ready(page, "#navigate-current-revalidate");
+  await page.click("#navigate-current-revalidate");
+  await page.waitForFunction(() => window.__heldUpdates.length === 1);
+  await page.waitForTimeout(300);
+  const held = await page.textContent("#navigate-result");
+  await page.evaluate(() => window.__heldUpdates.shift()());
+  await page.waitForFunction(() => document.querySelector("#navigate-result").textContent.startsWith("committed"));
+  const released = await page.textContent("#navigate-result");
+  assert.equal(held, "pending", "navigate resolved before the view transition rendered the page");
+  assert.equal(released, "committed /demo/router/e2e");
+  return `while the update was held ${JSON.stringify(held)}, after ${JSON.stringify(released)}`;
 });
 
 check("blocker holds Back and proceed resumes it", async ({ page, origin }) => {
@@ -734,7 +780,7 @@ check("page form without JavaScript posts once and shows the change", async ({ b
   }
 });
 
-check("layout links move aria-current after a patch and a search update", async ({ page, net, origin }) => {
+check("layout links from useRoute move aria-current after a patch and a search update", async ({ page, net, origin }) => {
   const kinds = [];
   page.on("response", (response) => {
     const kind = response.headers()["router-response"];
@@ -769,7 +815,7 @@ check("layout links move aria-current after a patch and a search update", async 
   await page.waitForFunction(() => location.search.includes("text=x"));
   await expectCurrent({ e2e: null, long: null });
   const afterSearch = await current();
-  assert.deepEqual(kinds, ["full", "patch", "patch"], "the navigations were not patches");
+  assert.deepEqual(kinds, ["full", "patch", "patch", "full"], "the navigations were not patches, or the search update did not ask the server");
   assert.deepEqual(afterPatchBack, { e2e: "page", long: null });
   assert.deepEqual(afterPatch, { e2e: null, long: "page" });
   assert.deepEqual(afterSearch, { e2e: null, long: null });
@@ -864,6 +910,24 @@ check("a script URL in Router-Redirect is refused", async ({ page, origin }) => 
   return `header ${JSON.stringify(response.headers()["router-redirect"])}, script did not run, URL unchanged`;
 });
 
+check("a failed navigation reaches ClientOptions onNavigationError", async ({ page, origin }) => {
+  await page.route("**/demo/router/1", async (route) => {
+    if (!(route.request().headers().accept ?? "").includes("application/react.component")) return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), "router-response": "bogus" } });
+  });
+  await page.goto(`${origin}/demo/router`);
+  await ready(page, 'a[href="/demo/router/1"]');
+  await page.click('a[href="/demo/router/1"]');
+  await page.waitForFunction(() => (window.__routerNavigationErrors ?? []).length > 0, null, { timeout: 5_000 });
+  const errors = await page.evaluate(() => window.__routerNavigationErrors);
+  assert.equal(errors.length, 1, "expected one navigation error");
+  assert.equal(new URL(errors[0].target, origin).pathname, "/demo/router/1");
+  assert.equal(errors[0].recovery, "stay-on-page");
+  assert.equal(pathOf(page), "/demo/router");
+  return `error: ${errors[0].message}, recovery ${errors[0].recovery}`;
+});
+
 check("a shallow entry with a malformed pair stays on the client", async ({ page, net, origin }) => {
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, "#e2e-page");
@@ -906,7 +970,7 @@ async function slowPage({ page, net, origin }) {
   });
   await closeGate(page);
   await page.click(".link-slow");
-  await page.waitForSelector(".link-slow[data-router-pending]", { timeout: 5_000 });
+  await page.waitForSelector(".link-slow.link-pending", { timeout: 5_000 });
   await renderedInTransition(page, "slow");
   await page.waitForFunction(() => document.querySelector("#slow-pending")?.textContent === "pending");
   await page.click("#pending-click");
@@ -914,12 +978,12 @@ async function slowPage({ page, net, origin }) {
   const duringOld = await page.evaluate(() => ({
     page: document.querySelector("#e2e-page") !== null,
     slow: document.querySelector("#e2e-slow") !== null,
-    pending: Array.from(document.querySelectorAll("a[data-router-pending]"), (a) => a.className).sort(),
+    pending: Array.from(document.querySelectorAll("a.link-pending"), (a) => a.classList[0]).sort(),
   }));
   await releaseGate(page);
   await page.waitForSelector("#e2e-slow", { timeout: 10_000 });
   const after = await page.evaluate(() => ({
-    pending: document.querySelectorAll("a[data-router-pending]").length,
+    pending: document.querySelectorAll("a.link-pending").length,
     page: document.querySelector("#e2e-page") !== null,
   }));
   assert.equal(pathOf(page), "/demo/router/e2e/slow");
@@ -929,12 +993,12 @@ async function slowPage({ page, net, origin }) {
     "the old page was not kept while pending, or the wrong links were pending",
   );
   assert.equal(sawFallback, false, "the root loading fallback replaced the old page");
-  assert.deepEqual(after, { pending: 0, page: false }, "pending marks stayed after the commit");
+  assert.deepEqual(after, { pending: 0, page: false }, "pending classes stayed after the commit");
   assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
   return `while pending ${JSON.stringify(duringOld)}, fallback shown ${sawFallback}, after ${JSON.stringify(after)}`;
 }
 
-check("Link activeWhen=Subtree and useIsActive match the path and the paths below it", async ({ page, net, origin }) => {
+check("links with underPath and sameUrl match the path and the paths below it", async ({ page, net, origin }) => {
   const state = () =>
     page.evaluate(() => ({
       subtree: document.querySelector(".layout-e2e-subtree").getAttribute("aria-current"),
@@ -1035,6 +1099,171 @@ check("two functional search updates in one handler compose into one entry", asy
   assert.deepEqual(requests, [], "a search update asked the server");
   assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
   return `URL ${url.search}, history +${after - before}`;
+});
+
+async function searchUpdateRun(page, net, origin, button) {
+  await page.goto(`${origin}/demo/router/e2e/search?view=v1`);
+  await ready(page, button);
+  const before = await page.evaluate(() => history.length);
+  const mark = net.mark();
+  await page.click(button);
+  await page.waitForFunction(() => document.querySelector("#search-result")?.textContent !== "");
+  await absenceWindow(page);
+  const url = new URL(page.url());
+  const shown = await page.evaluate(() => ({
+    result: document.querySelector("#search-result").textContent,
+    view: document.querySelector("#server-view").textContent,
+    serverPanel: document.querySelector("#server-panel").textContent,
+    clientPanel: document.querySelector("#client-panel").textContent,
+  }));
+  return {
+    search: url.search,
+    shown,
+    entries: (await page.evaluate(() => history.length)) - before,
+    requests: net.since(mark).filter((r) => (r.rsc && !r.prefetch) || r.document),
+  };
+}
+
+check("a search update that changes a key without ~shallow asks the server", async ({ page, net, origin }) => {
+  const run = await searchUpdateRun(page, net, origin, "#update-view");
+  assert.equal(run.search, "?view=v2");
+  assert.deepEqual(run.shown, {
+    result: "committed /demo/router/e2e/search?view=v2",
+    view: "v2",
+    serverPanel: "none",
+    clientPanel: "none",
+  });
+  assert.equal(run.entries, 1, "a Push search update did not add one entry");
+  assert.deepEqual(
+    run.requests.map((r) => r.url),
+    ["/demo/router/e2e/search?view=v2"],
+    "the search update did not ask the server once",
+  );
+  assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+  return `URL ${run.search}, history +${run.entries}, requests ${run.requests.length}`;
+});
+
+check("a Replace search update that asks the server keeps the history entry", async ({ page, net, origin }) => {
+  const run = await searchUpdateRun(page, net, origin, "#replace-view");
+  assert.equal(run.search, "?view=v4");
+  assert.equal(run.shown.view, "v4");
+  assert.equal(run.entries, 0, "a Replace search update added an entry");
+  assert.equal(run.requests.length, 1, "the search update did not ask the server once");
+  return `URL ${run.search}, history +${run.entries}`;
+});
+
+for (const [button, order] of [
+  ["#batch-mixed", "shallow first"],
+  ["#batch-mixed-reverse", "server first"],
+]) {
+  check(`two search updates in one handler, ${order}, ask the server for both and push one entry`, async ({ page, net, origin }) => {
+    const run = await searchUpdateRun(page, net, origin, button);
+    assert.equal(run.search, "?panel=x&view=v3");
+    assert.deepEqual(run.shown, {
+      result: "committed /demo/router/e2e/search?panel=x&view=v3",
+      view: "v3",
+      serverPanel: "x",
+      clientPanel: "x",
+    });
+    assert.equal(run.entries, 1, "two Push updates in one handler did not make one entry");
+    assert.equal(run.requests.at(-1)?.url, "/demo/router/e2e/search?panel=x&view=v3", "the last request was not for both updates");
+    assert.ok(run.requests.every((r) => !r.document), "a search update loaded a document");
+    assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+    return `URL ${run.search}, history +${run.entries}, requests ${JSON.stringify(run.requests.map((r) => r.url))}`;
+  });
+}
+
+check("a blocker holds a search update that asks the server, a shallow update cancels it, proceed runs it", async ({ page, net, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e/search?view=v1`);
+  await ready(page, "#search-block");
+  const before = await page.evaluate(() => history.length);
+  const blockerText = () => page.textContent("#search-blocker");
+  await page.click("#search-block");
+  const mark = net.mark();
+  await page.click("#update-view");
+  await page.waitForFunction(() => document.querySelector("#search-blocker").textContent.startsWith("blocked"));
+  const held = await blockerText();
+  const heldSearch = new URL(page.url()).search;
+  await page.click("#set-panel");
+  await page.waitForFunction(() => document.querySelector("#client-panel").textContent === "s");
+  await absenceWindow(page);
+  const afterShallow = {
+    search: new URL(page.url()).search,
+    blocker: await blockerText(),
+    result: await page.textContent("#search-result"),
+  };
+  await page.click("#update-view");
+  await page.waitForFunction(() => document.querySelector("#search-blocker").textContent.startsWith("blocked"));
+  await page.click("#search-proceed");
+  await page.waitForFunction(() => document.querySelector("#server-view")?.textContent === "v2");
+  await absenceWindow(page);
+  const final = {
+    search: new URL(page.url()).search,
+    result: await page.textContent("#search-result"),
+    serverPanel: await page.textContent("#server-panel"),
+  };
+  const entries = (await page.evaluate(() => history.length)) - before;
+  const requests = net.since(mark).filter((r) => (r.rsc && !r.prefetch) || r.document);
+  assert.equal(held, "blocked /demo/router/e2e/search?view=v2Leave");
+  assert.equal(heldSearch, "?view=v1", "the held search update changed the URL");
+  assert.deepEqual(afterShallow, {
+    search: "?panel=s&view=v1",
+    blocker: "unblocked",
+    result: "committed /demo/router/e2e/search?panel=s&view=v1",
+  });
+  assert.deepEqual(final, {
+    search: "?panel=s&view=v2",
+    result: "committed /demo/router/e2e/search?panel=s&view=v2",
+    serverPanel: "s",
+  });
+  assert.equal(entries, 2, "expected one entry for the shallow updates and one for the proceeded update");
+  assert.deepEqual(
+    requests.map((r) => r.url),
+    ["/demo/router/e2e/search?panel=s&view=v2"],
+    "only the proceeded update should ask the server",
+  );
+  assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+  return `held ${JSON.stringify(held)}, after the shallow update ${JSON.stringify(afterShallow)}, after proceed ${JSON.stringify(final)}, history +${entries}`;
+});
+
+check("the sidebar search asks the server once after typing stops, and at once on Enter", async ({ page, net, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e`);
+  await ready(page, "#sidebar-search-input");
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  const before = await page.evaluate(() => history.length);
+  const mark = net.mark();
+  const searches = () => net.since(mark).filter((r) => (r.rsc && !r.prefetch) || r.document).map((r) => r.url);
+  await page.type("#sidebar-search-input", "abc");
+  const typed = await page.inputValue("#sidebar-search-input");
+  await page.clock.runFor(299);
+  const beforeDelay = searches();
+  const waiting = await page.inputValue("#sidebar-search-input");
+  const debounced = page.waitForRequest((r) => r.url().endsWith("/demo/router/e2e?text=abc"));
+  await page.clock.runFor(1);
+  await debounced;
+  const submitted = page.waitForRequest((r) => r.url().endsWith("/demo/router/e2e?text=abcd"));
+  await page.type("#sidebar-search-input", "d");
+  await page.press("#sidebar-search-input", "Enter");
+  await submitted;
+  await page.clock.resume();
+  await page.waitForFunction(() => location.search === "?text=abcd");
+  await absenceWindow(page);
+  const after = {
+    requests: searches(),
+    input: await page.inputValue("#sidebar-search-input"),
+    entries: (await page.evaluate(() => history.length)) - before,
+  };
+  assert.equal(typed, "abc", "the input did not show the typed text at once");
+  assert.deepEqual(beforeDelay, [], "the search asked the server before 300 ms without typing");
+  assert.equal(waiting, "abc", "the input lost the typed text while the update waited");
+  assert.deepEqual(
+    after,
+    { requests: ["/demo/router/e2e?text=abc", "/demo/router/e2e?text=abcd"], input: "abcd", entries: 0 },
+    "expected one request after typing stopped and one on Enter",
+  );
+  assert.deepEqual(reactConsole(net), [], "React errors or warnings in the console");
+  return `requests ${JSON.stringify(after.requests)}, input ${after.input}, history +${after.entries}`;
 });
 
 async function withReducedMotion(browser, run) {

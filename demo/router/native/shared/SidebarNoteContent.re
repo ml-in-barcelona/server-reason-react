@@ -23,15 +23,14 @@ let make =
       ~children: React.element,
       ~expandedChildren: React.element,
     ) => {
-  let (search, _) = Router.useSearch();
+  let { Routes.route, search, _ } = Routes.useRoute();
   let (isExpanded, setIsExpanded) = RR.useStateValue(false);
   let isActive =
-    switch (Router.useRoute()) {
-    | Some(Router.Note({ id: activeId }))
-    | Some(Router.EditNote({ id: activeId })) => activeId == id
+    switch (route) {
+    | Some(Routes.Note({ id: activeId }))
+    | Some(Routes.EditNote({ id: activeId })) => activeId == id
     | _ => false
     };
-  let ariaCurrent = isActive ? Some("page") : None;
   let detailsId = "sidebar-note-details-" ++ NoteId.to_string(id);
 
   <div
@@ -41,13 +40,13 @@ let make =
       isActive
         ? Theme.border(Theme.Color.Gray14) : Theme.border(Theme.Color.Gray4),
     ])}>
-    <Router.Note
+    <Routes.Note
       id
       search
       className="relative p-4 w-full justify-between items-start flex-wrap transition-[max-height] duration-250 ease-out scale-100 flex flex-col gap-1 cursor-pointer"
-      ?ariaCurrent>
+      isActive>
       children
-    </Router.Note>
+    </Routes.Note>
     <div id=detailsId className="px-4" hidden={!isExpanded}>
       expandedChildren
     </div>

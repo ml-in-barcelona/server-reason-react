@@ -3,37 +3,37 @@ let expect = (label, expected, actual) =>
     failwith(label ++ ": expected " ++ expected ++ ", got " ++ actual);
   };
 
-expect("optional catch-all absent", "/site/docs", Router.Docs.href());
+expect("optional catch-all absent", "/site/docs", Routes.Docs.href());
 expect(
   "optional catch-all present",
   "/site/docs/guide/caf%C3%A9/a%20b",
-  Router.Docs.href(
+  Routes.Docs.href(
     ~rest=["guide", "caf" ++ Js.String.fromCharCode(233), "a b"],
     (),
   ),
 );
-expect("optional segment absent", "/site/help", Router.Help.href());
+expect("optional segment absent", "/site/help", Routes.Help.href());
 expect(
   "optional segment present",
   "/site/help/de%20ch/topics/3",
-  Router.HelpTopic.href(~lang="de ch", ~topic=3, ()),
+  Routes.HelpTopic.href(~lang="de ch", ~topic=3, ()),
 );
 expect(
   "hash after search",
   "/site/notes/1?tab=a%20b#top",
-  Router.Note.href(~id=1, ~search={ tab: Some("a b") }, ~hash="top", ()),
+  Routes.Note.href(~id=1, ~search={ tab: Some("a b") }, ~hash="top", ()),
 );
 expect(
   "encoded hash",
   "/site/notes/1#a%20b%23%C3%A9",
-  Router.Note.href(~id=1, ~hash="a b#" ++ Js.String.fromCharCode(233), ()),
+  Routes.Note.href(~id=1, ~hash="a b#" ++ Js.String.fromCharCode(233), ()),
 );
 expect(
   "lone surrogate hash",
   "/site/notes/1#%EF%BF%BD",
-  Router.Note.href(~id=1, ~hash=Js.String.fromCharCode(0xd800), ()),
+  Routes.Note.href(~id=1, ~hash=Js.String.fromCharCode(0xd800), ()),
 );
-expect("empty hash", "/site/notes/1", Router.Note.href(~id=1, ~hash="", ()));
+expect("empty hash", "/site/notes/1", Routes.Note.href(~id=1, ~hash="", ()));
 expect(
   "search record",
   "/site/inspector?error=e&hash=a&target=x",
@@ -51,7 +51,7 @@ expect(
   string_of_int(List.length(SearchJsx.elements)),
 );
 
-RouterReact.searchValues :=
+Router.React.searchValues :=
   [
     ("info-page", ["x"]),
     ("infoPage", ["label"]),
@@ -77,11 +77,13 @@ switch (supportSearch^) {
     string_of_int(search.resourcesProjectId),
   );
   expect("useSearch reads many key", "w", String.concat(",", search.zone));
-  update({
-    ...search,
-    infoPage: Some("y"),
-    alpha: Some("q"),
-  })
+  update(_ =>
+    {
+      ...search,
+      infoPage: Some("y"),
+      alpha: Some("q"),
+    }
+  )
   |> ignore;
   let describe = values =>
     values
@@ -89,7 +91,7 @@ switch (supportSearch^) {
          name ++ "=" ++ String.concat(",", values)
        )
     |> String.concat("&");
-  switch (RouterReact.searchUpdates^) {
+  switch (Router.React.searchUpdates^) {
   | [(owned, values)] =>
     expect(
       "useSearch owns keys",
@@ -103,15 +105,24 @@ switch (supportSearch^) {
     );
   | _ => failwith("expected one search update")
   };
+  expect(
+    "useSearch passes the shallow keys",
+    "z",
+    switch (Router.React.searchShallow^) {
+    | [shallow] => String.concat(",", shallow)
+    | _ => "expected one search update"
+    },
+  );
 };
 
-RouterReact.searchValues := [("info-page", ["x"]), ("other", ["kept"])];
-RouterReact.searchUpdates := [];
+Router.React.searchValues := [("info-page", ["x"]), ("other", ["kept"])];
+Router.React.searchUpdates := [];
+Router.React.searchShallow := [];
 let supportUpdate = ref(None);
-SearchJsx.renderSupportUpdate(update => supportUpdate := Some(update))
+SearchJsx.renderSupportSearch((_, update) => supportUpdate := Some(update))
 |> ignore;
 switch (supportUpdate^) {
-| None => failwith("Support.useUpdateSearch did not render")
+| None => failwith("Support.useSearch did not render")
 | Some(update) =>
   update(search =>
     {
@@ -129,9 +140,9 @@ switch (supportUpdate^) {
   )
   |> ignore;
   expect(
-    "useUpdateSearch composes updates from the latest value",
+    "useSearch update composes updates from the latest value",
     "info-page=x12&other=kept&z=a",
-    RouterReact.searchValues^
+    Router.React.searchValues^
     |> List.sort(((left, _), (right, _)) => String.compare(left, right))
     |> List.map(((name, values)) =>
          name ++ "=" ++ String.concat(",", values)
@@ -139,12 +150,17 @@ switch (supportUpdate^) {
     |> String.concat("&"),
   );
   expect(
-    "useUpdateSearch owns the route keys",
+    "useSearch update owns the route keys",
     "info-page resources-projectId z a-zone",
-    switch (RouterReact.searchUpdates^) {
+    switch (Router.React.searchUpdates^) {
     | [(owned, _), _] => String.concat(" ", owned)
     | _ => "expected two updates"
     },
+  );
+  expect(
+    "useSearch update passes the shallow keys",
+    "z z",
+    String.concat(" ", List.concat(Router.React.searchShallow^)),
   );
 };
 
@@ -153,7 +169,7 @@ expect(
   "z",
   String.concat(
     ",",
-    RouterEngine.shallowSearch(Router.Support.destination()),
+    Router.Generated.shallowSearch(Routes.Support.destination()),
   ),
 );
 expect(
@@ -161,9 +177,9 @@ expect(
   "",
   String.concat(
     ",",
-    RouterEngine.shallowSearch(
-      Router.Inspector.destination(
-        ~search=Router.Inspector.search(~target="t", ()),
+    Router.Generated.shallowSearch(
+      Routes.Inspector.destination(
+        ~search=Routes.Inspector.search(~target="t", ()),
         (),
       ),
     ),
@@ -171,29 +187,27 @@ expect(
 );
 
 let level = destination =>
-  RouterRuntime.PrefetchLevel.toString(
-    RouterRuntime.prefetchLevel(destination),
-  );
+  Router.PrefetchLevel.toString(Router.prefetchLevel(destination));
 expect(
   "prefetch default",
   "intent",
-  level(Router.Note.destination(~id=1, ())),
+  level(Routes.Note.destination(~id=1, ())),
 );
-expect("prefetch group", "viewport", level(Router.Settings.destination()));
+expect("prefetch group", "viewport", level(Routes.Settings.destination()));
 expect(
   "prefetch override",
   "off",
-  level(Router.SettingsBilling.destination()),
+  level(Routes.SettingsBilling.destination()),
 );
 expect(
   "prefetch hash",
   "viewport",
-  level(Router.Settings.destination(~hash="top", ())),
+  level(Routes.Settings.destination(~hash="top", ())),
 );
 
 let matches = (path, pathname) =>
-  switch (RouterPattern.parse(path)) {
-  | Ok(pattern) => RouterPattern.matchesPath(pattern, pathname)
+  switch (Router.Pattern.parse(path)) {
+  | Ok(pattern) => Router.Pattern.matchesPath(pattern, pathname)
   | Error(_) => failwith("invalid pattern " ++ path)
   };
 let expectMatch = (path, pathname, expected) =>
@@ -227,9 +241,9 @@ expectMatch(
 );
 
 let within = (basePath, path, pathname, expected) =>
-  switch (RouterPattern.parse(path)) {
+  switch (Router.Pattern.parse(path)) {
   | Ok(pattern) =>
-    if (RouterPattern.matchesPath(~basePath, pattern, pathname) != expected) {
+    if (Router.Pattern.matchesPath(~basePath, pattern, pathname) != expected) {
       failwith("matchesPath ~basePath:" ++ basePath ++ " " ++ pathname);
     }
   | Error(_) => failwith("invalid pattern " ++ path)
