@@ -802,39 +802,19 @@ let testActiveRouteHooks = () => {
   );
 };
 
-let result = Alcotest.(result(string, string));
-
-let testTryHref = () => {
-  Alcotest.check(
-    result,
-    "valid",
-    Ok("/site/docs/a%20b"),
-    Routes.DocsTopic.tryHref(~topic="a b", ()),
-  );
-  Alcotest.check(
-    result,
-    "slash",
-    Error("route parameters must be valid non-empty path segments"),
-    Routes.DocsTopic.tryHref(~topic="a/b", ()),
-  );
-  Alcotest.check(
-    result,
-    "empty",
-    Error("route parameters must be valid non-empty path segments"),
-    Routes.DocsTopic.tryHref(~topic="", ()),
-  );
-  Alcotest.check(
-    result,
-    "dot",
-    Error("route parameters must be valid non-empty path segments"),
-    Routes.DocsTopic.tryHref(~topic="..", ()),
-  );
-  Alcotest.(check(bool))(
-    "destination",
-    true,
-    Result.map(Router.href, Routes.Note.tryDestination(~id=1, ()))
-    == Ok("/site/notes/1"),
-  );
+let testHrefEncodesAnyText = () => {
+  let check = (name, expected, topic) =>
+    Alcotest.check(
+      string,
+      name,
+      expected,
+      Routes.DocsTopic.href(~topic, ()),
+    );
+  check("space", "/site/docs/a%20b", "a b");
+  check("slash", "/site/docs/a%2Fb", "a/b");
+  check("empty", "/site/docs/", "");
+  check("dot segment", "/site/docs/..", "..");
+  check("control character", "/site/docs/a%0Ab", "a\nb");
 };
 
 let testLinkAttributes = () => {
@@ -942,7 +922,11 @@ let () =
       (
         "destinations",
         [
-          Alcotest.test_case("try href", `Quick, testTryHref),
+          Alcotest.test_case(
+            "href encodes any text",
+            `Quick,
+            testHrefEncodesAnyText,
+          ),
           Alcotest.test_case("absolute href", `Quick, testAbsoluteHref),
           Alcotest.test_case("link attributes", `Quick, testLinkAttributes),
         ],

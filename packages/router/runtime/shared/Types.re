@@ -543,25 +543,7 @@ module Navigation = {
 module CatchAll = {
   let parse = value => Ok(String.split_on_char('/', value));
 
-  let toString = segments =>
-    switch (segments) {
-    | [] =>
-      invalid_arg("catch-all route parameters require at least one segment")
-    | segments =>
-      List.iter(
-        segment =>
-          if (segment == ""
-              || segment == "."
-              || segment == ".."
-              || String.contains(segment, '/')) {
-            invalid_arg(
-              "catch-all route parameters must be non-empty path segments",
-            );
-          },
-        segments,
-      );
-      String.concat("/", segments);
-    };
+  let toString = segments => String.concat("/", segments);
 };
 
 module Search = {

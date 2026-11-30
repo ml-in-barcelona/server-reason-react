@@ -493,26 +493,15 @@ expect(
   == "%EF%BC%A1=1&%F0%9F%98%80=2",
 );
 
-let rejects = encode =>
-  try(
-    {
-      ignore(encode());
-      false;
-    }
-  ) {
-  | Invalid_argument(_) => true
-  };
 expect(
-  "a lone surrogate in a search value was printed",
-  rejects(() =>
-    Generated.encodeSearch([("k", [Js.String.fromCharCode(0xd800)])])
-  ),
+  "a lone surrogate in a search value was not replaced",
+  Generated.encodeSearch([("k", [Js.String.fromCharCode(0xd800)])])
+  == "k=%EF%BF%BD",
 );
 expect(
-  "a lone surrogate in a search name was printed",
-  rejects(() =>
-    Generated.encodeSearch([(Js.String.fromCharCode(0xdc00), ["v"])])
-  ),
+  "a lone surrogate in a search name was not replaced",
+  Generated.encodeSearch([(Js.String.fromCharCode(0xdc00), ["v"])])
+  == "%EF%BF%BD=v",
 );
 expect(
   "a surrogate pair in a search value was replaced",

@@ -533,16 +533,14 @@ let segment_encoding_round_trips =
       if decode ~plus:true <> Ok value then failf "plus changed it";
       if String.contains encoded '/' then failf "left a slash unescaped";
       let valid = reference_decode_segment encoded <> None in
-      match
-        Router.Generated.destinationFromPattern
-          ~pattern:(Router.Generated.pattern "/:v<string>")
-          ~parameters:[ ("v", value) ]
-          ~search:[]
-      with
-      | destination ->
-          if not valid then failf "rendered an invalid segment";
-          if Router.href destination <> "/" ^ encoded then failf "href %S" (Router.href destination)
-      | exception Invalid_argument _ -> if valid then failf "refused a valid segment")
+      let href =
+        Router.href
+          (Router.Generated.destinationFromPattern
+             ~pattern:(Router.Generated.pattern "/:v<string>")
+             ~parameters:[ ("v", value) ]
+             ~search:[])
+      in
+      if valid && href <> "/" ^ encoded then failf "href %S" href)
 
 let show_pair (path, pathname) = quote path ^ " " ^ quote pathname
 

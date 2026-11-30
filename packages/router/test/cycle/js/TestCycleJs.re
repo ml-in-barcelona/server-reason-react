@@ -13,13 +13,8 @@ if (Client.scalarHref("caf" ++ Js.String.fromCharCode(233) ++ "+@")
     != "/fixture/scalar/caf%C3%A9%2B%40") {
   failwith("generated Melange custom scalar href did not encode the value");
 };
-try(
-  {
-    ignore(Client.scalarHref("a/b"));
-    failwith("generated Melange custom scalar href accepted a slash");
-  }
-) {
-| Invalid_argument(_) => ()
+if (Client.scalarHref("a/b") != "/fixture/scalar/a%2Fb") {
+  failwith("generated Melange custom scalar href did not encode a slash");
 };
 let unicodeHref =
   Router.Generated.destinationFromPattern(
@@ -43,28 +38,19 @@ if (scalarHref("!$&'()*+,:;=@_~-")
     != "/notes/!%24%26'()*%2B%2C%3A%3B%3D%40_~-") {
   failwith("Melange scalar paths did not encode URI punctuation");
 };
-let rejectedScalar = value =>
-  try(
-    {
-      ignore(scalarHref(value));
-      false;
-    }
-  ) {
-  | _ => true
-  };
 [
-  "",
-  ".",
-  "..",
-  "a/b",
-  Js.String.fromCharCode(0),
-  Js.String.fromCharCode(31),
-  Js.String.fromCharCode(127),
-  Js.String.fromCharCode(0xD800),
+  ("", "/notes/"),
+  (".", "/notes/."),
+  ("..", "/notes/.."),
+  ("a/b", "/notes/a%2Fb"),
+  (Js.String.fromCharCode(0), "/notes/%00"),
+  (Js.String.fromCharCode(31), "/notes/%1F"),
+  (Js.String.fromCharCode(127), "/notes/%7F"),
+  (Js.String.fromCharCode(0xD800), "/notes/%EF%BF%BD"),
 ]
-|> List.iter(value =>
-     if (!rejectedScalar(value)) {
-       failwith("Melange scalar destination accepted an invalid segment");
+|> List.iter(((value, expected)) =>
+     if (scalarHref(value) != expected) {
+       failwith("Melange scalar destination printed " ++ scalarHref(value));
      }
    );
 

@@ -1,6 +1,6 @@
 Generated path helpers and the server agree on typed path parameters.
 round_trip.exe uses RouterDefinition.ml (base path /base). `href` builds an
-href from typed values with tryHref, checks that href agrees, and serves it.
+href from typed values and serves it.
 `serve` decodes a pathname into page props and builds the href again.
 
   $ alias rt=./round_trip.exe
@@ -38,28 +38,39 @@ String parameters are percent-encoded and decode to the same bytes:
   href: /base/s/1/.../true/7
   props: Scalars i=1 s="..." b=true c=7
 
-Values that are not one valid segment are rejected by tryHref, and href raises:
+href never raises. A value that is not one valid segment prints a URL that
+the server does not match:
 
   $ rt href Scalars i=1 s= b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1//true/7
+  serve: invalid path
   $ rt href Scalars i=1 s=. b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/./true/7
+  serve: invalid path
   $ rt href Scalars i=1 s=.. b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/../true/7
+  serve: invalid path
   $ rt href Scalars i=1 s=a/b b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/a%2Fb/true/7
+  serve: encoded slash
   $ rt href Scalars i=1 s='\x00' b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/%00/true/7
+  serve: invalid path
   $ rt href Scalars i=1 s='a\nb' b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/a%0Ab/true/7
+  serve: invalid path
   $ rt href Scalars i=1 s='\x7f' b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/%7F/true/7
+  serve: invalid path
   $ rt href Scalars i=1 s='\xff' b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/%EF%BF%BD/true/7
+  props: Scalars i=1 s="\239\191\189" b=true c=7
   $ rt href Scalars i=1 s='\xc3' b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/%EF%BF%BD/true/7
+  props: Scalars i=1 s="\239\191\189" b=true c=7
   $ rt href Scalars i=1 s='\xed\xa0\x80' b=true c=7
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/s/1/%EF%BF%BD%EF%BF%BD%EF%BF%BD/true/7
+  props: Scalars i=1 s="\239\191\189\239\191\189\239\191\189" b=true c=7
 
 int is a 32-bit signed integer on the server. The bounds round trip:
 
@@ -161,7 +172,8 @@ Optional parameters: /o/:i?<int>/x/y/:s?<string>.
   href: /base/o/5/x/y/z
   props: Optional i=5 s="z"
   $ rt href Optional s=
-  tryHref: route parameters must be valid non-empty path segments
+  href: /base/o/x/y/
+  serve: invalid path
   $ rt href Optional s=x
   href: /base/o/x/y/x
   props: Optional i=None s="x"
@@ -188,13 +200,17 @@ A catch-all /r/:parts<string...> takes one or more segments:
   href: /base/r/a/b%20c/%E6%97%A5%E6%9C%AC
   props: Rest parts=["a"; "b c"; "\230\151\165\230\156\172"]
   $ rt href Rest
-  tryHref: catch-all route parameters require at least one segment
+  href: /base/r/
+  serve: invalid path
   $ rt href Rest parts=a parts=
-  tryHref: catch-all route parameters must be non-empty path segments
+  href: /base/r/a/
+  serve: invalid path
   $ rt href Rest parts=a/b
-  tryHref: catch-all route parameters must be non-empty path segments
+  href: /base/r/a/b
+  props: Rest parts=["a"; "b"]
   $ rt href Rest parts=..
-  tryHref: catch-all route parameters must be non-empty path segments
+  href: /base/r/..
+  serve: invalid path
   $ rt serve /base/r
   serve: no matching route
   $ rt serve /base/r/a/b%2Fc
@@ -213,7 +229,8 @@ An optional catch-all /q/:lead<int>/:rest?<string...> takes zero or more:
   href: /base/q/1/a/b
   props: OptRest lead=1 rest=["a"; "b"]
   $ rt href OptRest lead=1 rest=
-  tryHref: catch-all route parameters must be non-empty path segments
+  href: /base/q/1/
+  serve: invalid path
   $ rt serve /base/q/1
   props: OptRest lead=1 rest=[]
   href: /base/q/1
