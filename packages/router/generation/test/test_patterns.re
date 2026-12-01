@@ -877,6 +877,21 @@ let testCatchAllSibling = () =>
     matchesOf("/docs/intro"),
   );
 
+let testDecodeErrorUnderIndex = () => {
+  Alcotest.check(
+    active,
+    "decoded",
+    [("Settings", []), ("SettingsInvite", [("inviteId", "3")])],
+    matchesOf("/settings/invites/3"),
+  );
+  Alcotest.check(
+    active,
+    "decode error caught by the group boundary",
+    [],
+    matchesOf("/settings/invites/x"),
+  );
+};
+
 let testHrefEncodesAnyText = () => {
   let check = (name, expected, topic) =>
     Alcotest.check(
@@ -1000,6 +1015,11 @@ let () =
             testCatchAllSibling,
           ),
           Alcotest.test_case("parameter index", `Quick, testParameterIndex),
+          Alcotest.test_case(
+            "decode error under an index",
+            `Quick,
+            testDecodeErrorUnderIndex,
+          ),
         ],
       ),
       (

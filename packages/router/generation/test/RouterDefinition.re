@@ -43,6 +43,11 @@ Router.make(
           ~path="/billing",
           ~prefetch=Off,
         ),
+        Router.route(
+          SettingsInvite,
+          ~page=Pages.SettingsInvite,
+          ~path="/invites/:inviteId<int>",
+        ),
         Router.group(
           ~path="/team",
           ~index=

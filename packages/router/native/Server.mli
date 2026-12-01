@@ -332,11 +332,9 @@ module Endpoint : sig
       context given to {!ServerEngine.run}. *)
 
   val recovered :
-    branch:Branch.t ->
-    activeRoutes:string list ->
-    execution:('context -> ('result, 'error) Execution.t) ->
-    ('result, 'error, 'context) prepared
-  (** Builds a decode-failure preparation whose response exposes only the listed successfully decoded active routes. *)
+    branch:Branch.t -> execution:('context -> ('result, 'error) Execution.t) -> ('result, 'error, 'context) prepared
+  (** Builds the preparation for a path or search decode error that an error boundary catches. Its response has no
+      active routes, because the URL addresses a route whose inputs do not decode. *)
 
   val withPrefetch : ('result, 'error, 'context) t -> RouterRuntime.PrefetchLevel.t -> ('result, 'error, 'context) t
   (** Sets the route's prefetch level. {!make} gives [Intent]. *)

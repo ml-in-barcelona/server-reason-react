@@ -1562,19 +1562,6 @@ let parsed_path path =
   | Ok pattern -> pattern
   | Error _ -> invalid_arg "validated router path failed to parse"
 
-let active_route_candidates routes pattern =
-  routes
-  |> List.filter_map (fun (route, shapes) ->
-      match
-        shapes
-        |> List.filter (fun shape -> Pattern.isPrefix ~prefix:shape pattern)
-        |> List.map (fun shape -> List.length (Pattern.segments shape))
-      with
-      | [] -> None
-      | lengths -> Some (route, List.fold_left max 0 lengths))
-  |> List.sort (fun ((left : Router_declaration.route), left_length) (right, right_length) ->
-      match Int.compare left_length right_length with 0 -> String.compare left.name right.name | order -> order)
-
 let projected_branch (route : Router_declaration.route) =
   let loc = route.loc in
   let rec build scopes parameters keys projected =
@@ -1589,7 +1576,7 @@ let projected_branch (route : Router_declaration.route) =
   in
   build route.scopes [] [] []
 
-let recover_decode_failure ~context ~loc ~branch ~scopes ~active_routes error_boundary =
+let recover_decode_failure ~context ~loc ~branch ~scopes error_boundary =
   let plan = failure_plan ~loc scopes (var ~loc (g "decodeError")) None (Some error_boundary) in
   let execution =
     execution_function ~loc context
@@ -1598,16 +1585,12 @@ let recover_decode_failure ~context ~loc ~branch ~scopes ~active_routes error_bo
   let prepared =
     B.pexp_apply ~loc
       (qualified ~loc "Router.Server.Endpoint.recovered")
-      [
-        (Labelled "branch", B.elist ~loc branch);
-        (Labelled "activeRoutes", B.elist ~loc (List.map (fun route -> B.estring ~loc route) active_routes));
-        (Labelled "execution", execution);
-      ]
+      [ (Labelled "branch", B.elist ~loc branch); (Labelled "execution", execution) ]
   in
   B.pexp_construct ~loc { txt = Longident.Lident "Ok"; loc } (Some prepared)
 
-let decode_endpoint ~context ~routes ~present ~root_search (route : Router_declaration.route) prepared =
-  let rec build scopes pattern parameters keys search completed branch error_boundary loader_seen root =
+let decode_endpoint ~context ~present ~root_search (route : Router_declaration.route) prepared =
+  let rec build scopes parameters keys search completed branch error_boundary loader_seen root =
     match scopes with
     | [] -> prepared
     | (scope : Router_declaration.scope) :: scopes -> (
@@ -1615,7 +1598,6 @@ let decode_endpoint ~context ~routes ~present ~root_search (route : Router_decla
         let next_parameters = parameters @ scope.parameters in
         let next_keys = keys @ search_keys scope in
         let next_search = scope_search search scope in
-        let next_pattern = Pattern.append pattern (parsed_path scope.path) in
         let has_loader = Option.is_some scope.attachments.loader in
         let reusable = Option.is_some scope.attachments.layout in
         let next_branch = branch @ [ branch_scope ~loc scope next_parameters ~search_keys:next_keys ~reusable ] in
@@ -1631,7 +1613,7 @@ let decode_endpoint ~context ~routes ~present ~root_search (route : Router_decla
           else completed @ [ scope_plan ~context scope next_parameters next_search [] ~boundary_loaders:[] ~reusable ]
         in
         let success =
-          build scopes next_pattern next_parameters next_keys next_search next_completed next_branch next_error_boundary
+          build scopes next_parameters next_keys next_search next_completed next_branch next_error_boundary
             (loader_seen || has_loader) false
         in
         let decoded_search =
@@ -1654,11 +1636,7 @@ let decode_endpoint ~context ~routes ~present ~root_search (route : Router_decla
           match error_boundary with
           | None -> decoded
           | Some boundary ->
-              let active_routes =
-                active_route_candidates routes pattern
-                |> List.map (fun ((route : Router_declaration.route), _) -> route.name)
-              in
-              let recover = recover_decode_failure ~context ~loc ~branch ~scopes:completed ~active_routes boundary in
+              let recover = recover_decode_failure ~context ~loc ~branch ~scopes:completed boundary in
               B.pexp_match ~loc decoded
                 [
                   B.case
@@ -1672,7 +1650,7 @@ let decode_endpoint ~context ~routes ~present ~root_search (route : Router_decla
                     ~guard:None ~rhs:recover;
                 ])
   in
-  build route.scopes (parsed_path "/") [] [] None [] [] None false true
+  build route.scopes [] [] None [] [] None false true
 
 let encoded_path path =
   match
@@ -1745,7 +1723,7 @@ let endpoint ~context ~base_path ~invalid_search ~root_search ~routes ~primary ~
       [ (Labelled "branch", projected_branch route); (Labelled "execution", execution_function ~loc context execution) ]
     |> fun prepared -> B.pexp_construct ~loc { txt = Longident.Lident "Ok"; loc } (Some prepared)
   in
-  let decoded = decode_endpoint ~context ~routes ~present ~root_search route prepared in
+  let decoded = decode_endpoint ~context ~present ~root_search route prepared in
   let decode = B.pexp_fun ~loc Nolabel None (input_pattern ~loc (present <> [] || route.search <> [])) decoded in
   let active_routes =
     route.matches

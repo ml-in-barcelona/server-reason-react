@@ -479,12 +479,15 @@ switch (Routes.useRoute().route) {
 [Routes.useRoute] returns the router state as one [Routes.state] record:
 
 - [route]: the active route as a generated variant with decoded path
-  parameters. It is [None] when no route matched, and when the route id or
-  its parameters do not decode, which happens only when the client and the
-  server disagree on the manifest.
+  parameters. It is [None] when no route matched, when an error boundary
+  catches a path parameter or search value that does not decode, and when
+  the route id or its parameters do not decode on the client, which happens
+  only when the client and the server disagree on the manifest.
 - [matches]: every active route, outermost first, decoded the same way: the
   index route of each [Router.make] or [Router.group] above the matched
-  route, then the matched route. A match that does not decode is left out.
+  route, then the matched route. It is empty when no route matched and when
+  an error boundary catches a decode error. A match that does not decode is
+  left out.
 - [location]: the committed location: [pathname], [search] (with its leading
   [?]), [hash] and [key].
 - [status]: the navigation status (see Navigation).
