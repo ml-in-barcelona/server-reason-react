@@ -1,1 +1,1 @@
-Router.make ~basePath:"/app" [ Router.route Home ~page:HomePage ~path:"/" ~prefetch:Eager ]
+Router.make ~basePath:"/app" ~index:(Router.route Home ~page:HomePage ~prefetch:Eager) []

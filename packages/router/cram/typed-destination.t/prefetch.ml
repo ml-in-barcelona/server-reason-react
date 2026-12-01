@@ -1,9 +1,7 @@
-Router.make ~basePath:"/app"
+Router.make ~basePath:"/app" ~index:(Router.route Home ~page:HomePage)
   [
-    Router.route Home ~page:HomePage ~path:"/";
-    Router.group ~path:"/settings" ~prefetch:Viewport
+    Router.group ~path:"/settings" ~prefetch:Viewport ~index:(Router.route Settings ~page:SettingsPage)
       [
-        Router.route Settings ~page:SettingsPage ~path:"/";
         Router.route Billing ~page:BillingPage ~path:"/billing" ~prefetch:Off;
       ];
   ]

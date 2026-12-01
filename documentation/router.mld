@@ -14,18 +14,16 @@ Router.make(
   ~error=Pages.AppError,
   ~errorStatus=Pages.AppError.status,
   ~notFound=Pages.NotFound,
+  ~index=Router.route(Home, ~page=Pages.App),
   [
-    Router.route(Home, ~page=Pages.App, ~path="/"),
     Router.route(NewNote, ~page=Pages.NewNote, ~path="/new", ~loading=Pages.NewNoteLoading),
     Router.group(
       ~path="/:id<NoteId.t>",
       ~layout=Pages.NoteLayout,
       ~loader=Pages.NoteLoader,
       ~loaderLabel=note,
-      [
-        Router.route(Note, ~page=Pages.Note, ~path="/", ~loading=Pages.NoteLoading),
-        Router.route(EditNote, ~page=Pages.EditNote, ~path="/edit", ~loading=Pages.EditNoteLoading),
-      ],
+      ~index=Router.route(Note, ~page=Pages.Note, ~loading=Pages.NoteLoading),
+      [Router.route(EditNote, ~page=Pages.EditNote, ~path="/edit", ~loading=Pages.EditNoteLoading)],
     ),
   ],
 );
@@ -33,7 +31,8 @@ Router.make(
 
 [Router.route] declares a leaf page with a variant name. [Router.group] nests
 routes under a shared path prefix and layout. Both accept attachments, as does
-the root.
+the root. [~index] on [Router.make] or [Router.group] declares the page at the
+scope's own path; see "Index routes".
 
 [Router.redirect] declares an inbound redirect, temporary by default, without adding a
 route constructor or link helper to the generated application API:
@@ -98,6 +97,53 @@ each module:
   under "Loaders".
 - [~metadata] and [~headers] are plain functions, not modules.
 
+{2 Index routes}
+
+[~index] on [Router.make] or [Router.group] takes a [Router.route] or a
+[Router.redirect] without [~path]. It renders, or redirects, at the path of
+its scope: the base path for [Router.make], the group path for
+[Router.group].
+
+{[
+Router.group(
+  ~path="/settings",
+  ~index=Router.route(Settings, ~page=Pages.Settings),
+  [Router.route(Billing, ~page=Pages.Billing, ~path="/billing")],
+)
+]}
+
+An index route takes every argument of [Router.route] except [~path]. Its
+attachments, [~search] and [~prefetch] apply to the index page only; the
+group's attachments apply to the index and to the children. The generated API
+is the same as for any route: [Routes.Settings.href()] is ["/settings"] under
+the base path, and [Routes.Home.href()] for the index of [Router.make] is the
+base path.
+
+An index redirect answers at the scope's path. It is the only way to redirect
+from a group's own path:
+
+{[
+Router.group(
+  ~path="/settings",
+  ~index=Router.redirect(~target=() => Routes.Profile.destination()),
+  [Router.route(Profile, ~page=Pages.Profile, ~path="/profile")],
+)
+]}
+
+Rules:
+
+- A route or redirect with [~path="/"] or [~path=""] is an error. Declare it
+  with [~index] on the enclosing [Router.group] or [Router.make].
+- An [~index] with [~path] is an error, and [~index] takes only
+  [Router.route] or [Router.redirect].
+- A group or [Router.make] needs [~index] or at least one child. A group
+  with only an index still takes a child list: [[]].
+- A child whose path can be empty, such as [/:lang?<string>] or
+  [/:rest?<string...>], or a child group with [~path="/"] and its own
+  [~index], has the same path as the index and is a duplicate route path.
+- A child group with [~path="/"] and no [~index] is a pathless group: it adds
+  a layout or other attachments to its children only.
+
 {2 Prefetch levels}
 
 [~prefetch] on [Router.route] or [Router.group] sets how eagerly the client
@@ -111,8 +157,8 @@ take [~prefetch].
 Router.group(
   ~path="/settings",
   ~prefetch=Viewport,
+  ~index=Router.route(Settings, ~page=Pages.Settings),
   [
-    Router.route(Settings, ~page=Pages.Settings, ~path="/"),
     Router.route(Billing, ~page=Pages.Billing, ~path="/billing", ~prefetch=Off),
   ],
 )
@@ -171,8 +217,9 @@ keys must be unique within a branch too, root parameters included.
 
 {2 Path syntax}
 
-[~path] is an absolute path made of slash-separated segments. Use ["/"] for an
-empty path. A group path is a prefix for its child group and route paths, so
+[~path] is an absolute path made of slash-separated segments. A group path
+of ["/"] is empty: the group adds no path. A route or redirect cannot have an
+empty path; use [~index] instead. A group path is a prefix for its child group and route paths, so
 ["/notes"] and ["/:id<int>"] compose to ["/notes/:id<int>"]. Each path must
 start with [/]. Empty segments, trailing slashes, [.] segments, and [..]
 segments are invalid.
@@ -436,8 +483,8 @@ switch (Routes.useRoute().route) {
   its parameters do not decode, which happens only when the client and the
   server disagree on the manifest.
 - [matches]: every active route, outermost first, decoded the same way: the
-  matched route and each route whose path is a prefix of it. A match that
-  does not decode is left out.
+  index route of each [Router.make] or [Router.group] above the matched
+  route, then the matched route. A match that does not decode is left out.
 - [location]: the committed location: [pathname], [search] (with its leading
   [?]), [hash] and [key].
 - [status]: the navigation status (see Navigation).
@@ -447,6 +494,15 @@ switch (Routes.useRoute().route) {
 - [navigate] and [updateHash] (see Navigation and Search updates).
 - [search] and [updateSearch], when the manifest declares root search
   parameters (see Search updates).
+
+[matches] follows the manifest tree, not the path. With
+[Router.make(~index=Router.route(Home, ...), [Router.group(~path="/:id<int>", ~index=Router.route(Note, ...), [Router.route(EditNote, ~path="/edit", ...)])])],
+[/42/edit] gives [[Home, Note, EditNote]], which a breadcrumb can render. A
+flat route does not list another flat route that only shares its path
+prefix: with [Notes] at [/notes] and [Note] at [/notes/:id<int>], [/notes/1]
+gives [[Note]]. Declare [Notes] as the [~index] of a [/notes] group to list
+it. A route with an optional segment does not list the route without it,
+because a group path cannot have an optional segment.
 
 On the server, [useRoute] reads the location the page renders for, [status]
 is [Idle], [pending] is [None], and the functions raise. Like the other hooks

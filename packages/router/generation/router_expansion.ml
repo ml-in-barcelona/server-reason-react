@@ -1748,8 +1748,11 @@ let endpoint ~context ~base_path ~invalid_search ~root_search ~routes ~primary ~
   let decoded = decode_endpoint ~context ~routes ~present ~root_search route prepared in
   let decode = B.pexp_fun ~loc Nolabel None (input_pattern ~loc (present <> [] || route.search <> [])) decoded in
   let active_routes =
-    active_route_candidates routes shape
-    |> List.map (fun ((candidate : Router_declaration.route), _) ->
+    route.matches
+    |> List.map (fun name ->
+        let candidate, _ =
+          List.find (fun ((candidate : Router_declaration.route), _) -> candidate.name = name) routes
+        in
         B.pexp_tuple ~loc
           [
             B.estring ~loc candidate.name;

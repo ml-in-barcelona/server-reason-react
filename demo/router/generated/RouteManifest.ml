@@ -1,8 +1,8 @@
 Router.make ~basePath:"/demo/router" ~viewTransitions:true ~layout:Pages.AppLayout ~loading:Pages.GlobalLoading
   ~notFound:Pages.NotFound ~error:Pages.AppError
   ~search:{ text = Router.Search.optional string }
+  ~index:(Router.route Home ~page:Pages.App)
   [
-    Router.route Home ~page:Pages.App ~path:"/";
     Router.route NewNote ~page:Pages.NewNote ~path:"/new" ~loading:Pages.NewNoteLoading;
     Router.route E2e ~page:Pages.E2e ~path:"/e2e";
     Router.route E2eLong ~page:Pages.E2eLong ~path:"/e2e/long";
@@ -19,8 +19,6 @@ Router.make ~basePath:"/demo/router" ~viewTransitions:true ~layout:Pages.AppLayo
     Router.route E2eCrash ~page:Pages.E2eCrash ~path:"/e2e/crash" ~prefetch:Off;
     Router.redirect ~path:"/e2e/old" ~target:(fun ~search () -> Routes.E2eLong.destination ~search ());
     Router.group ~path:"/:id<NoteId.t>" ~layout:Pages.NoteLayout ~loader:Pages.NoteLoader ~loaderLabel:note
-      [
-        Router.route Note ~page:Pages.Note ~path:"/" ~loading:Pages.NoteLoading;
-        Router.route EditNote ~page:Pages.EditNote ~path:"/edit" ~loading:Pages.EditNoteLoading;
-      ];
+      ~index:(Router.route Note ~page:Pages.Note ~loading:Pages.NoteLoading)
+      [ Router.route EditNote ~page:Pages.EditNote ~path:"/edit" ~loading:Pages.EditNoteLoading ];
   ]

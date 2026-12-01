@@ -35,8 +35,8 @@ Router.make(
       ~path="/settings",
       ~prefetch=Viewport,
       ~error=Pages.SettingsError,
+      ~index=Router.route(Settings, ~page=Pages.Settings),
       [
-        Router.route(Settings, ~page=Pages.Settings, ~path="/"),
         Router.route(
           SettingsBilling,
           ~page=Pages.SettingsBilling,
@@ -45,13 +45,13 @@ Router.make(
         ),
         Router.group(
           ~path="/team",
-          [
+          ~index=
             Router.route(
               SettingsTeam,
               ~page=Pages.SettingsTeam,
-              ~path="/",
               ~prefetch=Idle,
             ),
+          [
             Router.route(
               SettingsMembers,
               ~page=Pages.SettingsMembers,
@@ -65,15 +65,14 @@ Router.make(
       ~path="/reports/:reportId<string>",
       ~loader=Pages.ReportLoader,
       ~error=Pages.ReportError,
-      [
+      ~index=
         Router.route(
           Report,
           ~page=Pages.Report,
-          ~path="/",
           ~loader=Pages.ReportStatsLoader,
           ~loaderParallel=true,
         ),
-      ],
+      [],
     ),
     Router.route(Stdlib, ~page=Pages.Settings, ~path="/stdlib"),
     Router.route(Js, ~page=Pages.Settings, ~path="/js"),
