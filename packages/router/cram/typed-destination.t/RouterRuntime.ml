@@ -28,3 +28,9 @@ end
 let destination ~path = path
 let href destination = destination
 let withHash destination ~hash:_ = destination
+
+module PrefetchLevel = struct
+  type t = Off | Intent | Viewport | Idle
+end
+
+let withPrefetch destination (_ : PrefetchLevel.t) = destination

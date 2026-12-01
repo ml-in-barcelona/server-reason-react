@@ -22,8 +22,8 @@ let render_search search =
   let values, element = capture () in
   let _ =
     ReactDOM.renderToString
-      (Router.React.Provider.make
-         (Router.React.Provider.makeProps ~initial:(committed search) ~registryFingerprint:"f" ~basePath:"/"
+      (Router.React.Root.make
+         (Router.React.Root.makeProps ~initial:(committed search) ~registryFingerprint:"f" ~basePath:"/"
             ~metadata:React.null ~children:element ()))
   in
   match !values with Some values -> values | None -> Alcotest.fail "component did not render"
@@ -43,8 +43,8 @@ let invalid_search () =
 
 let requires_provider () =
   let _, element = capture () in
-  Alcotest.check_raises "no provider" (Invalid_argument "router hooks require an ancestor Router.Provider") (fun () ->
-      ignore (ReactDOM.renderToString element))
+  Alcotest.check_raises "no provider" (Invalid_argument "router hooks must render inside a page of the router")
+    (fun () -> ignore (ReactDOM.renderToString element))
 
 let link path =
   Router.React.Link.make
@@ -67,9 +67,8 @@ let at_location pathname search children =
       { location = { pathname; search; hash = ""; key = "r1" }; matches = []; layouts = []; revision = "r1" }
   in
   ReactDOM.renderToStaticMarkup
-    (Router.React.Provider.make
-       (Router.React.Provider.makeProps ~initial ~registryFingerprint:"f" ~basePath:"/" ~metadata:React.null ~children
-          ()))
+    (Router.React.Root.make
+       (Router.React.Root.makeProps ~initial ~registryFingerprint:"f" ~basePath:"/" ~metadata:React.null ~children ()))
 
 let contains ~needle value =
   let limit = String.length value - String.length needle in

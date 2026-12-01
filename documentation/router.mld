@@ -14,18 +14,16 @@ Router.make(
   ~error=Pages.AppError,
   ~errorStatus=Pages.AppError.status,
   ~notFound=Pages.NotFound,
+  ~index=Router.route(Home, ~page=Pages.App),
   [
-    Router.route(Home, ~page=Pages.App, ~path="/"),
     Router.route(NewNote, ~page=Pages.NewNote, ~path="/new", ~loading=Pages.NewNoteLoading),
     Router.group(
       ~path="/:id<NoteId.t>",
       ~layout=Pages.NoteLayout,
       ~loader=Pages.NoteLoader,
       ~loaderLabel=note,
-      [
-        Router.route(Note, ~page=Pages.Note, ~path="/", ~loading=Pages.NoteLoading),
-        Router.route(EditNote, ~page=Pages.EditNote, ~path="/edit", ~loading=Pages.EditNoteLoading),
-      ],
+      ~index=Router.route(Note, ~page=Pages.Note, ~loading=Pages.NoteLoading),
+      [Router.route(EditNote, ~page=Pages.EditNote, ~path="/edit", ~loading=Pages.EditNoteLoading)],
     ),
   ],
 );
@@ -33,7 +31,8 @@ Router.make(
 
 [Router.route] declares a leaf page with a variant name. [Router.group] nests
 routes under a shared path prefix and layout. Both accept attachments, as does
-the root.
+the root. [~index] on [Router.make] or [Router.group] declares the page at the
+scope's own path; see "Index routes".
 
 [Router.redirect] declares an inbound redirect, temporary by default, without adding a
 route constructor or link helper to the generated application API:
@@ -98,6 +97,53 @@ each module:
   under "Loaders".
 - [~metadata] and [~headers] are plain functions, not modules.
 
+{2 Index routes}
+
+[~index] on [Router.make] or [Router.group] takes a [Router.route] or a
+[Router.redirect] without [~path]. It renders, or redirects, at the path of
+its scope: the base path for [Router.make], the group path for
+[Router.group].
+
+{[
+Router.group(
+  ~path="/settings",
+  ~index=Router.route(Settings, ~page=Pages.Settings),
+  [Router.route(Billing, ~page=Pages.Billing, ~path="/billing")],
+)
+]}
+
+An index route takes every argument of [Router.route] except [~path]. Its
+attachments, [~search] and [~prefetch] apply to the index page only; the
+group's attachments apply to the index and to the children. The generated API
+is the same as for any route: [Routes.Settings.href()] is ["/settings"] under
+the base path, and [Routes.Home.href()] for the index of [Router.make] is the
+base path.
+
+An index redirect answers at the scope's path. It is the only way to redirect
+from a group's own path:
+
+{[
+Router.group(
+  ~path="/settings",
+  ~index=Router.redirect(~target=() => Routes.Profile.destination()),
+  [Router.route(Profile, ~page=Pages.Profile, ~path="/profile")],
+)
+]}
+
+Rules:
+
+- A route or redirect with [~path="/"] or [~path=""] is an error. Declare it
+  with [~index] on the enclosing [Router.group] or [Router.make].
+- An [~index] with [~path] is an error, and [~index] takes only
+  [Router.route] or [Router.redirect].
+- A group or [Router.make] needs [~index] or at least one child. A group
+  with only an index still takes a child list: [[]].
+- A child whose path can be empty, such as [/:lang?<string>] or
+  [/:rest?<string...>], or a child group with [~path="/"] and its own
+  [~index], has the same path as the index and is a duplicate route path.
+- A child group with [~path="/"] and no [~index] is a pathless group: it adds
+  a layout or other attachments to its children only.
+
 {2 Prefetch levels}
 
 [~prefetch] on [Router.route] or [Router.group] sets how eagerly the client
@@ -111,8 +157,8 @@ take [~prefetch].
 Router.group(
   ~path="/settings",
   ~prefetch=Viewport,
+  ~index=Router.route(Settings, ~page=Pages.Settings),
   [
-    Router.route(Settings, ~page=Pages.Settings, ~path="/"),
     Router.route(Billing, ~page=Pages.Billing, ~path="/billing", ~prefetch=Off),
   ],
 )
@@ -171,8 +217,9 @@ keys must be unique within a branch too, root parameters included.
 
 {2 Path syntax}
 
-[~path] is an absolute path made of slash-separated segments. Use ["/"] for an
-empty path. A group path is a prefix for its child group and route paths, so
+[~path] is an absolute path made of slash-separated segments. A group path
+of ["/"] is empty: the group adds no path. A route or redirect cannot have an
+empty path; use [~index] instead. A group path is a prefix for its child group and route paths, so
 ["/notes"] and ["/:id<int>"] compose to ["/notes/:id<int>"]. Each path must
 start with [/]. Empty segments, trailing slashes, [.] segments, and [..]
 segments are invalid.
@@ -432,12 +479,15 @@ switch (Routes.useRoute().route) {
 [Routes.useRoute] returns the router state as one [Routes.state] record:
 
 - [route]: the active route as a generated variant with decoded path
-  parameters. It is [None] when no route matched, and when the route id or
-  its parameters do not decode, which happens only when the client and the
-  server disagree on the manifest.
+  parameters. It is [None] when no route matched, when an error boundary
+  catches a path parameter or search value that does not decode, and when
+  the route id or its parameters do not decode on the client, which happens
+  only when the client and the server disagree on the manifest.
 - [matches]: every active route, outermost first, decoded the same way: the
-  matched route and each route whose path is a prefix of it. A match that
-  does not decode is left out.
+  index route of each [Router.make] or [Router.group] above the matched
+  route, then the matched route. It is empty when no route matched and when
+  an error boundary catches a decode error. A match that does not decode is
+  left out.
 - [location]: the committed location: [pathname], [search] (with its leading
   [?]), [hash] and [key].
 - [status]: the navigation status (see Navigation).
@@ -447,6 +497,15 @@ switch (Routes.useRoute().route) {
 - [navigate] and [updateHash] (see Navigation and Search updates).
 - [search] and [updateSearch], when the manifest declares root search
   parameters (see Search updates).
+
+[matches] follows the manifest tree, not the path. With
+[Router.make(~index=Router.route(Home, ...), [Router.group(~path="/:id<int>", ~index=Router.route(Note, ...), [Router.route(EditNote, ~path="/edit", ...)])])],
+[/42/edit] gives [[Home, Note, EditNote]], which a breadcrumb can render. A
+flat route does not list another flat route that only shares its path
+prefix: with [Notes] at [/notes] and [Note] at [/notes/:id<int>], [/notes/1]
+gives [[Note]]. Declare [Notes] as the [~index] of a [/notes] group to list
+it. A route with an optional segment does not list the route without it,
+because a group path cannot have an optional segment.
 
 On the server, [useRoute] reads the location the page renders for, [status]
 is [Idle], [pending] is [None], and the functions raise. Like the other hooks
@@ -626,15 +685,15 @@ redirects adds one entry. After five redirects in a row, or for any other
 [http:] or [https:] location, the client loads the location as a document. A
 location with another scheme, such as [javascript:], fails the navigation.
 
-[Router.React.ClientOptions] holds the settings that only the browser uses.
+[Router.React.Provider] holds the settings that only the browser uses.
 Wrap the element your client entry hydrates with it:
 
 {@reason[
 ReactDOM.Client.hydrateRoot(
   root,
-  <Router.React.ClientOptions onNavigationError=report>
+  <Router.React.Provider onNavigationError=report>
     <App />
-  </Router.React.ClientOptions>,
+  </Router.React.Provider>,
 );
 ]}
 
@@ -646,8 +705,8 @@ is for development tools; the router behaves the same without it.
 
 {3 Navigation cache}
 
-[Router.React.Provider ~pageCacheCapacity] keeps the navigation responses of
-up to that many pages. The default is [30]. The cache keeps the response
+The router keeps the navigation responses of up to [?pageCacheCapacity]
+pages, given to [Router.Server.reply] ([serve], [DreamRouter.routes]). The default is [30]. The cache keeps the response
 bytes, not React elements, and decodes them again on each use. Entries are
 kept apart by protocol version and registry fingerprint. Pass
 [~pageCacheCapacity=0] to turn the cache and prefetching off.
@@ -768,7 +827,7 @@ announce the new page.
 
 {3 View transitions}
 
-[Router.React.Provider ~viewTransitions=true] commits each content navigation
+[Router.make(~viewTransitions=true, ...)] commits each content navigation
 inside [document.startViewTransition] when the browser supports it. During the
 transition, [<html>] has [data-router-nav] set to [push], [replace], [back] or
 [forward], for direction-specific CSS:
@@ -1003,7 +1062,7 @@ router state above).
 
 {3 Plain anchors}
 
-[Router.React.Provider] also navigates on the client when the user clicks a
+The router also navigates on the client when the user clicks a
 plain [<a href>] anywhere in the document, such as a link in markdown HTML or
 in a server component. The click is intercepted only when all of these hold:
 the left button with no modifier key, the event is not prevented, the [href]
@@ -1455,16 +1514,15 @@ Bootstrap modules and the skip-root choice are not part of the reply. The
 adapter picks them for each request when it writes [Html].
 
 Inside [document], the reply places the router's root: a client component
-that renders [Router.React.Provider] around the page, with the router's
-settings as props. [~interceptLinks] (default [true]), [~viewTransitions]
-(default [false]) and [~pageCacheMaxAge] on [Router.make] reach the
-[Provider], with the [?pageCacheCapacity] given to [Router.Server.reply]. The
+that holds the router state around the page, with the router's settings as
+props. [~interceptLinks] (default [true]), [~viewTransitions]
+(default [false]) and [~pageCacheMaxAge] on [Router.make] reach it, with the [?pageCacheCapacity] given to [Router.Server.reply]. The
 root also receives [routes]: every concrete route path without the base path.
 The client matches plain links against them with
 [Router.Pattern.matchesPath(~basePath)], which strips the percent-encoded base
 path segment by segment. Settings that are functions, such as
 [~onNavigationError], cannot travel in the RSC payload; the client entry sets
-them with [Router.React.ClientOptions] (see Navigation). The
+them with [Router.React.Provider] (see Navigation). The
 application does not build the root.
 
 The library [server-reason-react.dream] holds [DreamRouter], a Dream adapter
@@ -1564,7 +1622,9 @@ The generator reads the manifest on standard input and writes [Routes.ml]
 ([--mode handles]), its interface [Routes.mli] ([--mode interface]) and the
 native [RoutesRegistry.ml] ([--mode registry]). The registry refers to the
 generated module as [Routes]; pass [--handles-module Name] to the registry
-run when the generated module has another name. The manifest file needs a
+run when the generated module has another name, for example
+[AdminRoutes] in a library that also uses the [routes] opam library, whose
+[Routes] module the generated one would hide. The manifest file needs a
 name other than the generated module, such as [RouteManifest.ml].
 [Routes.ml] uses [RSC], so a library that compiles it also depends on
 [server-reason-react.rsc] (Melange) or [server-reason-react.rsc-native]

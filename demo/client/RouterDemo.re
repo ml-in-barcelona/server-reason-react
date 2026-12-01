@@ -49,9 +49,9 @@ module ClientApp = {
   [@react.component]
   let make = () => {
     let initialElement = React.Experimental.usePromise(initialRSCModel);
-    <Router.React.ClientOptions onNavigationError=recordNavigationError>
+    <Router.React.Provider onNavigationError=recordNavigationError>
       initialElement
-    </Router.React.ClientOptions>;
+    </Router.React.Provider>;
   };
 };
 

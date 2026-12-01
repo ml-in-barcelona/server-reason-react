@@ -568,7 +568,7 @@ end
 module Endpoint = struct
   type ('result, 'error, 'context) prepared = {
     branch : Branch.t;
-    active_routes : string list option;
+    recovered : bool;
     execution : 'context -> ('result, 'error) Execution.t;
   }
 
@@ -584,11 +584,11 @@ module Endpoint = struct
     { route = Route.make ~id ~path; active_routes = activeRoutes; fingerprint; prefetch = Intent; decode }
 
   let withPrefetch endpoint prefetch = { endpoint with prefetch }
-  let prepared ~branch ~execution = { branch; active_routes = None; execution }
-  let recovered ~branch ~activeRoutes ~execution = { branch; active_routes = Some activeRoutes; execution }
+  let prepared ~branch ~execution = { branch; recovered = false; execution }
+  let recovered ~branch ~execution = { branch; recovered = true; execution }
   let route endpoint = endpoint.route
   let active_routes endpoint = endpoint.active_routes
-  let prepared_active_routes (prepared : ('result, 'error, 'context) prepared) = prepared.active_routes
+  let recovered_from_decode_error (prepared : ('result, 'error, 'context) prepared) = prepared.recovered
   let decode endpoint = endpoint.decode
   let branch prepared = prepared.branch
   let execution prepared ~context = prepared.execution context
@@ -637,15 +637,7 @@ module EndpointRegistry = struct
   let prefetch matched = Endpoint.prefetch matched.endpoint
 
   let matches matched prepared =
-    let active_routes =
-      match Endpoint.prepared_active_routes prepared with
-      | None -> Endpoint.active_routes matched.endpoint
-      | Some allowed ->
-          List.filter
-            (fun (route_id, _) -> List.exists (String.equal route_id) allowed)
-            (Endpoint.active_routes matched.endpoint)
-    in
-    active_routes
+    (if Endpoint.recovered_from_decode_error prepared then [] else Endpoint.active_routes matched.endpoint)
     |> List.map (fun (route_id, parameter_names) ->
         let parameters = List.filter (fun (name, _) -> List.mem name parameter_names) matched.parameters in
         RouterRuntime.Navigation.{ routeId = route_id; parameters })

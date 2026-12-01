@@ -165,16 +165,13 @@ let testOptionalSegmentMatch = () => {
   Alcotest.check(
     active,
     "active routes without the optional segment",
-    [("Help", []), ("HelpTopic", [("topic", "3")])],
+    [("HelpTopic", [("topic", "3")])],
     fst(resolve("/help/topics/3")),
   );
   Alcotest.check(
     active,
     "active routes with the optional segment",
-    [
-      ("Help", [("lang", "fr")]),
-      ("HelpTopic", [("lang", "fr"), ("topic", "3")]),
-    ],
+    [("HelpTopic", [("lang", "fr"), ("topic", "3")])],
     fst(resolve("/help/fr/topics/3")),
   );
 };
@@ -802,6 +799,99 @@ let testActiveRouteHooks = () => {
   );
 };
 
+let matchesOf = pathname => {
+  let search =
+    switch (Router.Server.Search.parse("")) {
+    | Ok(search) => search
+    | Error(_) => Alcotest.fail("expected valid search")
+    };
+  switch (
+    Router.Server.EndpointRegistry.find(RoutesRegistry.registry, ~pathname)
+  ) {
+  | Ok(Some(matched)) =>
+    switch (Router.Server.EndpointRegistry.decode(matched, ~search)) {
+    | Ok(prepared) =>
+      Router.Server.EndpointRegistry.matches(matched, prepared)
+      |> List.map(({ Router.Navigation.routeId, parameters }) =>
+           (routeId, parameters)
+         )
+    | Error(_) => Alcotest.fail("expected decoded endpoint for " ++ pathname)
+    }
+  | _ => Alcotest.fail("expected a match for " ++ pathname)
+  };
+};
+
+let testNestedIndexes = () => {
+  Alcotest.check(
+    string,
+    "outer index href",
+    "/site/settings",
+    Routes.Settings.href(),
+  );
+  Alcotest.check(
+    string,
+    "inner index href",
+    "/site/settings/team",
+    Routes.SettingsTeam.href(),
+  );
+  Alcotest.check(
+    active,
+    "outer index",
+    [("Settings", [])],
+    matchesOf("/settings"),
+  );
+  Alcotest.check(
+    active,
+    "inner index",
+    [("Settings", []), ("SettingsTeam", [])],
+    matchesOf("/settings/team"),
+  );
+  Alcotest.check(
+    active,
+    "child of the inner group",
+    [("Settings", []), ("SettingsTeam", []), ("SettingsMembers", [])],
+    matchesOf("/settings/team/members"),
+  );
+};
+
+let testParameterIndex = () => {
+  Alcotest.check(
+    string,
+    "href",
+    "/site/reports/r1",
+    Routes.Report.href(~reportId="r1", ()),
+  );
+  Alcotest.check(
+    active,
+    "matches",
+    [("Report", [("reportId", "r1")])],
+    matchesOf("/reports/r1"),
+  );
+};
+
+let testCatchAllSibling = () =>
+  Alcotest.check(
+    active,
+    "a catch-all sibling is not listed",
+    [("DocsTopic", [("topic", "intro")])],
+    matchesOf("/docs/intro"),
+  );
+
+let testDecodeErrorUnderIndex = () => {
+  Alcotest.check(
+    active,
+    "decoded",
+    [("Settings", []), ("SettingsInvite", [("inviteId", "3")])],
+    matchesOf("/settings/invites/3"),
+  );
+  Alcotest.check(
+    active,
+    "decode error caught by the group boundary",
+    [],
+    matchesOf("/settings/invites/x"),
+  );
+};
+
 let testHrefEncodesAnyText = () => {
   let check = (name, expected, topic) =>
     Alcotest.check(
@@ -915,6 +1005,23 @@ let () =
         ],
       ),
       ("hash", [Alcotest.test_case("href", `Quick, testHash)]),
+      (
+        "index routes",
+        [
+          Alcotest.test_case("nested indexes", `Quick, testNestedIndexes),
+          Alcotest.test_case(
+            "catch-all sibling",
+            `Quick,
+            testCatchAllSibling,
+          ),
+          Alcotest.test_case("parameter index", `Quick, testParameterIndex),
+          Alcotest.test_case(
+            "decode error under an index",
+            `Quick,
+            testDecodeErrorUnderIndex,
+          ),
+        ],
+      ),
       (
         "hooks",
         [Alcotest.test_case("active route", `Quick, testActiveRouteHooks)],
