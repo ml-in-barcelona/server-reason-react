@@ -165,16 +165,13 @@ let testOptionalSegmentMatch = () => {
   Alcotest.check(
     active,
     "active routes without the optional segment",
-    [("Help", []), ("HelpTopic", [("topic", "3")])],
+    [("HelpTopic", [("topic", "3")])],
     fst(resolve("/help/topics/3")),
   );
   Alcotest.check(
     active,
     "active routes with the optional segment",
-    [
-      ("Help", [("lang", "fr")]),
-      ("HelpTopic", [("lang", "fr"), ("topic", "3")]),
-    ],
+    [("HelpTopic", [("lang", "fr"), ("topic", "3")])],
     fst(resolve("/help/fr/topics/3")),
   );
 };
@@ -872,6 +869,14 @@ let testParameterIndex = () => {
   );
 };
 
+let testCatchAllSibling = () =>
+  Alcotest.check(
+    active,
+    "a catch-all sibling is not listed",
+    [("DocsTopic", [("topic", "intro")])],
+    matchesOf("/docs/intro"),
+  );
+
 let testHrefEncodesAnyText = () => {
   let check = (name, expected, topic) =>
     Alcotest.check(
@@ -989,6 +994,11 @@ let () =
         "index routes",
         [
           Alcotest.test_case("nested indexes", `Quick, testNestedIndexes),
+          Alcotest.test_case(
+            "catch-all sibling",
+            `Quick,
+            testCatchAllSibling,
+          ),
           Alcotest.test_case("parameter index", `Quick, testParameterIndex),
         ],
       ),

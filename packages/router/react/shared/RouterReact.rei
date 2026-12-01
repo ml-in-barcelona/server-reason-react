@@ -101,8 +101,9 @@ module Provider: {
 };
 
 /** The router state. [location] and [matches] are those of the committed
-    page; [matches] lists every active route, outermost first: the matched
-    route and each route whose path is a prefix of it. [pending] is the
+    page; [matches] lists every active route, outermost first: the index
+    route of each scope above the matched route, then the matched route.
+    [pending] is the
     target of the content navigation in flight, until its page is on screen,
     and is always [None] on the server. [search] holds every name of the
     committed search with its values. The functions keep their identity for

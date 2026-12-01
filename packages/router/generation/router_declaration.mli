@@ -64,6 +64,7 @@ type route = {
   search : search list;
   scopes : scope list;
   prefetch : prefetch;
+  matches : string list;
   loc : Location.t;
 }
 

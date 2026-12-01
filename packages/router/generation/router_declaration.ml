@@ -64,6 +64,7 @@ type route = {
   search : search list;
   scopes : scope list;
   prefetch : prefetch;
+  matches : string list;
   loc : Location.t;
 }
 
@@ -618,7 +619,7 @@ let keywords =
   ]
 
 let endpoints declaration =
-  let rec flatten ~parent_path ~parameters ~search ~scopes node =
+  let rec flatten ~above ~parent_path ~parameters ~search ~scopes node =
     let local_scope =
       match node with Group group -> group.scope | Route leaf -> leaf.scope | Redirect leaf -> leaf.scope
     in
@@ -631,25 +632,40 @@ let endpoints declaration =
         let prefetch =
           List.fold_left (fun level (scope : scope) -> Option.value scope.prefetch ~default:level) Intent scopes
         in
-        [ Page { name = leaf.name; page = leaf.page; path; parameters; search; scopes; prefetch; loc = leaf.loc } ]
+        [
+          Page
+            {
+              name = leaf.name;
+              page = leaf.page;
+              path;
+              parameters;
+              search;
+              scopes;
+              prefetch;
+              matches = above @ [ leaf.name ];
+              loc = leaf.loc;
+            };
+        ]
     | Redirect leaf ->
         [
           RedirectTo
             { id = leaf.id; target = leaf.target; permanent = leaf.permanent; path; parameters; search; loc = leaf.loc };
         ]
-    | Group group -> flatten_group ~parent_path:path ~parameters ~search ~scopes group
-  and flatten_group ~parent_path ~parameters ~search ~scopes group =
+    | Group group -> flatten_group ~above ~parent_path:path ~parameters ~search ~scopes group
+  and flatten_group ~above ~parent_path ~parameters ~search ~scopes group =
     let index =
       match group.index with
       | Some (IndexRoute leaf) -> [ Route leaf ]
       | Some (IndexRedirect leaf) -> [ Redirect leaf ]
       | None -> []
     in
-    List.concat_map (flatten ~parent_path ~parameters ~search ~scopes) (index @ group.children)
+    let inner = match group.index with Some (IndexRoute leaf) -> above @ [ leaf.name ] | _ -> above in
+    List.concat_map (flatten ~above ~parent_path ~parameters ~search ~scopes) index
+    @ List.concat_map (flatten ~above:inner ~parent_path ~parameters ~search ~scopes) group.children
   in
   let endpoints =
-    flatten_group ~parent_path:"" ~parameters:declaration.root.scope.parameters ~search:declaration.root.scope.search
-      ~scopes:[ declaration.root.scope ] declaration.root
+    flatten_group ~above:[] ~parent_path:"" ~parameters:declaration.root.scope.parameters
+      ~search:declaration.root.scope.search ~scopes:[ declaration.root.scope ] declaration.root
   in
   List.iter
     (fun endpoint ->

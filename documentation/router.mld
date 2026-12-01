@@ -483,8 +483,8 @@ switch (Routes.useRoute().route) {
   its parameters do not decode, which happens only when the client and the
   server disagree on the manifest.
 - [matches]: every active route, outermost first, decoded the same way: the
-  matched route and each route whose path is a prefix of it. A match that
-  does not decode is left out.
+  index route of each [Router.make] or [Router.group] above the matched
+  route, then the matched route. A match that does not decode is left out.
 - [location]: the committed location: [pathname], [search] (with its leading
   [?]), [hash] and [key].
 - [status]: the navigation status (see Navigation).
@@ -494,6 +494,15 @@ switch (Routes.useRoute().route) {
 - [navigate] and [updateHash] (see Navigation and Search updates).
 - [search] and [updateSearch], when the manifest declares root search
   parameters (see Search updates).
+
+[matches] follows the manifest tree, not the path. With
+[Router.make(~index=Router.route(Home, ...), [Router.group(~path="/:id<int>", ~index=Router.route(Note, ...), [Router.route(EditNote, ~path="/edit", ...)])])],
+[/42/edit] gives [[Home, Note, EditNote]], which a breadcrumb can render. A
+flat route does not list another flat route that only shares its path
+prefix: with [Notes] at [/notes] and [Note] at [/notes/:id<int>], [/notes/1]
+gives [[Note]]. Declare [Notes] as the [~index] of a [/notes] group to list
+it. A route with an optional segment does not list the route without it,
+because a group path cannot have an optional segment.
 
 On the server, [useRoute] reads the location the page renders for, [status]
 is [Idle], [pending] is [None], and the functions raise. Like the other hooks

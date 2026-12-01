@@ -51,8 +51,8 @@ Optional segments: `:name?<type>` and `:name?<string...>`.
   id:"Docs@/docs"~path:"/docs"~activeRoutes:[("Docs",["rest"])]
   id:"Help"~path:"/help/:lang<string>"~activeRoutes:[("Help",["lang"])]
   id:"Help@/help"~path:"/help"~activeRoutes:[("Help",["lang"])]
-  id:"HelpTopic"~path:"/help/:lang<string>/topics/:topic<int>"~activeRoutes:[("Help",["lang"]);("HelpTopic",["lang";"topic"])]
-  id:"HelpTopic@/help/topics/:topic<int>"~path:"/help/topics/:topic<int>"~activeRoutes:[("Help",["lang"]);("HelpTopic",["lang";"topic"])]
+  id:"HelpTopic"~path:"/help/:lang<string>/topics/:topic<int>"~activeRoutes:[("HelpTopic",["lang";"topic"])]
+  id:"HelpTopic@/help/topics/:topic<int>"~path:"/help/topics/:topic<int>"~activeRoutes:[("HelpTopic",["lang";"topic"])]
 
 A route can have five optional segments, since each one doubles the patterns it matches.
 
@@ -231,9 +231,13 @@ A route can have five optional segments, since each one doubles the patterns it 
   Error: router: route prefix parameters differ between /users/:id<int> and /users/:id<string>/settings
   [2]
 
-  $ server-reason-react.router-gen --mode registry --source valid-parameter-prefix.ml < valid-parameter-prefix.ml | grep 'activeRoutes:' | tr -d ' ~'
-  activeRoutes:[("User",["id"])]
-  activeRoutes:[("User",["id"]);("Settings",["id"])]
+  $ server-reason-react.router-gen --mode registry --source valid-parameter-prefix.ml < valid-parameter-prefix.ml | tr -d ' \n' | grep -Eo 'id:"[^"]*"~path:"[^"]*"~activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
+  id:"User"~path:"/users/:id<string>"~activeRoutes:[("User",["id"])]
+  id:"Settings"~path:"/users/:id<string>/settings"~activeRoutes:[("Settings",["id"])]
+
+  $ server-reason-react.router-gen --mode registry --source index-parameters.ml < index-parameters.ml | tr -d ' \n' | grep -Eo 'id:"[^"]*"~path:"[^"]*"~activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
+  id:"User"~path:"/users/:id<string>"~activeRoutes:[("User",["id"])]
+  id:"Settings"~path:"/users/:id<string>/settings"~activeRoutes:[("User",["id"]);("Settings",["id"])]
 
   $ server-reason-react.router-gen --mode handles --source reserved-label.ml < reserved-label.ml
   File "reserved-label.ml", line 1, characters 28-82:
@@ -326,11 +330,12 @@ use the names of runtime modules.
   Error: router: ~trailingSlash must be Redirect or Reject
   [2]
 
-  $ server-reason-react.router-gen --mode registry --source active-order.ml < active-order.ml > active-order-registry.ml
-  $ grep 'activeRoutes:' active-order-registry.ml | tr -d ' ~'
-  activeRoutes:[("Parent",[]);("Leaf",[])]
-  activeRoutes:[("Other",[])]
-  activeRoutes:[("Parent",[])]
+  $ server-reason-react.router-gen --mode registry --source active-order.ml < active-order.ml | tr -d ' \n' | grep -Eo 'id:"[^"]*"~path:"[^"]*"~activeRoutes:\[(\("[A-Za-z]+",\[[^]]*\]\);?)*\]'
+  id:"Home"~path:"/"~activeRoutes:[("Home",[])]
+  id:"Parent"~path:"/parent"~activeRoutes:[("Home",[]);("Parent",[])]
+  id:"Leaf"~path:"/parent/leaf"~activeRoutes:[("Home",[]);("Parent",[]);("Leaf",[])]
+  id:"Other"~path:"/other"~activeRoutes:[("Home",[]);("Other",[])]
+  id:"Flat"~path:"/parent/flat"~activeRoutes:[("Home",[]);("Flat",[])]
 
   $ server-reason-react.router-gen --mode registry --source fingerprint-app.ml < fingerprint-app.ml > fingerprint-app-registry.ml
   $ server-reason-react.router-gen --mode registry --source fingerprint-admin.ml < fingerprint-admin.ml > fingerprint-admin-registry.ml
