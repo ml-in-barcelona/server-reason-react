@@ -124,6 +124,12 @@ module SettingsMembers = {
   let make = () => React.string("SettingsMembers");
 };
 
+module SettingsInvite = {
+  [@react.component]
+  let make = (~inviteId: int) =>
+    React.string("SettingsInvite " ++ Int.to_string(inviteId));
+};
+
 module SettingsError = {
   [@react.component]
   let make = (~error: Router.Error.t(string)) => {

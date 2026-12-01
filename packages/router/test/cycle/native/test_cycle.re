@@ -523,7 +523,7 @@ let testRscFullResponse = () => {
     Alcotest.check(
       Alcotest.int,
       "matches",
-      2,
+      1,
       List.length(response.matches),
     );
   };
@@ -577,7 +577,13 @@ let testDocumentNotFoundResponse = () => {
       "root metadata on navigation",
       Some("Root"),
       response.resolved.metadata.title,
-    )
+    );
+    Alcotest.check(
+      Alcotest.int,
+      "no matches",
+      0,
+      List.length(response.matches),
+    );
   | _ => Alcotest.fail("expected full navigation response")
   };
 };
@@ -655,8 +661,8 @@ let testEngineDecodeError = () => {
     );
     Alcotest.check(
       Alcotest.list(Alcotest.string),
-      "safe active routes",
-      ["Workspaces"],
+      "no active routes",
+      [],
       response.matches
       |> List.map(({ Router.Navigation.routeId, _ }) => routeId),
     );
@@ -677,8 +683,8 @@ let testEngineDecodeError = () => {
         Attachments.ActiveRouteProbe.makeProps(),
       );
     let provider =
-      Router.React.Provider.make(
-        Router.React.Provider.makeProps(
+      Router.React.Root.make(
+        Router.React.Root.makeProps(
           ~initial,
           ~registryFingerprint=response.registry_fingerprint,
           ~basePath=RoutesRegistry.basePath,
@@ -689,8 +695,8 @@ let testEngineDecodeError = () => {
       );
     Alcotest.check(
       Alcotest.string,
-      "generated active route decodes",
-      "workspaces",
+      "no active route",
+      "none",
       ReactDOM.renderToStaticMarkup(provider),
     );
   };
@@ -1135,7 +1141,7 @@ let testPatchRouteLoaderFailureKeepsGroupGraft = () =>
     ~above=["root-layout", "workspace-layout"],
   );
 
-let testPatchPlainGroupRouteLoaderFailureKeepsGraft = () =>
+let testPatchPlainGroupRouteLoaderFailureKeepsGraft = () => {
   checkPatchMatchesFull(
     ~from="/fixture/teams/9",
     ~to_="/fixture/teams/9/members",
@@ -1143,6 +1149,18 @@ let testPatchPlainGroupRouteLoaderFailureKeepsGraft = () =>
     ~graft=teamGraft("9"),
     ~above=["root-layout", "team-layout"],
   );
+  resetFixture();
+  MemberLoader.notFound();
+  let response =
+    expectFull(~to_="/fixture/teams/9/members", ~navigation=None);
+  Alcotest.check(
+    Alcotest.list(Alcotest.string),
+    "not-found keeps the matches",
+    ["Team", "TeamMember"],
+    response.matches
+    |> List.map(({ Router.Navigation.routeId, _ }) => routeId),
+  );
+};
 
 let testPatchGroupLoaderRedirectEscapes = () => {
   resetFixture();
@@ -1184,8 +1202,8 @@ let testDecodeErrorPatchResponse = () => {
     );
     Alcotest.check(
       Alcotest.list(Alcotest.string),
-      "safe active routes",
-      ["Workspaces"],
+      "no active routes",
+      [],
       response.matches
       |> List.map(({ Router.Navigation.routeId, _ }) => routeId),
     );

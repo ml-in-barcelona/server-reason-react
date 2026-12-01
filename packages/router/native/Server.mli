@@ -332,11 +332,9 @@ module Endpoint : sig
       context given to {!ServerEngine.run}. *)
 
   val recovered :
-    branch:Branch.t ->
-    activeRoutes:string list ->
-    execution:('context -> ('result, 'error) Execution.t) ->
-    ('result, 'error, 'context) prepared
-  (** Builds a decode-failure preparation whose response exposes only the listed successfully decoded active routes. *)
+    branch:Branch.t -> execution:('context -> ('result, 'error) Execution.t) -> ('result, 'error, 'context) prepared
+  (** Builds the preparation for a path or search decode error that an error boundary catches. Its response has no
+      active routes, because the URL addresses a route whose inputs do not decode. *)
 
   val withPrefetch : ('result, 'error, 'context) t -> RouterRuntime.PrefetchLevel.t -> ('result, 'error, 'context) t
   (** Sets the route's prefetch level. {!make} gives [Intent]. *)
@@ -465,8 +463,6 @@ module ServerEngine : sig
       [~headers] as [~context]. *)
 end
 
-(** Configured facade shared by the HTTP adapter and the generated client root. *)
-
 val make :
   basePath:string ->
   registry:(('view, 'error) Plan.t, 'error, 'context) EndpointRegistry.t ->
@@ -481,7 +477,7 @@ val make :
   ('view, 'error, 'context) t
 (** Called by the generated [RoutesRegistry.server]. [trailingSlash] defaults to {!TrailingSlash.Redirect}.
     [interceptLinks] (default [true]), [viewTransitions] (default [false]) and [pageCacheMaxAge] (seconds, the client's
-    default [0.0] when absent) are passed to the client [Router.React.Provider] in each document. *)
+    default [0.0] when absent) are passed to the router in the browser through each document. *)
 
 val protocolVersion : ('view, 'error, 'context) t -> int
 

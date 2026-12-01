@@ -1,8 +1,8 @@
 Router.make ~basePath:"/demo/hacker-news" ~layout:Pages.Layout ~loading:Pages.GlobalLoading ~notFound:Pages.NotFound
   ~error:Pages.AppError ~errorStatus:Pages.AppError.status
   ~search:{ text = Router.Search.optional string }
+  ~index:(Router.route Top ~page:Pages.Top ~loader:Pages.TopLoader ~loaderLabel:stories ~loading:Pages.FeedLoading)
   [
-    Router.route Top ~page:Pages.Top ~path:"/" ~loader:Pages.TopLoader ~loaderLabel:stories ~loading:Pages.FeedLoading;
     Router.route New ~page:Pages.New ~path:"/new" ~loader:Pages.NewLoader ~loaderLabel:stories
       ~loading:Pages.FeedLoading;
     Router.route Best ~page:Pages.Best ~path:"/best" ~loader:Pages.BestLoader ~loaderLabel:stories

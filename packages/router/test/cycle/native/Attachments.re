@@ -146,9 +146,8 @@ module ActiveRouteProbe = {
   [@react.component]
   let make = () =>
     switch (Routes.useRoute().route) {
-    | Some(Routes.Workspaces) => React.string("workspaces")
-    | Some(_)
-    | None => React.string("unexpected")
+    | None => React.string("none")
+    | Some(_) => React.string("unexpected")
     };
 };
 

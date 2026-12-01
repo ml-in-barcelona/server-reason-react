@@ -147,6 +147,13 @@ function prefetchOf(page, path, level) {
   );
 }
 
+function prefetchEnd(page, path, level) {
+  const predicate = (request) => new URL(request.url()).pathname === path && request.headers()["router-prefetch"] === level;
+  return Promise.race(
+    ["requestfinished", "requestfailed"].map((event) => page.waitForEvent(event, { predicate, timeout: 5_000 })),
+  );
+}
+
 const clickWithoutHover = (page, selector) => page.$eval(selector, (element) => element.click());
 
 const closeGate = (page) =>
@@ -544,9 +551,9 @@ check("hover prefetches once and the click uses the cache", async ({ page, net, 
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, ".link-long");
   const mark = net.mark();
-  const prefetched = prefetchOf(page, "/demo/router/e2e/long", "intent");
+  const prefetched = prefetchEnd(page, "/demo/router/e2e/long", "intent");
   await page.hover(".link-long");
-  await (await prefetched).finished();
+  await prefetched;
   await page.mouse.move(0, 0);
   await page.hover(".link-long");
   await absenceWindow(page);
@@ -863,9 +870,9 @@ check("error pages are not cached", async ({ page, net, origin }) => {
   });
   await page.goto(`${origin}/demo/router/e2e`);
   await ready(page, "#plain-missing-note");
-  const prefetched = prefetchOf(page, "/demo/router/999", "intent");
+  const prefetched = prefetchEnd(page, "/demo/router/999", "intent");
   await page.hover("#plain-missing-note");
-  await (await prefetched).finished();
+  await prefetched;
   const click = net.mark();
   await page.click("#plain-missing-note");
   await page.waitForFunction(() => document.querySelector("main")?.innerText.includes("No route matches this location") || document.querySelector("main")?.innerText.includes("could not be loaded"));
@@ -910,7 +917,7 @@ check("a script URL in Router-Redirect is refused", async ({ page, origin }) => 
   return `header ${JSON.stringify(response.headers()["router-redirect"])}, script did not run, URL unchanged`;
 });
 
-check("a failed navigation reaches ClientOptions onNavigationError", async ({ page, origin }) => {
+check("a failed navigation reaches Provider onNavigationError", async ({ page, origin }) => {
   await page.route("**/demo/router/1", async (route) => {
     if (!(route.request().headers().accept ?? "").includes("application/react.component")) return route.continue();
     const response = await route.fetch();

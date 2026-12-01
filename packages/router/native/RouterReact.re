@@ -78,13 +78,13 @@ let context: React.Context.t(option(contextValue)) =
   React.createContext(None);
 let provider = React.Context.provider(context);
 
-module ClientOptions = {
+module Provider = {
   [@react.component]
   let make =
       (~onNavigationError as _: option(navigationError => unit)=?, ~children) => children;
 };
 
-module Provider = {
+module Root = {
   [@react.component]
   let make =
       (
@@ -130,7 +130,8 @@ let updateHash: updateHash = (~hash as _, ~history as _=?, ()) =>
 let useContextValue = () =>
   switch (React.useContext(context)) {
   | Some(value) => value
-  | None => invalid_arg("router hooks require an ancestor Router.Provider")
+  | None =>
+    invalid_arg("router hooks must render inside a page of the router")
   };
 
 let useRoute = () => {
