@@ -254,18 +254,9 @@ let write_response (response : Router.Server.response) =
 
 let allow = [ "GET"; "HEAD"; "OPTIONS"; "POST" ]
 
-let handler ~server ~context ~diagnosticId ?(ssr = fun _request -> true) ?(bootstrapModules = []) ?pageCacheCapacity
-    ~document =
- fun request ->
+let handler ~serve request =
   with_render_context request (fun () ->
-      let%lwt response =
-        Router.Server.serve server ~diagnosticId ?pageCacheCapacity ~document ~allow ~env:`Dev ~timeout:stream_timeout
-          ~skipRoot:(not (ssr request))
-          ~bootstrapModules
-          ~context:(fun () -> context request)
-          ~method_:(Dream.method_to_string (Dream.method_ request))
-          ~target:(Dream.target request) ~headers:(Dream.all_headers request) ()
-      in
+      let%lwt response = serve request in
       write_response response)
 
 let is_form_post request =
@@ -275,9 +266,7 @@ let is_form_post request =
   | Some content_type -> String.starts_with content_type ~prefix:"multipart/form-data"
   | None -> false
 
-let form_handler ~server ~context ~lookup ~diagnosticId ~ssr ~bootstrapModules ?pageCacheCapacity ~document
-    ~actionHandler =
- fun request ->
+let form_handler ~serveFormAction ~lookup ~actionHandler request =
   if not (is_form_post request) then actionHandler request
   else
     let%lwt body = Dream.body request in
@@ -302,30 +291,39 @@ let form_handler ~server ~context ~lookup ~diagnosticId ~ssr ~bootstrapModules ?
               | Completed | Redirected _ -> serialize_pending_cookies !pending
             in
             with_render_context request (fun () ->
-                let%lwt response =
-                  Router.Server.serveFormAction server ~diagnosticId ~target:(Dream.target request) ?pageCacheCapacity
-                    ~document ~env:`Dev ~timeout:stream_timeout
-                    ~skipRoot:(not (ssr request))
-                    ~bootstrapModules ~context:(context request)
-                    (Router.Server.parseRequest ~target:(Dream.target request) ~headers:(Dream.all_headers request))
-                    action
-                in
+                let%lwt (response : Router.Server.response) = serveFormAction request action in
                 write_response { response with headers = response.headers @ cookies }))
     | _ -> pass_on ()
 
 let random_id () = Dream.to_base64url (Dream.random 12)
 
 let routes ~server ~context ~actionHandler ?lookup ?(diagnosticId = fun _ -> random_id ()) ?(ssr = fun _request -> true)
-    ?(bootstrapModules = []) ?pageCacheCapacity ~document () =
+    ?(bootstrapModules = []) ?pageCacheCapacity ?revision ~document () =
   let basePath = Router.Server.basePath server |> Dream.from_percent_encoded in
-  let handler = handler ~server ~context ~diagnosticId ~ssr ~bootstrapModules ?pageCacheCapacity ~document in
+  let serve =
+    let serve = Router.Server.serve ?revision server in
+    fun request ->
+      serve ~diagnosticId ?pageCacheCapacity ~document ~allow ~env:`Dev ~timeout:stream_timeout
+        ~skipRoot:(not (ssr request))
+        ~bootstrapModules
+        ~context:(fun () -> context request)
+        ~method_:(Dream.method_to_string (Dream.method_ request))
+        ~target:(Dream.target request) ~headers:(Dream.all_headers request) ()
+  in
+  let serveFormAction =
+    let serveFormAction = Router.Server.serveFormAction ?revision server in
+    fun request action ->
+      serveFormAction ~diagnosticId ~target:(Dream.target request) ?pageCacheCapacity ~document ~env:`Dev
+        ~timeout:stream_timeout
+        ~skipRoot:(not (ssr request))
+        ~bootstrapModules ~context:(context request)
+        (Router.Server.parseRequest ~target:(Dream.target request) ~headers:(Dream.all_headers request))
+        action
+  in
+  let handler = handler ~serve in
   let wildcard = if String.equal basePath "/" then "/**" else basePath ^ "/**" in
   let actionHandler =
-    match lookup with
-    | None -> actionHandler
-    | Some lookup ->
-        form_handler ~server ~context ~lookup ~diagnosticId ~ssr ~bootstrapModules ?pageCacheCapacity ~document
-          ~actionHandler
+    match lookup with None -> actionHandler | Some lookup -> form_handler ~serveFormAction ~lookup ~actionHandler
   in
   let actionHandler = Dream.origin_referrer_check actionHandler in
   [

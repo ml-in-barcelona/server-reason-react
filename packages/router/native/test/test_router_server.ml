@@ -1169,7 +1169,7 @@ let server_base_path_validation () =
       Alcotest.(check bool) basePath true rejected)
     [ ""; "app"; "/app/"; "/app?preview"; "/münchen"; "/%61pp" ]
 
-let adapter_server ?interceptLinks ?viewTransitions ?pageCacheMaxAge () =
+let adapter_registry () =
   let page =
     Router.Server.Plan.success
       ~scopes:
@@ -1196,10 +1196,15 @@ let adapter_server ?interceptLinks ?viewTransitions ?pageCacheMaxAge () =
               (fun () -> Router.Server.Execution.done_ page));
       ]
   in
-  Router.Server.make ~basePath:"/app" ~registry
+  registry
+
+let adapter_server ?interceptLinks ?viewTransitions ?pageCacheMaxAge () =
+  Router.Server.make ~basePath:"/app" ~registry:(adapter_registry ())
     ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
     ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
     ?interceptLinks ?viewTransitions ?pageCacheMaxAge ()
+
+let adapter_revision () = Router.Server.EndpointRegistry.fingerprint (adapter_registry ())
 
 let adapter_reply ?(registry = None) ?(search = "") ~kind pathname =
   let server = adapter_server () in
@@ -1210,7 +1215,7 @@ let adapter_reply ?(registry = None) ?(search = "") ~kind pathname =
         Some
           {
             Router.Server.ServerEngine.from = Some "/app";
-            revision = Some (Option.value registry ~default:("3." ^ Router.Server.revision server));
+            revision = Some (Option.value registry ~default:("3." ^ adapter_revision ()));
           }
   in
   let outcome =
@@ -1293,16 +1298,16 @@ let handle ?(allow = None) ?(headers = []) method_ target =
 let default_protocol_version_is_3 () =
   let server = adapter_server () in
   Alcotest.(check int) "protocol version" 3 (Router.Server.protocolVersion server);
-  let sent = "3." ^ Router.Server.revision server in
+  let sent = "3." ^ adapter_revision () in
   let reply =
     handle ~headers:[ ("Accept", "application/react.component"); ("Router-Revision", sent) ] "GET" "/app/item"
   in
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Router-Revision" (Some sent)
 
-let navigate_on server headers =
+let navigate_on ?revision server headers =
   Lwt_main.run
-    (Router.Server.handle
+    (Router.Server.handle ?revision
        ~context:(fun () -> ())
        server
        ~diagnosticId:(fun _ -> "diagnostic")
@@ -1319,20 +1324,18 @@ let check_served label (reply : Router.Server.reply) =
   check_header reply "Router-Response" (Some "full")
 
 let revision_mismatch_with_the_same_manifest_reloads () =
-  let first = adapter_server () |> Router.Server.withRevision "a" in
-  let second = adapter_server () |> Router.Server.withRevision "b" in
-  check_served "same revision" (navigate_on first [ ("Router-Revision", "3.a") ]);
-  check_reload "other revision" (navigate_on second [ ("Router-Revision", "3.a") ]);
-  check_reload "fingerprint"
-    (navigate_on second [ ("Router-Revision", "3." ^ Router.Server.revision (adapter_server ())) ])
+  let server = adapter_server () in
+  check_served "same revision" (navigate_on ~revision:"a" server [ ("Router-Revision", "3.a") ]);
+  check_reload "other revision" (navigate_on ~revision:"b" server [ ("Router-Revision", "3.a") ]);
+  check_reload "fingerprint" (navigate_on ~revision:"b" server [ ("Router-Revision", "3." ^ adapter_revision ()) ])
 
 let revision_with_dots_is_compared () =
-  let server = adapter_server () |> Router.Server.withRevision "1.2.3" in
-  let reply = navigate_on server [ ("Router-Revision", "3.1.2.3") ] in
+  let navigate_on = navigate_on ~revision:"1.2.3" (adapter_server ()) in
+  let reply = navigate_on [ ("Router-Revision", "3.1.2.3") ] in
   check_served "same" reply;
   check_header reply "Router-Revision" (Some "3.1.2.3");
-  check_reload "other" (navigate_on server [ ("Router-Revision", "3.1.2.4") ]);
-  check_reload "other protocol" (navigate_on server [ ("Router-Revision", "2.1.2.3") ])
+  check_reload "other" (navigate_on [ ("Router-Revision", "3.1.2.4") ]);
+  check_reload "other protocol" (navigate_on [ ("Router-Revision", "2.1.2.3") ])
 
 let missing_revision_header_reloads () =
   check_reload "missing" (navigate_on (adapter_server ()) []);
@@ -1356,23 +1359,32 @@ let fallback_revision_is_the_registry_fingerprint () =
       ()
   in
   let fingerprint = Router.Server.EndpointRegistry.fingerprint registry in
-  Alcotest.(check string) "revision" fingerprint (Router.Server.revision server);
   let reply = navigate_on server [ ("Router-Revision", "3." ^ fingerprint) ] in
   check_served "served" reply;
   check_header reply "Router-Revision" (Some ("3." ^ fingerprint))
 
 let invalid_revision_is_refused () =
+  let server = adapter_server () in
   let refused revision =
-    match Router.Server.withRevision revision (adapter_server ()) with
-    | _ -> Alcotest.failf "accepted %S" revision
-    | exception Invalid_argument _ -> ()
+    let raises name apply =
+      match apply () with
+      | _ -> Alcotest.failf "%s accepted %S" name revision
+      | exception Invalid_argument message ->
+          Alcotest.(check string) name ("invalid router revision " ^ String.escaped revision) message
+    in
+    raises "run" (fun () -> Router.Server.run ~revision server);
+    raises "reply" (fun () -> Router.Server.reply ~revision server);
+    raises "handle" (fun () -> Router.Server.handle ~revision server);
+    raises "serve" (fun () -> Router.Server.serve ~revision server);
+    raises "formActionReply" (fun () -> Router.Server.formActionReply ~revision server);
+    raises "serveFormAction" (fun () -> Router.Server.serveFormAction ~revision server)
   in
   List.iter refused [ ""; String.make 129 'a'; "a b"; "a\nb"; "a,b"; "caf\xc3\xa9" ];
   List.iter
     (fun revision ->
-      Alcotest.(check string)
-        revision revision
-        (Router.Server.revision (Router.Server.withRevision revision (adapter_server ()))))
+      let reply = navigate_on ~revision server [ ("Router-Revision", "3." ^ revision) ] in
+      check_served revision reply;
+      check_header reply "Router-Revision" (Some ("3." ^ revision)))
     [ "1.2.3+build.4"; String.make 128 'a'; "0f3c2a9d"; "Zm9v-YmFy_" ]
 
 let client_revision_mismatch_is_reported () =
@@ -1414,7 +1426,7 @@ let adapter_handle () =
         [
           ("accept", "application/react.component");
           ("router-navigation-from", "/app");
-          ("router-revision", "3." ^ Router.Server.revision (adapter_server ()));
+          ("router-revision", "3." ^ adapter_revision ());
         ]
       "GET" "/app/item"
   in
@@ -1427,7 +1439,7 @@ let adapter_handle () =
         [
           ("Accept", "application/react.component");
           ("Router-Prefetch", "idle");
-          ("Router-Revision", "3." ^ Router.Server.revision (adapter_server ()));
+          ("Router-Revision", "3." ^ adapter_revision ());
         ]
       "GET" "/app/item"
   in
@@ -1708,7 +1720,7 @@ let adapter_rsc_reply () =
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "full");
-  check_header reply "Router-Revision" (Some ("3." ^ Router.Server.revision (adapter_server ())));
+  check_header reply "Router-Revision" (Some ("3." ^ adapter_revision ()));
   check_header reply "Cache-Control" (Some "private, no-store");
   match reply.body with
   | Model { location; _ } -> Alcotest.(check string) "x-location" "/app/item" location
@@ -1737,7 +1749,7 @@ let adapter_rsc_redirect_reply () =
   Alcotest.(check int) "status" 200 reply.status;
   check_header reply "Vary" (Some "Accept, Router-Prefetch");
   check_header reply "Router-Response" (Some "redirect");
-  check_header reply "Router-Revision" (Some ("3." ^ Router.Server.revision (adapter_server ())));
+  check_header reply "Router-Revision" (Some ("3." ^ adapter_revision ()));
   check_header reply "Cache-Control" (Some "private, no-store");
   check_header reply "Content-Type" (Some "application/react.component");
   match reply.body with
@@ -1986,7 +1998,7 @@ let adapter_refused_prefetch_reply () =
                  search = "";
                  hash = "";
                  kind = Navigation;
-                 navigation = Some { from = None; revision = Some ("3." ^ Router.Server.revision server) };
+                 navigation = Some { from = None; revision = Some ("3." ^ adapter_revision ()) };
                };
              prefetch = Some prefetch;
            })
@@ -2193,16 +2205,12 @@ let serve ?(rsc = false) target =
   let server = signal_server () in
   let headers =
     if rsc then
-      [
-        ("Accept", "application/react.component");
-        ("Router-Navigation-From", "/app");
-        ("Router-Revision", "3." ^ Router.Server.revision server);
-      ]
+      [ ("Accept", "application/react.component"); ("Router-Navigation-From", "/app"); ("Router-Revision", "3.signal") ]
     else []
   in
   let response =
     Lwt_main.run
-      (Router.Server.serve
+      (Router.Server.serve ~revision:"signal"
          ~context:(fun () -> ())
          server
          ~diagnosticId:(fun _ -> "d")
@@ -2296,9 +2304,9 @@ let render_signal_in_a_search_patch_answers_the_boundary () =
                ]
              ~execution:(fun () -> Router.Server.Execution.done_ plan)))
   in
+  let registry = Router.Server.EndpointRegistry.makeExn [ endpoint ] in
   let server =
-    Router.Server.make ~basePath:"/app"
-      ~registry:(Router.Server.EndpointRegistry.makeExn [ endpoint ])
+    Router.Server.make ~basePath:"/app" ~registry
       ~fallback:(fun ~context:() ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
       ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
       ()
@@ -2316,7 +2324,7 @@ let render_signal_in_a_search_patch_answers_the_boundary () =
              [
                ("Accept", "application/react.component");
                ("Router-Navigation-From", "/app/list?q=a");
-               ("Router-Revision", "3." ^ Router.Server.revision server);
+               ("Router-Revision", "3." ^ Router.Server.EndpointRegistry.fingerprint registry);
              ]
            ())
     in

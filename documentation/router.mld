@@ -1485,20 +1485,27 @@ the target URL as a new document. So after a deploy, the next navigation of
 each open tab loads the new build instead of mixing its pages and client code
 with the old ones.
 
-Set it once, when the server starts, from a value that changes with each
-deploy, such as a git commit or a bundle hash:
+Pass it as [?revision] to [DreamRouter.routes], from a value that changes
+with each deploy, such as a git commit or a bundle hash:
 
 {[
-let server =
-  switch (Sys.getenv_opt("APP_REVISION")) {
-  | Some(revision) =>
-    RoutesRegistry.server |> Router.Server.withRevision(revision)
-  | None => RoutesRegistry.server
-  };
+let routes =
+  DreamRouter.routes(
+    ~server=RoutesRegistry.server,
+    ~context=_ => (),
+    ~actionHandler,
+    ~revision=?Sys.getenv_opt("APP_REVISION"),
+    ~document,
+    (),
+  );
 ]}
 
-[Router.Server.withRevision] raises [Invalid_argument] for an empty value, a
-value longer than 128 bytes, or a byte that is not an HTTP token character.
+An adapter over [Router.Server] passes the same [?revision] to
+[Router.Server.run], [reply], [handle], [serve], [formActionReply] and
+[serveFormAction]. The value is checked when the server argument is applied,
+so [DreamRouter.routes] checks it once, at start-up. It raises
+[Invalid_argument] for an empty value, a value longer than 128 bytes, or a
+byte that is not an HTTP token character.
 Without it the revision is the registry fingerprint, which changes only when
 the manifest changes: a deploy, or a rebuild in development, that changes
 page code, loaders or the client bundle but keeps the manifest does not

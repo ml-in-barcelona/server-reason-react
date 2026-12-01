@@ -104,6 +104,7 @@ val routes :
   ?ssr:(Dream.request -> bool) ->
   ?bootstrapModules:string list ->
   ?pageCacheCapacity:int ->
+  ?revision:string ->
   document:(head:React.element -> React.element -> React.element) ->
   unit ->
   Dream.route list
@@ -135,4 +136,11 @@ val routes :
     @param bootstrapModules JavaScript modules loaded by document responses
     @param pageCacheCapacity
       maximum visited pages cached by the client router (default: the client's 30; 0 turns it off)
-    @param document build the HTML document. [~head] is the resolved metadata, to place inside [<head>]. *)
+    @param revision
+      names the deployed build, for example a git commit or a bundle hash (default: the registry fingerprint, see
+      {!Router.Server.EndpointRegistry.fingerprint}). A navigation from a page of another revision answers 409
+      [reload-required], and the client loads the target as a new document (see {!Router.Server.run})
+    @param document build the HTML document. [~head] is the resolved metadata, to place inside [<head>]
+    @raise Invalid_argument
+      when [revision] is empty, longer than 128 bytes, or has a byte that is not an HTTP token character. It is checked
+      once, when [routes] is called. *)

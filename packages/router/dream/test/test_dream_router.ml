@@ -28,7 +28,6 @@ let registry seen : ((React.element, string) Router.Server.Plan.t, string, unit)
 
 let server ?(basePath = "/app") registry =
   Router.Server.make ~basePath ~registry ~fallback ~applicationStatus:(fun _ -> Router.Status.InternalServerError) ()
-  |> Router.Server.withRevision "test"
 
 let revision_header = ("Router-Revision", "3.test")
 
@@ -46,6 +45,7 @@ let handler seen request =
   let routes =
     DreamRouter.routes
       ~context:(fun _ -> ())
+      ~revision:"test"
       ~server:(server (registry seen))
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~diagnosticId:(fun _ -> "diagnostic")
@@ -127,6 +127,7 @@ let unicode_base_path_is_routed () =
   let routes =
     DreamRouter.routes
       ~context:(fun _ -> ())
+      ~revision:"test"
       ~server:(server ~basePath:"/m%C3%BCnchen" (registry (ref None)))
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~document:(fun ~head:_ children -> children)
@@ -140,6 +141,7 @@ let root_base_path_handler () =
   Dream.router
     (DreamRouter.routes
        ~context:(fun _ -> ())
+       ~revision:"test"
        ~server:(server ~basePath:"/" (registry (ref None)))
        ~actionHandler:(fun _ -> Dream.empty `OK)
        ~document:(fun ~head:_ children -> children)
@@ -169,6 +171,7 @@ let shared_action_dispatcher_handles_mount () =
     Dream.router
       (DreamRouter.routes
          ~context:(fun _ -> ())
+         ~revision:"test"
          ~server:(server (registry (ref None)))
          ~actionHandler:action
          ~document:(fun ~head:_ children -> children)
@@ -326,7 +329,7 @@ let patch_handler registry request =
   let routes =
     DreamRouter.routes
       ~context:(fun _ -> ())
-      ~server:(server registry)
+      ~revision:"test" ~server:(server registry)
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~diagnosticId:(fun _ -> "diagnostic")
       ~document:(fun ~head:_ children -> children)
@@ -495,10 +498,9 @@ let default_ids_do_not_use_the_global_generator () =
       ~fallback
       ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
       ()
-    |> Router.Server.withRevision "test"
   in
   let routes =
-    DreamRouter.routes
+    DreamRouter.routes ~revision:"test"
       ~context:(fun _ -> ())
       ~server
       ~actionHandler:(fun _ -> Dream.empty `OK)
@@ -524,6 +526,7 @@ let action_routes_check_origin () =
     Dream.router
       (DreamRouter.routes
          ~context:(fun _ -> ())
+         ~revision:"test"
          ~server:(server (registry (ref None)))
          ~actionHandler:action
          ~document:(fun ~head:_ children -> children)
@@ -561,6 +564,17 @@ let revision_reaches_the_document_and_the_model () =
          "")
   in
   Alcotest.(check int) "stale status" 409 (Dream.status stale |> Dream.status_to_int)
+
+let invalid_revision_is_refused_by_routes () =
+  match
+    DreamRouter.routes ~revision:"a b"
+      ~server:(server (registry (ref None)))
+      ~context:(fun _ -> ())
+      ~actionHandler:(fun _ -> Dream.empty `OK)
+      ~document ()
+  with
+  | _ -> Alcotest.fail "accepted an invalid revision"
+  | exception Invalid_argument message -> Alcotest.(check string) "message" "invalid router revision a b" message
 
 let prefetch_matches_navigation () =
   let seen = ref None in
@@ -612,7 +626,7 @@ let options_builds_no_context () =
   let built = ref 0 in
   let router =
     Dream.router
-      (DreamRouter.routes
+      (DreamRouter.routes ~revision:"test"
          ~server:(server (registry (ref None)))
          ~context:(fun _ -> incr built)
          ~actionHandler:(fun _ -> Dream.empty `OK)
@@ -665,6 +679,7 @@ let loaders_see_their_own_request () =
     Dream.router
       (DreamRouter.routes
          ~context:(fun _ -> ())
+         ~revision:"test"
          ~server:(server (Router.Server.EndpointRegistry.makeExn [ endpoint ]))
          ~actionHandler:(fun _ -> Dream.empty `OK)
          ~document ())
@@ -770,6 +785,7 @@ let form_fixture () =
     Dream.router
       (DreamRouter.routes
          ~context:(fun _ -> ())
+         ~revision:"test"
          ~server:(server (form_page_registry ()))
          ~actionHandler:(fun request ->
            incr actions;
@@ -847,7 +863,7 @@ let no_js_form_failure_honours_render_signals () =
     Dream.router
       (DreamRouter.routes
          ~context:(fun _ -> ())
-         ~server:(server registry)
+         ~revision:"test" ~server:(server registry)
          ~actionHandler:(fun _ -> Dream.empty `OK)
          ~lookup
          ~diagnosticId:(fun _ -> "diagnostic")
@@ -883,6 +899,7 @@ let page_cache_can_be_turned_off () =
   let routes =
     DreamRouter.routes
       ~context:(fun _ -> ())
+      ~revision:"test"
       ~server:(server (registry (ref None)))
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~pageCacheCapacity:0 ~document ()
@@ -936,6 +953,7 @@ let server_links_see_the_location () =
   let routes =
     DreamRouter.routes
       ~context:(fun _ -> ())
+      ~revision:"test"
       ~server:(server (Router.Server.EndpointRegistry.makeExn [ endpoint ]))
       ~actionHandler:(fun _ -> Dream.empty `OK)
       ~document ()
@@ -1040,6 +1058,7 @@ let () =
           test "other methods answer with Allow" other_methods_answer_with_allow;
           test "default ids do not use the global generator" default_ids_do_not_use_the_global_generator;
           test "revision reaches the document and the model" revision_reaches_the_document_and_the_model;
+          test "invalid revision is refused by routes" invalid_revision_is_refused_by_routes;
           test "prefetch matches navigation" prefetch_matches_navigation;
           test "prefetch above route level is refused" prefetch_above_route_level_is_refused;
           test "loaders see their own request" loaders_see_their_own_request;

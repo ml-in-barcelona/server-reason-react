@@ -372,8 +372,8 @@ module EndpointRegistry : sig
     RouterRuntime.Navigation.matched list
 
   val fingerprint : ('result, 'error, 'context) t -> string
-  (** A stable digest of the generated endpoint fingerprints. It changes when the manifest changes. A server without
-      {!withRevision} uses it as its revision. *)
+  (** A stable digest of the generated endpoint fingerprints. It changes when the manifest changes. Without [?revision]
+      (see {!run}) the server uses it as its revision. *)
 end
 
 (** The request-level state machine.
@@ -482,20 +482,6 @@ val make :
 
 val protocolVersion : ('view, 'error, 'context) t -> int
 
-val withRevision : string -> ('view, 'error, 'context) t -> ('view, 'error, 'context) t
-(** [withRevision revision server] names the deployed build, for example a git commit or a bundle hash. Set it once,
-    when the server starts: [let server = RoutesRegistry.server |> Router.Server.withRevision(revision)]. The client
-    receives it in the document and sends it with each navigation request; a navigation from a page of another revision
-    answers 409 [reload-required], and the client loads the target as a new document. Without it the revision is the
-    registry fingerprint ({!EndpointRegistry.fingerprint}), which changes only when the manifest changes.
-
-    @raise Invalid_argument
-      when [revision] is empty, longer than 128 bytes, or has a byte that is not an HTTP token character
-      ([A-Z a-z 0-9 ! # $ % & ' * + - . ^ _ ` | ~]). *)
-
-val revision : ('view, 'error, 'context) t -> string
-(** The value set by {!withRevision}, or the registry fingerprint. *)
-
 val routes : ('view, 'error, 'context) t -> string array
 (** Every concrete route path, optional segments expanded, without the base path, in registry order. The client parses
     each with [Router.Pattern.parse] and matches links with [Router.Pattern.matchesPath ~basePath], so a base path that
@@ -516,6 +502,7 @@ val parseRequest : target:string -> headers:(string * string) list -> request
 type ('view, 'error) outcome = ('view, 'error) ServerEngine.outcome
 
 val run :
+  ?revision:string ->
   ('view, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
   ?actionError:'error RouterRuntime.Error.t ->
@@ -524,7 +511,17 @@ val run :
   ('view, 'error) outcome Lwt.t
 (** Matches the request, runs its loaders and resolves the outcome. A prefetch more eager than the matched route's level
     is refused before any loader runs. [actionError] renders the page as failed with that error after its loaders ran.
-*)
+
+    [revision] names the deployed build, for example a git commit or a bundle hash. The client receives it in the
+    document and sends it with each navigation request; a navigation from a page of another revision answers 409
+    [reload-required], and the client loads the target as a new document. Without it the revision is the registry
+    fingerprint ({!EndpointRegistry.fingerprint}), which changes only when the manifest changes. Give every entry point
+    of one server the same value. [revision] is checked when the server is applied, so a partial application such as
+    [let run = Router.Server.run(~revision, server)] at start-up checks it once.
+
+    @raise Invalid_argument
+      when [revision] is empty, longer than 128 bytes, or has a byte that is not an HTTP token character
+      ([A-Z a-z 0-9 ! # $ % & ' * + - . ^ _ ` | ~]). *)
 
 (** {1 Replies} *)
 
@@ -539,6 +536,7 @@ type reply = { status : int; headers : (string * string) list; body : body }
     [Location] for redirects. The adapter adds nothing but transport details. *)
 
 val reply :
+  ?revision:string ->
   (React.element, 'error, 'context) t ->
   target:string ->
   ?pageCacheCapacity:int ->
@@ -547,7 +545,8 @@ val reply :
   (React.element, 'error) outcome ->
   reply
 (** Maps an outcome to status, headers and body. [target] is the request target, used for [X-Location] on navigation
-    redirects. [kind] is the kind of the request given to {!run}.
+    redirects. [kind] is the kind of the request given to {!run}. [revision] is as in {!run}; it goes in the document
+    and in [Router-Revision] on navigation redirects.
     - Full and patch: the resolved status and headers.
     - Document redirect: 303 ([Redirect]) or 308 ([PermanentRedirect]) with [Location].
     - Navigation redirect: 200 with [Router-Response: redirect], [Router-Revision] and
@@ -564,6 +563,7 @@ val methodReply : allow:string list -> string -> reply option
     case-sensitive. *)
 
 val handle :
+  ?revision:string ->
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
   ?pageCacheCapacity:int ->
@@ -579,7 +579,8 @@ val handle :
     {!run} and {!reply}. A [HEAD] reply has no body. An adapter that serves [POST] at the router's paths, for server
     functions, adds ["POST"] to [allow] and does not send [POST]s here. [context] runs once, inside the request's
     {!requestScope} and only when the router runs, so a method that {!methodReply} answers builds no context and {!memo}
-    calls in [context] share the request's cache; pass [fun () -> ()] for a manifest without [~context]. *)
+    calls in [context] share the request's cache; pass [fun () -> ()] for a manifest without [~context]. [revision] is
+    as in {!run}. *)
 
 type response = { status : int; headers : (string * string) list; body : ((string -> unit Lwt.t) -> unit Lwt.t) option }
 (** A reply ready to write. [body] is [None] for an empty body. Otherwise call it with a function that writes one chunk;
@@ -600,6 +601,7 @@ val response :
     These headers replace a header of the same name in the reply. *)
 
 val serve :
+  ?revision:string ->
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
   ?pageCacheCapacity:int ->
@@ -621,7 +623,7 @@ val serve :
     raised by then changes the response. One raised while the not-found boundary renders answers 500. [HEAD] runs the
     router without rendering. Another exception while the HTML shell renders runs the route again with
     [Internal { diagnosticId }], so its nearest [~error] boundary renders with status 500; an exception there
-    propagates. *)
+    propagates. [revision] is as in {!run}. *)
 
 (** {1 Forms posted without JavaScript} *)
 
@@ -636,6 +638,7 @@ val runFormAction : lookup:(string -> ReactServerDOM.server_function option) -> 
     function's result is not used: a page without JavaScript cannot show it. *)
 
 val formActionReply :
+  ?revision:string ->
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
   target:string ->
@@ -651,9 +654,12 @@ val formActionReply :
     - [Failed]: the page at [request], rendered as a document with its nearest error boundary and the status of an
       internal error, through [run ~actionError]. When the page itself redirects, for example a URL with a trailing
       slash, the reply is a 303 to that location: a reply to a [POST] is never 307 or 308, so the browser never posts
-      the form again. An unsafe location (see {!redirectLocation}) gives 500 instead of a redirect. *)
+      the form again. An unsafe location (see {!redirectLocation}) gives 500 instead of a redirect.
+
+    [revision] is as in {!run}. *)
 
 val serveFormAction :
+  ?revision:string ->
   (React.element, 'error, 'context) t ->
   diagnosticId:(exn -> string) ->
   target:string ->
@@ -670,7 +676,7 @@ val serveFormAction :
   response Lwt.t
 (** {!formActionReply} and {!response} in one step, with not found and redirect as in {!serve}. When the page that
     renders after a failed function raises not found, it renders with its not-found boundary and status 404; a redirect
-    answers 303, never 307 or 308. *)
+    answers 303, never 307 or 308. [revision] is as in {!run}. *)
 
 val redirectLocation : RouterRuntime.destination -> string option
 (** The [Location] for a redirect to [destination]: its href when it is a path that starts with a single ["/"] (not

@@ -948,11 +948,14 @@ module Server = struct
         true
     | _ -> false
 
-  let withRevision revision server =
-    let length = String.length revision in
-    if length = 0 || length > 128 || not (String.for_all token_byte revision) then
-      invalid_arg ("invalid router revision " ^ String.escaped revision)
-    else { server with revision = Lazy.from_val revision }
+  let withRevision ?revision server =
+    match revision with
+    | None -> server
+    | Some revision ->
+        let length = String.length revision in
+        if length = 0 || length > 128 || not (String.for_all token_byte revision) then
+          invalid_arg ("invalid router revision " ^ String.escaped revision)
+        else { server with revision = Lazy.from_val revision }
 
   let clientRoot ?pageCacheCapacity server ~initial ~metadata ~children =
     ClientRoot.make
