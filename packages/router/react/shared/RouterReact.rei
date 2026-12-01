@@ -68,8 +68,10 @@ type invalidation =
 
 /** Router settings that only the browser uses. Wrap the element given to
     [hydrateRoot] or [createRoot] with it. [onNavigationError] receives every
-    failed client navigation. On the server it returns [children]. */
-module ClientOptions: {
+    failed client navigation. It holds no router state: router hooks work in
+    the pages, not next to [App] in the client entry. On the server it
+    returns [children]. */
+module Provider: {
   [@react.component]
   let make:
     (
@@ -80,7 +82,9 @@ module ClientOptions: {
     React.element;
 };
 
-module Provider: {
+/** The router state around the page. The router's own root renders it in
+    every document; applications do not. */
+module Root: {
   [@react.component]
   let make:
     (

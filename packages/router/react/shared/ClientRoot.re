@@ -13,7 +13,7 @@ let make =
       ~metadata: React.element,
       ~children: React.element,
     ) => {
-  <RouterReact.Provider
+  <RouterReact.Root
     initial
     protocolVersion
     registryFingerprint
@@ -25,5 +25,5 @@ let make =
     viewTransitions
     metadata>
     children
-  </RouterReact.Provider>;
+  </RouterReact.Root>;
 };

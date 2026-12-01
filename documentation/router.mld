@@ -626,15 +626,15 @@ redirects adds one entry. After five redirects in a row, or for any other
 [http:] or [https:] location, the client loads the location as a document. A
 location with another scheme, such as [javascript:], fails the navigation.
 
-[Router.React.ClientOptions] holds the settings that only the browser uses.
+[Router.React.Provider] holds the settings that only the browser uses.
 Wrap the element your client entry hydrates with it:
 
 {@reason[
 ReactDOM.Client.hydrateRoot(
   root,
-  <Router.React.ClientOptions onNavigationError=report>
+  <Router.React.Provider onNavigationError=report>
     <App />
-  </Router.React.ClientOptions>,
+  </Router.React.Provider>,
 );
 ]}
 
@@ -646,8 +646,8 @@ is for development tools; the router behaves the same without it.
 
 {3 Navigation cache}
 
-[Router.React.Provider ~pageCacheCapacity] keeps the navigation responses of
-up to that many pages. The default is [30]. The cache keeps the response
+The router keeps the navigation responses of up to [?pageCacheCapacity]
+pages, given to [Router.Server.reply] ([serve], [DreamRouter.routes]). The default is [30]. The cache keeps the response
 bytes, not React elements, and decodes them again on each use. Entries are
 kept apart by protocol version and registry fingerprint. Pass
 [~pageCacheCapacity=0] to turn the cache and prefetching off.
@@ -768,7 +768,7 @@ announce the new page.
 
 {3 View transitions}
 
-[Router.React.Provider ~viewTransitions=true] commits each content navigation
+[Router.make(~viewTransitions=true, ...)] commits each content navigation
 inside [document.startViewTransition] when the browser supports it. During the
 transition, [<html>] has [data-router-nav] set to [push], [replace], [back] or
 [forward], for direction-specific CSS:
@@ -1003,7 +1003,7 @@ router state above).
 
 {3 Plain anchors}
 
-[Router.React.Provider] also navigates on the client when the user clicks a
+The router also navigates on the client when the user clicks a
 plain [<a href>] anywhere in the document, such as a link in markdown HTML or
 in a server component. The click is intercepted only when all of these hold:
 the left button with no modifier key, the event is not prevented, the [href]
@@ -1455,16 +1455,15 @@ Bootstrap modules and the skip-root choice are not part of the reply. The
 adapter picks them for each request when it writes [Html].
 
 Inside [document], the reply places the router's root: a client component
-that renders [Router.React.Provider] around the page, with the router's
-settings as props. [~interceptLinks] (default [true]), [~viewTransitions]
-(default [false]) and [~pageCacheMaxAge] on [Router.make] reach the
-[Provider], with the [?pageCacheCapacity] given to [Router.Server.reply]. The
+that holds the router state around the page, with the router's settings as
+props. [~interceptLinks] (default [true]), [~viewTransitions]
+(default [false]) and [~pageCacheMaxAge] on [Router.make] reach it, with the [?pageCacheCapacity] given to [Router.Server.reply]. The
 root also receives [routes]: every concrete route path without the base path.
 The client matches plain links against them with
 [Router.Pattern.matchesPath(~basePath)], which strips the percent-encoded base
 path segment by segment. Settings that are functions, such as
 [~onNavigationError], cannot travel in the RSC payload; the client entry sets
-them with [Router.React.ClientOptions] (see Navigation). The
+them with [Router.React.Provider] (see Navigation). The
 application does not build the root.
 
 The library [server-reason-react.dream] holds [DreamRouter], a Dream adapter

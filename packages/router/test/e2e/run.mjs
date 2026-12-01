@@ -917,7 +917,7 @@ check("a script URL in Router-Redirect is refused", async ({ page, origin }) => 
   return `header ${JSON.stringify(response.headers()["router-redirect"])}, script did not run, URL unchanged`;
 });
 
-check("a failed navigation reaches ClientOptions onNavigationError", async ({ page, origin }) => {
+check("a failed navigation reaches Provider onNavigationError", async ({ page, origin }) => {
   await page.route("**/demo/router/1", async (route) => {
     if (!(route.request().headers().accept ?? "").includes("application/react.component")) return route.continue();
     const response = await route.fetch();

@@ -181,7 +181,7 @@ let navigationErrorContext: React.Context.t(option(navigationError => unit)) =
   React.createContext(None);
 let navigationErrorProvider = React.Context.provider(navigationErrorContext);
 
-module ClientOptions = {
+module Provider = {
   [@react.component]
   let make = (~onNavigationError=?, ~children) =>
     React.createElement(
@@ -318,7 +318,7 @@ let replayLayers =
        )
      );
 
-module Provider = {
+module Root = {
   [@react.component]
   let make =
       (
@@ -1821,7 +1821,8 @@ module Provider = {
 let useContextValue = () =>
   switch (React.useContext(context)) {
   | Some(value) => value
-  | None => invalid_arg("router hooks require an ancestor Router.Provider")
+  | None =>
+    invalid_arg("router hooks must render inside a page of the router")
   };
 
 let useRoute = () => {

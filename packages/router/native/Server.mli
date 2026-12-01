@@ -479,7 +479,7 @@ val make :
   ('view, 'error, 'context) t
 (** Called by the generated [RoutesRegistry.server]. [trailingSlash] defaults to {!TrailingSlash.Redirect}.
     [interceptLinks] (default [true]), [viewTransitions] (default [false]) and [pageCacheMaxAge] (seconds, the client's
-    default [0.0] when absent) are passed to the client [Router.React.Provider] in each document. *)
+    default [0.0] when absent) are passed to the router in the browser through each document. *)
 
 val protocolVersion : ('view, 'error, 'context) t -> int
 

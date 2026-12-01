@@ -677,8 +677,8 @@ let testEngineDecodeError = () => {
         Attachments.ActiveRouteProbe.makeProps(),
       );
     let provider =
-      Router.React.Provider.make(
-        Router.React.Provider.makeProps(
+      Router.React.Root.make(
+        Router.React.Root.makeProps(
           ~initial,
           ~registryFingerprint=response.registry_fingerprint,
           ~basePath=RoutesRegistry.basePath,
