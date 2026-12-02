@@ -25,7 +25,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:_ ->
+                      (fun __buf ~separators:_ ~render_child:_ ->
                         Buffer.add_string __buf "<div>";
                         ReactDOM.escape_to_buffer __buf __jsx_value__001_;
                         Buffer.add_string __buf "</div>";
@@ -70,12 +70,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         Buffer.add_string __buf "<div>";
                         (let (_ : bool) =
-                           ReactDOM.write_element_to_buffer_internal __buf
-                             ~separators:__separators ~prev_text:false
-                             __jsx_value__002_
+                           __render_child ~prev_text:false __jsx_value__002_
                          in
                          ());
                         Buffer.add_string __buf "</div>";
@@ -115,12 +113,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         Buffer.add_string __buf "<div>";
                         (let (_ : bool) =
-                           ReactDOM.write_element_to_buffer_internal __buf
-                             ~separators:__separators ~prev_text:false
-                             __jsx_value__003_
+                           __render_child ~prev_text:false __jsx_value__003_
                          in
                          ());
                         Buffer.add_string __buf "</div>";
@@ -165,12 +161,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         Buffer.add_string __buf "<button class=\"FancyButton\">";
                         (let (_ : bool) =
-                           ReactDOM.write_element_to_buffer_internal __buf
-                             ~separators:__separators ~prev_text:false
-                             __jsx_value__005_
+                           __render_child ~prev_text:false __jsx_value__005_
                          in
                          ());
                         Buffer.add_string __buf "</button>";
@@ -232,7 +226,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:_ ->
+                      (fun __buf ~separators:_ ~render_child:_ ->
                         Buffer.add_string __buf "<button";
                         Buffer.add_char __buf ' ';
                         Buffer.add_string __buf "name";
@@ -303,12 +297,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         Buffer.add_string __buf "<div>";
                         (let (_ : bool) =
-                           ReactDOM.write_element_to_buffer_internal __buf
-                             ~separators:__separators ~prev_text:false
-                             __jsx_value__009_
+                           __render_child ~prev_text:false __jsx_value__009_
                          in
                          ());
                         Buffer.add_string __buf "</div>";
@@ -356,18 +348,14 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         let __prev_text = ref false in
                         Buffer.add_string __buf "<!DOCTYPE html>";
                         Buffer.add_string __buf "<html>";
                         __prev_text :=
-                          ReactDOM.write_element_to_buffer_internal __buf
-                            ~separators:__separators ~prev_text:false
-                            __jsx_value__015_;
+                          __render_child ~prev_text:false __jsx_value__015_;
                         __prev_text :=
-                          ReactDOM.write_element_to_buffer_internal __buf
-                            ~separators:__separators ~prev_text:!__prev_text
-                            __jsx_value__016_;
+                          __render_child ~prev_text:!__prev_text __jsx_value__016_;
                         Buffer.add_string __buf "</html>";
                         ());
                     original =
@@ -379,12 +367,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                    React.Writer
                      {
                        emit =
-                         (fun __buf ~separators:__separators ->
+                         (fun __buf ~separators:_ ~render_child:__render_child ->
                            Buffer.add_string __buf "<head>";
                            (let (_ : bool) =
-                              ReactDOM.write_element_to_buffer_internal __buf
-                                ~separators:__separators ~prev_text:false
-                                __jsx_value__011_
+                              __render_child ~prev_text:false __jsx_value__011_
                             in
                             ());
                            Buffer.add_string __buf "</head>";
@@ -397,7 +383,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                       React.Writer
                         {
                           emit =
-                            (fun __buf ~separators:_ ->
+                            (fun __buf ~separators:_ ~render_child:_ ->
                               Buffer.add_string __buf "<title>";
                               ReactDOM.escape_to_buffer __buf __jsx_value__010_;
                               Buffer.add_string __buf "</title>";
@@ -412,16 +398,13 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                    React.Writer
                      {
                        emit =
-                         (fun __buf ~separators:__separators ->
+                         (fun __buf ~separators:_ ~render_child:__render_child ->
                            let __prev_text = ref false in
                            Buffer.add_string __buf "<body>";
                            __prev_text :=
-                             ReactDOM.write_element_to_buffer_internal __buf
-                               ~separators:__separators ~prev_text:false
-                               __jsx_value__013_;
+                             __render_child ~prev_text:false __jsx_value__013_;
                            __prev_text :=
-                             ReactDOM.write_element_to_buffer_internal __buf
-                               ~separators:__separators ~prev_text:!__prev_text
+                             __render_child ~prev_text:!__prev_text
                                __jsx_value__014_;
                            Buffer.add_string __buf "</body>";
                            ());
@@ -434,12 +417,13 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                       React.Writer
                         {
                           emit =
-                            (fun __buf ~separators:__separators ->
+                            (fun __buf
+                              ~separators:_
+                              ~render_child:__render_child
+                            ->
                               Buffer.add_string __buf "<div id=\"root\">";
                               (let (_ : bool) =
-                                 ReactDOM.write_element_to_buffer_internal __buf
-                                   ~separators:__separators ~prev_text:false
-                                   __jsx_value__012_
+                                 __render_child ~prev_text:false __jsx_value__012_
                                in
                                ());
                               Buffer.add_string __buf "</div>";
@@ -504,12 +488,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         Buffer.add_string __buf "<div aria-hidden=\"true\">";
                         (let (_ : bool) =
-                           ReactDOM.write_element_to_buffer_internal __buf
-                             ~separators:__separators ~prev_text:false
-                             __jsx_value__017_
+                           __render_child ~prev_text:false __jsx_value__017_
                          in
                          ());
                         Buffer.add_string __buf "</div>";
@@ -556,12 +538,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         Buffer.add_string __buf "<form method=\"GET\">";
                         (let (_ : bool) =
-                           ReactDOM.write_element_to_buffer_internal __buf
-                             ~separators:__separators ~prev_text:false
-                             __jsx_value__018_
+                           __render_child ~prev_text:false __jsx_value__018_
                          in
                          ());
                         Buffer.add_string __buf "</form>";
@@ -854,12 +834,10 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:__separators ->
+                      (fun __buf ~separators:_ ~render_child:__render_child ->
                         Buffer.add_string __buf "<div class=\"async-component\">";
                         (let (_ : bool) =
-                           ReactDOM.write_element_to_buffer_internal __buf
-                             ~separators:__separators ~prev_text:false
-                             __jsx_value__019_
+                           __render_child ~prev_text:false __jsx_value__019_
                          in
                          ());
                         Buffer.add_string __buf "</div>";
@@ -923,7 +901,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:_ ->
+                      (fun __buf ~separators:_ ~render_child:_ ->
                         Buffer.add_string __buf "<div>";
                         ReactDOM.escape_to_buffer __buf __jsx_value__020_;
                         Buffer.add_string __buf "</div>";
@@ -956,7 +934,7 @@ We need to output ML syntax here, otherwise refmt could not parse it.
                 React.Writer
                   {
                     emit =
-                      (fun __buf ~separators:_ ->
+                      (fun __buf ~separators:_ ~render_child:_ ->
                         Buffer.add_string __buf "<div>";
                         ReactDOM.escape_to_buffer __buf __jsx_value__021_;
                         Buffer.add_string __buf "</div>";

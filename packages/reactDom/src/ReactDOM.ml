@@ -115,7 +115,7 @@ let render_tree buf ~separators ~doctype ~prev_text element : bool =
         false
     | Writer { emit; _ } ->
         doctype_pending := false;
-        emit buf ~separators;
+        emit buf ~separators ~render_child:(fun ~prev_text child -> render buf prev_text child);
         false
     | Client_component { import_module; _ } -> unsupported_sync (client_component_sync_error import_module)
     | Provider { children; push; _ } ->
@@ -137,20 +137,20 @@ let render_tree buf ~separators ~doctype ~prev_text element : bool =
         true
     | Suspense { key = _; children; fallback } -> (
         let suspense_inner_buf = Buffer.create 128 in
-        match render suspense_inner_buf prev_text children with
-        | ends_text ->
+        match render suspense_inner_buf false children with
+        | (_ : bool) ->
             Buffer.add_string buf "<!--$-->";
             Buffer.add_buffer buf suspense_inner_buf;
             Buffer.add_string buf "<!--/$-->";
-            ends_text
+            false
         | exception (Invalid_argument message as unsupported) when is_unsupported_sync_message message ->
             raise unsupported
         | exception ((Stack_overflow | Out_of_memory | Assert_failure _) as fatal) -> raise fatal
         | exception _e ->
             Buffer.add_string buf "<!--$!-->";
-            let ends_text = render buf prev_text (Option.value fallback ~default:React.null) in
+            let (_ : bool) = render buf false (Option.value fallback ~default:React.null) in
             Buffer.add_string buf "<!--/$-->";
-            ends_text)
+            false)
   and render_upper_case_component buf prev_text component =
     let saved_ctx = !React.current_tree_context in
     React.reset_component_id_state saved_ctx;
@@ -235,23 +235,8 @@ let render_tree buf ~separators ~doctype ~prev_text element : bool =
   in
   render buf prev_text element
 
-let write_element_to_buffer_internal buf ~separators ~prev_text (element : React.element) : bool =
-  match element with
-  | Empty -> prev_text
-  | Static { prerendered; _ } ->
-      Buffer.add_string buf prerendered;
-      false
-  | Writer { emit; _ } ->
-      emit buf ~separators;
-      false
-  | Text _ | Int _ | Float _ ->
-      if prev_text && separators then Buffer.add_string buf "<!-- -->";
-      write_text_node buf element;
-      true
-  | _ -> render_tree buf ~separators ~doctype:false ~prev_text element
-
 let write_element_to_buffer buf ~separators ~prev_text element =
-  write_element_to_buffer_internal buf ~separators ~prev_text element
+  render_tree buf ~separators ~doctype:false ~prev_text element
 
 let write_to_buffer buf element =
   let (_ : bool) = render_tree buf ~separators:false ~doctype:false ~prev_text:false element in
@@ -550,22 +535,15 @@ let render_to_segment ~env ~stream_context =
         segment.should_add_doctype <- false;
         segment.previous_node_was_text <- false;
         Buffer.add_string segment.buf prerendered
-    | Writer { emit; original } -> (
-        let buffer_length = Buffer.length segment.buf in
-        let saved_should_add_doctype = segment.should_add_doctype in
-        let saved_previous_node_was_text = segment.previous_node_was_text in
+    | Writer { emit; _ } ->
         segment.should_add_doctype <- false;
-        segment.previous_node_was_text <- false;
-        let render_original () =
-          Buffer.truncate segment.buf buffer_length;
-          segment.should_add_doctype <- saved_should_add_doctype;
-          segment.previous_node_was_text <- saved_previous_node_was_text;
-          render context (original ())
+        let render_child ~prev_text child =
+          segment.previous_node_was_text <- prev_text;
+          render context child;
+          segment.previous_node_was_text
         in
-        match emit segment.buf ~separators:true with
-        | () -> ()
-        | exception Invalid_argument message when is_unsupported_sync_message message -> render_original ()
-        | exception React.Suspend _ -> render_original ())
+        emit segment.buf ~separators:true ~render_child;
+        segment.previous_node_was_text <- false
     | Client_component { import_module; _ } ->
         raise
           (Invalid_argument

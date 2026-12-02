@@ -187,7 +187,7 @@ let raw_and_optimized () =
       let writer original =
         React.Writer
           {
-            emit = (fun _ ~separators:_ -> Alcotest.fail "RSC must read original");
+            emit = (fun _ ~separators:_ ~render_child:_ -> Alcotest.fail "RSC must read original");
             original =
               (fun () ->
                 incr calls;

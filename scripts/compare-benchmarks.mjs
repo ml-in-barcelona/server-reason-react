@@ -1,23 +1,15 @@
 import fs from 'node:fs';
 
-const BENCHMARK_NAME = 'server-reason-react Benchmarks';
 const NOISE_THRESHOLD = 5;
 
-const [currentPath, baselinePath] = process.argv.slice(2);
+const [currentPath, baselinePath, baselineCommit] = process.argv.slice(2);
 
 const current = JSON.parse(fs.readFileSync(currentPath, 'utf8'));
 
-let baseline = null;
-let baselineCommit = null;
-if (baselinePath && fs.existsSync(baselinePath)) {
-  const data = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
-  const entries = data.entries?.[BENCHMARK_NAME];
-  if (entries && entries.length > 0) {
-    const last = entries[entries.length - 1];
-    baseline = new Map(last.benches.map((b) => [b.name, b]));
-    baselineCommit = last.commit?.id?.slice(0, 7);
-  }
-}
+const baseline =
+  baselinePath && fs.existsSync(baselinePath)
+    ? new Map(JSON.parse(fs.readFileSync(baselinePath, 'utf8')).map((b) => [b.name, b]))
+    : null;
 
 const formatValue = (value) =>
   value >= 1000
@@ -38,7 +30,7 @@ if (!baseline) {
 } else {
   let faster = 0;
   let slower = 0;
-  lines.push(`Comparison against \`main\` (${baselineCommit ?? 'unknown'}). Higher is better.`, '');
+  lines.push(`Comparison against \`main\` (${baselineCommit ?? 'unknown'}), run in the same job. Higher is better.`, '');
   lines.push('| Benchmark | main (ops/sec) | PR (ops/sec) | Change |');
   lines.push('| --- | ---: | ---: | ---: |');
   for (const bench of current) {
@@ -59,7 +51,7 @@ if (!baseline) {
   }
   lines.push('');
   lines.push(
-    `<sub>Changes within ±${NOISE_THRESHOLD}% are likely noise from the CI runner.</sub>`,
+    `<sub>Changes within ±${NOISE_THRESHOLD}% are likely noise.</sub>`,
   );
   summary = `${current.length} benchmarks: ${faster} 🟢 faster, ${slower} 🔴 slower`;
 }

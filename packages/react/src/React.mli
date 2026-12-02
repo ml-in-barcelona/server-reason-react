@@ -614,7 +614,10 @@ and element =
   | Int of int
   | Float of float
   | Static of { prerendered : string; original : element }
-  | Writer of { emit : Buffer.t -> separators:bool -> unit; original : unit -> element }
+  | Writer of {
+      emit : Buffer.t -> separators:bool -> render_child:(prev_text:bool -> element -> bool) -> unit;
+      original : unit -> element;
+    }
       (** Subtree with static skeleton + dynamic string/int/float/element holes. [emit] writes directly into the
           caller's buffer, avoiding the intermediate buffer + Buffer.contents allocation that a [Static] wrapping would
           require.
@@ -622,6 +625,10 @@ and element =
           [separators] tells the emit function whether adjacent text nodes must be delimited with an [<!-- -->] comment:
           [renderToString] needs the delimiters so hydration can split merged text nodes, [renderToStaticMarkup] must
           not emit them.
+
+          [render_child] renders a dynamic child element into the same buffer. The renderer supplies it, so a streaming
+          render can suspend inside the child. [prev_text] says whether the previously written sibling ended with a text
+          node; the result reports the same for the child.
 
           [original] is a thunk that rebuilds the variant-tree form on-demand for [cloneElement] / RSC consumers. Same
           name as [Static.original] for symmetry; this variant's version is lazy. Emitted by the PPX for the
