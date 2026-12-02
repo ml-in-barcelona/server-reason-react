@@ -640,14 +640,16 @@ module Cache = struct
   let with_request_cache run = join_or_open run
   let with_request_cache_async run = join_or_open run
 
-  let keep_request_scope run =
-    match current_store () with
-    | None -> run
-    | Some _ as store -> fun argument -> Lwt.with_value store_key store (fun () -> run argument)
-
   type local = Local : 'a Type.Id.t * 'a -> local
 
   let locals_key : local list Lwt.key = Lwt.new_key ()
+
+  let keep_request_scope run =
+    match (current_store (), Lwt.get locals_key) with
+    | None, None -> run
+    | store, locals ->
+        fun argument ->
+          Lwt.with_value store_key store (fun () -> Lwt.with_value locals_key locals (fun () -> run argument))
 
   module Local = struct
     type 'a t = 'a Type.Id.t

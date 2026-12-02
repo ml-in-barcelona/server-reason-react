@@ -263,6 +263,7 @@ let action_shares_request_cache () =
 
 let process_cache_does_not_share_the_request () =
   let session = React.Cache.make ~name:"session" ~scope:Process () in
+  let runs = ref 0 in
   let lookup = function
     | "whoami" ->
         Some
@@ -271,6 +272,7 @@ let process_cache_does_not_share_the_request () =
                Lwt.map
                  (fun name -> React.Model.Element (React.string name))
                  (React.Cache.run session ~key:"whoami" (fun () ->
+                      incr runs;
                       let request = if Option.is_none (DreamRouter.request ()) then "none" else "some" in
                       let cookie =
                         match DreamRouter.get_cookie "session" with
@@ -290,7 +292,8 @@ let process_cache_does_not_share_the_request () =
     Lwt_main.run (Dream.body (Dream.test (DreamRouter.streamFunctionResponse ~timeout:0.1 ~lookup) request))
   in
   Alcotest.(check string) "alice's entry has no request" "0:\"none,failure\"\n" (call "alice");
-  Alcotest.(check string) "bob gets the shared entry" "0:\"none,failure\"\n" (call "bob")
+  Alcotest.(check string) "bob gets the shared entry" "0:\"none,failure\"\n" (call "bob");
+  Alcotest.(check int) "one run for both requests" 1 !runs
 
 let async_task_keeps_the_request () =
   let seen, resolve = Lwt.wait () in
@@ -301,7 +304,10 @@ let async_task_keeps_the_request () =
              (fun _args ->
                Lwt.async (fun () ->
                    Lwt.bind (Lwt.pause ()) (fun () ->
-                       Lwt.wakeup resolve (DreamRouter.get_header "X-Test");
+                       Lwt.wakeup resolve
+                         (match DreamRouter.get_header "X-Test" with
+                         | header -> Ok header
+                         | exception exn -> Error (Printexc.to_string exn));
                        Lwt.return_unit));
                Lwt.return (React.Model.Element React.null)))
     | _ -> None
@@ -313,7 +319,9 @@ let async_task_keeps_the_request () =
   in
   let response = Dream.test (DreamRouter.streamFunctionResponse ~timeout:0.1 ~lookup) request in
   ignore (Lwt_main.run (Dream.body response));
-  Alcotest.(check (option string)) "header" (Some "async") (Lwt_main.run seen)
+  Alcotest.(check (result (option string) string))
+    "header" (Ok (Some "async"))
+    (Lwt_main.run (Lwt.pick [ seen; Lwt.map (fun () -> Error "the task never ran") (Lwt_unix.sleep 1.) ]))
 
 let rejected_action_discards_cookie_and_streams_error () =
   let lookup = function

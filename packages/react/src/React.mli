@@ -752,8 +752,8 @@ module Cache : sig
   (** Runs one request in a new, empty scope. It never joins an enclosing scope. *)
 
   val keep_request_scope : ('a -> 'b Lwt.t) -> 'a -> 'b Lwt.t
-  (** [keep_request_scope f] captures the current scope, so [f] uses it when it runs later, for example to stream a body
-      after the handler returned. Without a current scope it returns [f]. *)
+  (** [keep_request_scope f] captures the current scope and {!Local} values, so [f] uses them when it runs later, for
+      example to stream a body after the handler returned. Without a current scope or {!Local} value it returns [f]. *)
 
   val with_request_cache : (unit -> 'a) -> 'a
   (** Runs [f] in the current scope, or in a new one when none is open. A task started inside a request, for example
@@ -771,7 +771,8 @@ module Cache : sig
     (** A new slot. Create it once, at the top level. *)
 
     val get : 'a t -> 'a option
-    (** The value set by the innermost {!with_value} for this slot, or [None]. [None] inside a [Process] entry. *)
+    (** The value set by the innermost {!with_value} for this slot, or [None]. A [Process] entry starts without the
+        values of the request that started it, unless it sets them itself. *)
 
     val with_value : 'a t -> 'a -> (unit -> 'b) -> 'b
     (** [with_value slot value f] runs [f] with [slot] set to [value], and every other slot unchanged. *)

@@ -22,7 +22,7 @@ module RequestContext = struct
     | None ->
         failwith
           ("RequestContext.get_request: no request context. "
-         ^ "This function must be called inside a server component or server function.")
+         ^ "Call it inside a server component or server function, not inside a [@cache {scope: Process}] entry.")
 
   let get_header name = Dream.header (get_request ()) name
   let get_cookie ?(decrypt = false) = fun name -> Dream.cookie ~decrypt (get_request ()) name
@@ -36,7 +36,8 @@ module RequestContext = struct
           "RequestContext.set_cookie: cookies can only be modified in a server function (action), not during render."
     | None ->
         failwith
-          ("RequestContext.set_cookie: no request context. " ^ "This function must be called inside a server function.")
+          ("RequestContext.set_cookie: no request context. "
+         ^ "Call it inside a server function, not inside a [@cache {scope: Process}] entry.")
 end
 
 let request () = React.Cache.Local.get RequestContext.request_key
