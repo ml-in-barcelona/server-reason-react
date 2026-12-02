@@ -118,8 +118,17 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0'
         run: make bench-json
 
+      - name: Run the base branch's benchmarks as JSON
+        if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0' && github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          git worktree add --detach .bench-base "$BASE_SHA"
+          make -C .bench-base bench-json
+
       - name: Restore benchmark baseline
-        if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0' && github.event_name != 'pull_request'
         uses: actions/cache@v4
         with:
           path: benchmark-cache
@@ -128,7 +137,9 @@ jobs:
 
       - name: Compare benchmarks against main
         if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0' && github.event_name == 'pull_request'
-        run: node scripts/compare-benchmarks.mjs bench_results.json benchmark-cache/benchmark-data.json > benchmark-comment.md
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/compare-benchmarks.mjs bench_results.json .bench-base/bench_results.json "${BASE_SHA:0:7}" > benchmark-comment.md
 
       - name: Comment benchmark results on PR
         if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0' && github.event_name == 'pull_request'
@@ -138,7 +149,7 @@ jobs:
           path: benchmark-comment.md
 
       - name: Store benchmark result
-        if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.ocaml-compiler == '5.4.0' && github.event_name != 'pull_request'
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: server-reason-react Benchmarks
@@ -146,7 +157,7 @@ jobs:
           output-file-path: bench_results.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           external-data-json-path: benchmark-cache/benchmark-data.json
-          save-data-file: ${{ github.event_name != 'pull_request' }}
+          save-data-file: true
           summary-always: true
           fail-on-alert: true
           comment-on-alert: true
