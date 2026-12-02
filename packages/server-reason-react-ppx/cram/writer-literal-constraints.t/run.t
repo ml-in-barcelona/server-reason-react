@@ -9,7 +9,7 @@ Constrained dynamic values still need a capture.
       React.Writer
         {
           emit =
-            (fun __buf ~separators:_ ->
+            (fun __buf ~separators:_ ~render_child:_ ->
               Buffer.add_string __buf "<div title=\"hello\" tabindex=\"1\"";
               (match ((None : string option) : string option) with
               | None -> ()

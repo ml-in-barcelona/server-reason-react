@@ -12,16 +12,12 @@
         (
           __jsx_value__001_ =>
             React.Writer({
-              emit: (__buf, ~separators as __separators) => {
+              emit:
+                (__buf, ~separators as _, ~render_child as __render_child) => {
                 Buffer.add_string(__buf, "<div>");
                 {
                   let (_: bool) =
-                    ReactDOM.write_element_to_buffer_internal(
-                      __buf,
-                      ~separators=__separators,
-                      ~prev_text=false,
-                      __jsx_value__001_,
-                    );
+                    __render_child(~prev_text=false, __jsx_value__001_);
                   ();
                 };
                 Buffer.add_string(__buf, "</div>");
@@ -71,7 +67,8 @@
                         (
                           __jsx_value__002_ =>
                             React.Writer({
-                              emit: (__buf, ~separators as _) => {
+                              emit:
+                                (__buf, ~separators as _, ~render_child as _) => {
                                 Buffer.add_string(__buf, "<div>");
                                 ReactDOM.escape_to_buffer(
                                   __buf,

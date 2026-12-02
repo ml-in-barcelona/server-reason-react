@@ -11,7 +11,7 @@ even when a user type in scope shadows `None`. Both the `emit` fast path and the
       React.Writer
         {
           emit =
-            (fun __buf ~separators:_ ->
+            (fun __buf ~separators:_ ~render_child:_ ->
               Buffer.add_string __buf "<a";
               Buffer.add_char __buf ' ';
               Buffer.add_string __buf "class";

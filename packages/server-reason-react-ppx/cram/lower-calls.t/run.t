@@ -59,7 +59,7 @@
     (
       __jsx_value__001_ =>
         React.Writer({
-          emit: (__buf, ~separators as _) => {
+          emit: (__buf, ~separators as _, ~render_child as _) => {
             Buffer.add_string(__buf, "<div");
             switch ((__jsx_value__001_: option(int))) {
             | None => ()
@@ -99,19 +99,14 @@
     (
       __jsx_value__002_ =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(
               __buf,
               "<a tabindex=\"1\" href=\"https://example.com\">",
             );
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__002_,
-                );
+                __render_child(~prev_text=false, __jsx_value__002_);
               ();
             };
             Buffer.add_string(__buf, "</a>");
@@ -147,16 +142,11 @@
     (
       __jsx_value__003_ =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(__buf, "<div>");
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__003_,
-                );
+                __render_child(~prev_text=false, __jsx_value__003_);
               ();
             };
             Buffer.add_string(__buf, "</div>");
@@ -174,16 +164,11 @@
     (
       __jsx_value__004_ =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(__buf, "<div>");
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__004_,
-                );
+                __render_child(~prev_text=false, __jsx_value__004_);
               ();
             };
             Buffer.add_string(__buf, "</div>");
@@ -198,16 +183,11 @@
     (
       __jsx_value__005_ =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(__buf, "<div>");
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__005_,
-                );
+                __render_child(~prev_text=false, __jsx_value__005_);
               ();
             };
             Buffer.add_string(__buf, "</div>");
@@ -225,23 +205,12 @@
     (
       (__jsx_value__006_, __jsx_value__007_) =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             let __prev_text = ref(false);
             Buffer.add_string(__buf, "<lower>");
+            __prev_text := __render_child(~prev_text=false, __jsx_value__006_);
             __prev_text :=
-              ReactDOM.write_element_to_buffer_internal(
-                __buf,
-                ~separators=__separators,
-                ~prev_text=false,
-                __jsx_value__006_,
-              );
-            __prev_text :=
-              ReactDOM.write_element_to_buffer_internal(
-                __buf,
-                ~separators=__separators,
-                ~prev_text=__prev_text^,
-                __jsx_value__007_,
-              );
+              __render_child(~prev_text=__prev_text^, __jsx_value__007_);
             Buffer.add_string(__buf, "</lower>");
             ();
           },
@@ -260,16 +229,11 @@
     (
       __jsx_value__008_ =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(__buf, "<div>");
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__008_,
-                );
+                __render_child(~prev_text=false, __jsx_value__008_);
               ();
             };
             Buffer.add_string(__buf, "</div>");
@@ -284,16 +248,11 @@
     (
       __jsx_value__019_ =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(__buf, "<div class=\"flex-container\">");
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__019_,
-                );
+                __render_child(~prev_text=false, __jsx_value__019_);
               ();
             };
             Buffer.add_string(__buf, "</div>");
@@ -322,23 +281,12 @@
       (
         (__jsx_value__017_, __jsx_value__018_) =>
           React.Writer({
-            emit: (__buf, ~separators as __separators) => {
+            emit: (__buf, ~separators as _, ~render_child as __render_child) => {
               let __prev_text = ref(false);
               Buffer.add_string(__buf, "<div class=\"sidebar\">");
+              __prev_text := __render_child(~prev_text=false, __jsx_value__017_);
               __prev_text :=
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__017_,
-                );
-              __prev_text :=
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=__prev_text^,
-                  __jsx_value__018_,
-                );
+                __render_child(~prev_text=__prev_text^, __jsx_value__018_);
               Buffer.add_string(__buf, "</div>");
               ();
             },
@@ -361,16 +309,12 @@
         (
           __jsx_value__009_ =>
             React.Writer({
-              emit: (__buf, ~separators as __separators) => {
+              emit:
+                (__buf, ~separators as _, ~render_child as __render_child) => {
                 Buffer.add_string(__buf, "<h2 class=\"title\">");
                 {
                   let (_: bool) =
-                    ReactDOM.write_element_to_buffer_internal(
-                      __buf,
-                      ~separators=__separators,
-                      ~prev_text=false,
-                      __jsx_value__009_,
-                    );
+                    __render_child(~prev_text=false, __jsx_value__009_);
                   ();
                 };
                 Buffer.add_string(__buf, "</h2>");
@@ -397,16 +341,12 @@
         (
           __jsx_value__016_ =>
             React.Writer({
-              emit: (__buf, ~separators as __separators) => {
+              emit:
+                (__buf, ~separators as _, ~render_child as __render_child) => {
                 Buffer.add_string(__buf, "<nav class=\"menu\">");
                 {
                   let (_: bool) =
-                    ReactDOM.write_element_to_buffer_internal(
-                      __buf,
-                      ~separators=__separators,
-                      ~prev_text=false,
-                      __jsx_value__016_,
-                    );
+                    __render_child(~prev_text=false, __jsx_value__016_);
                   ();
                 };
                 Buffer.add_string(__buf, "</nav>");
@@ -431,16 +371,12 @@
           (
             __jsx_value__015_ =>
               React.Writer({
-                emit: (__buf, ~separators as __separators) => {
+                emit:
+                  (__buf, ~separators as _, ~render_child as __render_child) => {
                   Buffer.add_string(__buf, "<ul>");
                   {
                     let (_: bool) =
-                      ReactDOM.write_element_to_buffer_internal(
-                        __buf,
-                        ~separators=__separators,
-                        ~prev_text=false,
-                        __jsx_value__015_,
-                      );
+                      __render_child(~prev_text=false, __jsx_value__015_);
                     ();
                   };
                   Buffer.add_string(__buf, "</ul>");
@@ -455,13 +391,16 @@
                  (
                    (__jsx_value__013_, __jsx_value__014_) =>
                      React.Writer({
-                       emit: (__buf, ~separators as __separators) => {
+                       emit:
+                         (
+                           __buf,
+                           ~separators as _,
+                           ~render_child as __render_child,
+                         ) => {
                          Buffer.add_string(__buf, "<li>");
                          {
                            let (_: bool) =
-                             ReactDOM.write_element_to_buffer_internal(
-                               __buf,
-                               ~separators=__separators,
+                             __render_child(
                                ~prev_text=false,
                                __jsx_value__014_,
                              );
@@ -495,7 +434,12 @@
                    (
                      (__jsx_value__010_, __jsx_value__011_, __jsx_value__012_) =>
                        React.Writer({
-                         emit: (__buf, ~separators as __separators) => {
+                         emit:
+                           (
+                             __buf,
+                             ~separators as _,
+                             ~render_child as __render_child,
+                           ) => {
                            Buffer.add_string(__buf, "<a");
                            {
                              Buffer.add_char(__buf, ' ');
@@ -510,9 +454,7 @@
                            Buffer.add_string(__buf, ">");
                            {
                              let (_: bool) =
-                               ReactDOM.write_element_to_buffer_internal(
-                                 __buf,
-                                 ~separators=__separators,
+                               __render_child(
                                  ~prev_text=false,
                                  __jsx_value__012_,
                                );
@@ -570,16 +512,11 @@
     (
       (__jsx_value__020_, __jsx_value__021_) =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(__buf, "<button class=\"FancyButton\">");
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__021_,
-                );
+                __render_child(~prev_text=false, __jsx_value__021_);
               ();
             };
             Buffer.add_string(__buf, "</button>");
@@ -613,16 +550,11 @@
     (
       __jsx_value__025_ =>
         React.Writer({
-          emit: (__buf, ~separators as __separators) => {
+          emit: (__buf, ~separators as _, ~render_child as __render_child) => {
             Buffer.add_string(__buf, "<div translate=\"yes\">");
             {
               let (_: bool) =
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__025_,
-                );
+                __render_child(~prev_text=false, __jsx_value__025_);
               ();
             };
             Buffer.add_string(__buf, "</div>");
@@ -647,30 +579,14 @@
       (
         (__jsx_value__022_, __jsx_value__023_, __jsx_value__024_) =>
           React.Writer({
-            emit: (__buf, ~separators as __separators) => {
+            emit: (__buf, ~separators as _, ~render_child as __render_child) => {
               let __prev_text = ref(false);
               Buffer.add_string(__buf, "<picture id=\"idpicture\">");
+              __prev_text := __render_child(~prev_text=false, __jsx_value__022_);
               __prev_text :=
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=false,
-                  __jsx_value__022_,
-                );
+                __render_child(~prev_text=__prev_text^, __jsx_value__023_);
               __prev_text :=
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=__prev_text^,
-                  __jsx_value__023_,
-                );
-              __prev_text :=
-                ReactDOM.write_element_to_buffer_internal(
-                  __buf,
-                  ~separators=__separators,
-                  ~prev_text=__prev_text^,
-                  __jsx_value__024_,
-                );
+                __render_child(~prev_text=__prev_text^, __jsx_value__024_);
               Buffer.add_string(__buf, "</picture>");
               ();
             },

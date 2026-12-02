@@ -179,7 +179,11 @@ let children_map_static_list () =
 let children_map_optimized_elements () =
   let static ?key () = React.Static { prerendered = "<span></span>"; original = span ?key () } in
   let writer ?key () =
-    React.Writer { emit = (fun buffer ~separators:_ -> Buffer.add_string buffer "<span></span>"); original = span ?key }
+    React.Writer
+      {
+        emit = (fun buffer ~separators:_ ~render_child:_ -> Buffer.add_string buffer "<span></span>");
+        original = span ?key;
+      }
   in
   check_map "unkeyed Static and Writer results" [ "static span .0"; "writer span .1" ]
     (React.Children.map (React.list [ static (); writer () ]) Fun.id);

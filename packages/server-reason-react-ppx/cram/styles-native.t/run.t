@@ -4,7 +4,7 @@ Styles expansion should run in native mode before DOM JSX is rewritten.
     React.Writer
       {
         emit =
-          (fun __buf ~separators:_ ->
+          (fun __buf ~separators:_ ~render_child:_ ->
             Buffer.add_string __buf "<div";
             Buffer.add_char __buf ' ';
             Buffer.add_string __buf "class";

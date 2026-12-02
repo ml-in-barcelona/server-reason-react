@@ -426,7 +426,10 @@ and element =
   | Int of int
   | Float of float
   | Static of { prerendered : string; original : element }
-  | Writer of { emit : Buffer.t -> separators:bool -> unit; original : unit -> element }
+  | Writer of {
+      emit : Buffer.t -> separators:bool -> render_child:(prev_text:bool -> element -> bool) -> unit;
+      original : unit -> element;
+    }
   | Fragment of { key : string option; children : element }
   | Empty
   | Provider of { children : element; push : unit -> unit -> unit; async_key : Obj.t Lwt.key; async_value : Obj.t }
