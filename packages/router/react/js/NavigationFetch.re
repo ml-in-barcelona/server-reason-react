@@ -61,6 +61,7 @@ let fetch =
       ~baseRevision,
       ~from,
       ~prefetch=?,
+      ~requestHeaders=() => [],
       ~target,
       (),
     ) => {
@@ -73,9 +74,16 @@ let fetch =
     ),
     ("Router-Base-Revision", baseRevision),
   |];
-  let headers =
+  let isRouterHeader = name => {
+    let name = String.lowercase_ascii(name);
+    name == "accept" || String.starts_with(~prefix="router-", name);
+  };
+  let headers = appHeaders =>
     Fetch.HeadersInit.makeWithArray(
       Array.concat([
+        appHeaders
+        |> List.filter(((name, _)) => !isRouterHeader(name))
+        |> Array.of_list,
         baseHeaders,
         switch (from) {
         | Some(from) => [|("Router-Navigation-From", from)|]
@@ -89,15 +97,23 @@ let fetch =
         },
       ]),
     );
+  /* A raising [requestHeaders] fails the request like a header the browser
+     rejects, instead of escaping the navigation. */
   let request =
-    Fetch.fetchWithInit(
-      target,
-      Fetch.RequestInit.make(
-        ~method_=Fetch.Get,
-        ~headers,
-        ~signal=Fetch.AbortController.signal(controller),
-        (),
-      ),
+    (
+      switch (requestHeaders()) {
+      | exception error => Js.Promise.reject(error)
+      | appHeaders =>
+        Fetch.fetchWithInit(
+          target,
+          Fetch.RequestInit.make(
+            ~method_=Fetch.Get,
+            ~headers=headers(appHeaders),
+            ~signal=Fetch.AbortController.signal(controller),
+            (),
+          ),
+        )
+      }
     )
     |> Js.Promise.then_(httpResponse => {
          let responseHeaders = Fetch.Response.headers(httpResponse);

@@ -45,11 +45,33 @@ let recordNavigationError =
       },
   });
 
+let requestCount = ref(0);
+
+let e2eRequestHeaders:
+  unit => Js.Nullable.t(unit => array((string, string))) = [%mel.raw
+  {|() => window.e2eRequestHeaders|}
+];
+
+/* Numbered per request, so the e2e checks see the value read when each
+   request starts. The Router-Registry entry must not reach the server. A
+   check can set window.e2eRequestHeaders to answer instead. */
+let requestHeaders = () =>
+  switch (Js.Nullable.toOption(e2eRequestHeaders())) {
+  | Some(headers) => Array.to_list(headers())
+  | None =>
+    incr(requestCount);
+    [
+      ("E2e-Request", string_of_int(requestCount^)),
+      ("Router-Registry", "app"),
+    ];
+  };
+
 module ClientApp = {
   [@react.component]
   let make = () => {
     let initialElement = React.Experimental.usePromise(initialRSCModel);
-    <Router.React.Provider onNavigationError=recordNavigationError>
+    <Router.React.Provider
+      onNavigationError=recordNavigationError requestHeaders>
       initialElement
     </Router.React.Provider>;
   };

@@ -1349,6 +1349,98 @@ check("a search update on the old page during a pending page stays on the old pa
   }),
 );
 
+check("request headers reach prefetches and navigations, read when each starts", async ({ page, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e`);
+  await ready(page, ".link-long");
+  const sent = [];
+  page.on("request", (request) => {
+    const headers = request.headers();
+    if (!headers["router-registry"]) return;
+    sent.push({
+      path: new URL(request.url()).pathname,
+      kind: headers["router-prefetch"] ?? "navigation",
+      request: Number(headers["e2e-request"]),
+      registry: headers["router-registry"],
+    });
+  });
+  const prefetched = prefetchOf(page, "/demo/router/e2e/long", "intent");
+  await page.hover(".link-long");
+  await prefetched;
+  await page.click(".link-off");
+  await page.waitForSelector("#e2e-off");
+  assert.deepEqual(
+    sent.filter((entry) => entry.path !== "/demo/router/e2e").map((entry) => [entry.path, entry.kind]),
+    [
+      ["/demo/router/e2e/long", "intent"],
+      ["/demo/router/e2e/off", "navigation"],
+    ],
+  );
+  assert.ok(
+    sent.every((entry, index) => entry.request > (sent[index - 1]?.request ?? 0)),
+    "a request reused the value of an earlier one",
+  );
+  assert.ok(
+    sent.every((entry) => entry.registry !== "app"),
+    "the application's Router-Registry replaced the router's",
+  );
+  return `sent ${JSON.stringify(sent)}`;
+});
+
+check("a search update that asks the server sends the request headers", async ({ page, origin }) => {
+  await page.goto(`${origin}/demo/router/e2e/search?view=v1`);
+  await ready(page, "#update-view");
+  const asked = page.waitForRequest((request) => new URL(request.url()).search === "?view=v2");
+  await page.click("#update-view");
+  const headers = (await asked).headers();
+  assert.ok(Number(headers["e2e-request"]) > 0, "the search update sent no request headers");
+  assert.notEqual(headers["router-registry"], "app", "the application's Router-Registry replaced the router's");
+  return `E2e-Request ${headers["e2e-request"]}`;
+});
+
+check("a requestHeaders that raises or a header the browser rejects fails the request", async ({ page, origin }) => {
+  const outcomes = {};
+  for (const [name, requestHeaders] of [
+    ["raises", "() => { throw new Error('no headers'); }"],
+    ["invalid name", "() => [['bad name', 'x']]"],
+  ]) {
+    await page.goto(`${origin}/demo/router/e2e`);
+    await ready(page, ".link-off");
+    const pageErrors = [];
+    const onError = (error) => pageErrors.push(String(error));
+    page.on("pageerror", onError);
+    await page.evaluate((source) => {
+      window.e2eRequestHeaders = (0, eval)(source);
+      window.__routerNavigationErrors = [];
+    }, requestHeaders);
+    let prefetches = 0;
+    const onRequest = (request) => request.headers()["router-prefetch"] && prefetches++;
+    page.on("request", onRequest);
+    await page.hover(".link-long");
+    await page.click(".link-off");
+    await page.waitForFunction(() => window.__routerNavigationErrors.length > 0);
+    const after = await page.evaluate(() => ({
+      path: location.pathname,
+      errors: window.__routerNavigationErrors,
+      pending: document.querySelectorAll("a.link-pending").length,
+    }));
+    page.off("request", onRequest);
+    page.off("pageerror", onError);
+    assert.deepEqual(
+      after,
+      {
+        path: "/demo/router/e2e",
+        errors: [{ target: "/demo/router/e2e/off", message: "navigation request failed", recovery: "stay-on-page" }],
+        pending: 0,
+      },
+      `${name}: the navigation did not fail on the page`,
+    );
+    assert.equal(prefetches, 0, `${name}: a prefetch request was sent`);
+    assert.deepEqual(pageErrors, [], `${name}: an exception escaped`);
+    outcomes[name] = after.errors[0].message;
+  }
+  return JSON.stringify(outcomes);
+});
+
 const server = await startServer();
 const browser = await chromium.launch({ executablePath: await chromiumPath() });
 let failures = 0;
