@@ -768,9 +768,17 @@ module Cache : sig
 
   val with_request_cache_async : (unit -> 'a Lwt.t) -> 'a Lwt.t
 
-  (** Typed values for one request, such as the HTTP request an adapter handles. They follow [Lwt] callbacks like an
-      [Lwt.key], so a task started inside the request with [Lwt.async] keeps them. A [Process] entry does not see them:
-      it is shared with other requests. *)
+  (** Request-local storage: typed slots that hold a value for one request, like [AsyncLocalStorage] in Node.js. They
+      store values and do not cache results. An adapter uses them for the HTTP request it handles, for example:
+
+      {[
+        let request_key : Dream.request React.Cache.Local.t = React.Cache.Local.make ()
+        let handle request = React.Cache.Local.with_value request_key request (fun () -> render ())
+      ]}
+
+      The values follow [Lwt] callbacks like an [Lwt.key], so a task started inside the request with [Lwt.async] keeps
+      them. They are part of [Cache] because a [Process] entry is shared with other requests: it runs without the
+      request scope and without these values, so it cannot read the request of the caller that filled it. *)
   module Local : sig
     type 'a t
 
