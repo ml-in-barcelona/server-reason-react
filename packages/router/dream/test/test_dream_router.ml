@@ -261,6 +261,68 @@ let action_shares_request_cache () =
   ignore (call ());
   Alcotest.(check int) "no sharing between actions" 2 !runs
 
+let process_cache_does_not_share_the_request () =
+  let session = React.Cache.make ~name:"session" ~scope:Process () in
+  let runs = ref 0 in
+  let lookup = function
+    | "whoami" ->
+        Some
+          (ReactServerDOM.Body
+             (fun _args ->
+               Lwt.map
+                 (fun name -> React.Model.Element (React.string name))
+                 (React.Cache.run session ~key:"whoami" (fun () ->
+                      incr runs;
+                      let request = if Option.is_none (DreamRouter.request ()) then "none" else "some" in
+                      let cookie =
+                        match DreamRouter.get_cookie "session" with
+                        | Some name -> name
+                        | None -> "no cookie"
+                        | exception Failure _ -> "failure"
+                      in
+                      Lwt.return (request ^ "," ^ cookie)))))
+    | _ -> None
+  in
+  let call name =
+    let request =
+      Dream.request ~method_:`POST ~target:"/app"
+        ~headers:[ ("ACTION_ID", "whoami"); ("Content-Type", "application/json"); ("Cookie", "session=" ^ name) ]
+        "[]"
+    in
+    Lwt_main.run (Dream.body (Dream.test (DreamRouter.streamFunctionResponse ~timeout:0.1 ~lookup) request))
+  in
+  Alcotest.(check string) "alice's entry has no request" "0:\"none,failure\"\n" (call "alice");
+  Alcotest.(check string) "bob gets the shared entry" "0:\"none,failure\"\n" (call "bob");
+  Alcotest.(check int) "one run for both requests" 1 !runs
+
+let async_task_keeps_the_request () =
+  let seen, resolve = Lwt.wait () in
+  let lookup = function
+    | "start" ->
+        Some
+          (ReactServerDOM.Body
+             (fun _args ->
+               Lwt.async (fun () ->
+                   Lwt.bind (Lwt.pause ()) (fun () ->
+                       Lwt.wakeup resolve
+                         (match DreamRouter.get_header "X-Test" with
+                         | header -> Ok header
+                         | exception exn -> Error (Printexc.to_string exn));
+                       Lwt.return_unit));
+               Lwt.return (React.Model.Element React.null)))
+    | _ -> None
+  in
+  let request =
+    Dream.request ~method_:`POST ~target:"/app"
+      ~headers:[ ("ACTION_ID", "start"); ("Content-Type", "application/json"); ("X-Test", "async") ]
+      "[]"
+  in
+  let response = Dream.test (DreamRouter.streamFunctionResponse ~timeout:0.1 ~lookup) request in
+  ignore (Lwt_main.run (Dream.body response));
+  Alcotest.(check (result (option string) string))
+    "header" (Ok (Some "async"))
+    (Lwt_main.run (Lwt.pick [ seen; Lwt.map (fun () -> Error "the task never ran") (Lwt_unix.sleep 1.) ]))
+
 let rejected_action_discards_cookie_and_streams_error () =
   let lookup = function
     | "reject" ->
@@ -848,6 +910,59 @@ let no_js_form_failure_honours_render_signals () =
   Alcotest.(check int) "not found status" 404 (status response);
   Alcotest.(check bool) "not-found boundary" true (contains ~needle:"<p>gone</p>" body)
 
+let no_js_form_failure_builds_the_context_in_the_request_cache () =
+  let runs = ref 0 in
+  let viewer = React.Cache.make ~name:"viewer" () in
+  let load () =
+    React.Cache.run viewer ~key:"viewer" (fun () ->
+        incr runs;
+        Lwt.return "ada")
+  in
+  let form =
+    React.createElement "form"
+      [
+        React.JSX.Action ("action", "action", { Runtime.id = "fail"; call = (fun () -> Lwt.return (React.string "")) });
+      ]
+      []
+  in
+  let endpoint =
+    Router.Server.Endpoint.make ~id:"item" ~path:"/item" ~activeRoutes:[] ~fingerprint:"item" ~decode:(fun _ ->
+        Ok
+          (Router.Server.Endpoint.prepared ~branch:[] ~execution:(fun context ->
+               Router.Server.Execution.load
+                 (fun () -> Lwt.bind context (fun _ -> Lwt.map (fun name -> Router.Loader.Data name) (load ())))
+                 (fun name ->
+                   Router.Server.Execution.done_
+                     (Router.Server.Plan.withFailure (Router.Server.Plan.success ~scopes:[] ~page:form) (fun error ->
+                          Router.Server.Plan.failure ~scopes:[] ~error
+                            ~errorBoundary:(fun _ -> React.createElement "p" [] [ React.string ("boundary " ^ name) ])
+                            ()))))))
+  in
+  let lookup = function
+    | "fail" -> Some (ReactServerDOM.FormData (fun _ _ -> Lwt.fail (Failure "save failed")))
+    | _ -> None
+  in
+  let router =
+    Dream.router
+      (DreamRouter.routes
+         ~context:(fun _ -> load ())
+         ~server:
+           (Router.Server.make ~basePath:"/app"
+              ~registry:(Router.Server.EndpointRegistry.makeExn [ endpoint ])
+              ~fallback:(fun ~context:_ ~search:_ ~error -> Router.Server.Plan.failure ~scopes:[] ~error ())
+              ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
+              ())
+         ~actionHandler:(fun _ -> Dream.empty `OK)
+         ~lookup
+         ~diagnosticId:(fun _ -> "diagnostic")
+         ~document ())
+  in
+  let response = Dream.test router (form_post "/app/item" [ ("$ACTION_ID_fail", "") ]) in
+  let body = Lwt_main.run (Dream.body response) in
+  Alcotest.(check int) "status" 500 (status response);
+  Alcotest.(check bool) "boundary" true (contains ~needle:"<p>boundary ada</p>" body);
+  Alcotest.(check int) "one run for the context and the loader" 1 !runs
+
 let no_js_form_post_checks_origin () =
   let fixture = form_fixture () in
   let response =
@@ -1011,6 +1126,8 @@ let () =
           test "action timeout bounds execution" action_timeout_bounds_execution;
           test "successful action preserves cookie and wire output" successful_action_preserves_cookie_and_wire_output;
           test "action shares one request cache" action_shares_request_cache;
+          test "process cache does not share the request" process_cache_does_not_share_the_request;
+          test "async task keeps the request" async_task_keeps_the_request;
           test "rejected action discards cookie and streams error" rejected_action_discards_cookie_and_streams_error;
           test "registry mismatch returns reload-required" registry_mismatch_returns_reload_required;
           test "patch payload is smaller than full" patch_payload_is_smaller_than_full;
@@ -1033,6 +1150,8 @@ let () =
           test "no-JS form redirect follows the server function" no_js_form_redirect_follows_the_server_function;
           test "no-JS form failure renders the boundary" no_js_form_failure_renders_the_boundary;
           test "no-JS form failure honours render signals" no_js_form_failure_honours_render_signals;
+          test "no-JS form failure builds the context in the request cache"
+            no_js_form_failure_builds_the_context_in_the_request_cache;
           test "no-JS form post checks origin" no_js_form_post_checks_origin;
           test "JS server function call is unchanged" js_server_function_call_is_unchanged;
           test "JS action redirect sets header" js_action_redirect_sets_header;

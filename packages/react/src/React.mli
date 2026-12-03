@@ -740,7 +740,7 @@ module Cache : sig
   (** [run cache ~key f] returns the entry for [key], or runs [f] and keeps its promise. [key] must hold every input of
       [f], encoded so that two different inputs never give the same string ({!Key} does this). Calls for one key that
       arrive while [f] runs share its promise, and a caller that cancels its promise does not cancel the shared one. A
-      [Process] entry runs [f] outside the request scope that started it.
+      [Process] entry runs [f] outside the request scope that started it, and without its {!Local} values.
 
       [tags] name the entry for {!expire}. A tag is any polymorphic variant, with or without a payload, for example
       [`All], [`User 42] or [`Team ("acme", 3)]. Two tags are equal when they have the same constructor and structurally
@@ -759,14 +759,39 @@ module Cache : sig
   (** Runs one request in a new, empty scope. It never joins an enclosing scope. *)
 
   val keep_request_scope : ('a -> 'b Lwt.t) -> 'a -> 'b Lwt.t
-  (** [keep_request_scope f] captures the current scope, so [f] uses it when it runs later, for example to stream a body
-      after the handler returned. Without a current scope it returns [f]. *)
+  (** [keep_request_scope f] captures the current scope and {!Local} values, so [f] uses them when it runs later, for
+      example to stream a body after the handler returned. Without a current scope or {!Local} value it returns [f]. *)
 
   val with_request_cache : (unit -> 'a) -> 'a
   (** Runs [f] in the current scope, or in a new one when none is open. A task started inside a request, for example
       with [Lwt.async], keeps that request's scope. Wrap work that outlives the request in {!request_scope}. *)
 
   val with_request_cache_async : (unit -> 'a Lwt.t) -> 'a Lwt.t
+
+  (** Request-local storage: typed slots that hold a value for one request, like [AsyncLocalStorage] in Node.js. They
+      store values and do not cache results. An adapter uses them for the HTTP request it handles, for example:
+
+      {[
+        let request_key : Dream.request React.Cache.Local.t = React.Cache.Local.make ()
+        let handle request = React.Cache.Local.with_value request_key request (fun () -> render ())
+      ]}
+
+      The values follow [Lwt] callbacks like an [Lwt.key], so a task started inside the request with [Lwt.async] keeps
+      them. They are part of [Cache] because a [Process] entry is shared with other requests: it runs without the
+      request scope and without these values, so it cannot read the request of the caller that filled it. *)
+  module Local : sig
+    type 'a t
+
+    val make : unit -> 'a t
+    (** A new slot. Create it once, at the top level. *)
+
+    val get : 'a t -> 'a option
+    (** The value set by the innermost {!with_value} for this slot, or [None]. A [Process] entry starts without the
+        values of the request that started it, unless it sets them itself. *)
+
+    val with_value : 'a t -> 'a -> (unit -> 'b) -> 'b
+    (** [with_value slot value f] runs [f] with [slot] set to [value], and every other slot unchanged. *)
+  end
 
   (** Key encoders. Each one is injective, so two different values never give the same key. *)
   module Key : sig

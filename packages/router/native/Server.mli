@@ -3,9 +3,9 @@
     parses its request with {!parseRequest}, answers it with {!serve}, and writes the {!response}.
 
     Every entry point takes [~context], the request context that loaders, [~metadata] and [~headers] receive: a value
-    for {!run}, {!formActionReply} and {!serveFormAction}, and a function for {!handle} and {!serve}, which build it
-    inside the request's {!requestScope}. Pass [~context:()] or [~context:(fun () -> ())] for a manifest without
-    [~context]. *)
+    for {!run}, and a function for {!handle}, {!serve}, {!formActionReply} and {!serveFormAction}, which build it inside
+    the request's {!requestScope}, only when the router runs. Pass [~context:()] or [~context:(fun () -> ())] for a
+    manifest without [~context]. *)
 
 type ('view, 'error, 'context) t
 (** A router server, made by the generated [RoutesRegistry.server] with {!make}. *)
@@ -634,7 +634,7 @@ val formActionReply :
   target:string ->
   ?pageCacheCapacity:int ->
   document:(head:React.element -> React.element -> React.element) ->
-  context:'context ->
+  context:(unit -> 'context) ->
   request ->
   formAction ->
   reply Lwt.t
@@ -642,9 +642,10 @@ val formActionReply :
     - [Completed]: 303 to [target], the posted URL.
     - [Redirected destination]: 303 to [destination].
     - [Failed]: the page at [request], rendered as a document with its nearest error boundary and the status of an
-      internal error, through [run ~actionError]. When the page itself redirects, for example a URL with a trailing
-      slash, the reply is a 303 to that location: a reply to a [POST] is never 307 or 308, so the browser never posts
-      the form again. An unsafe location (see {!redirectLocation}) gives 500 instead of a redirect. *)
+      internal error, through [run ~actionError], with [context] built once as in {!serve}. When the page itself
+      redirects, for example a URL with a trailing slash, the reply is a 303 to that location: a reply to a [POST] is
+      never 307 or 308, so the browser never posts the form again. An unsafe location (see {!redirectLocation}) gives
+      500 instead of a redirect. *)
 
 val serveFormAction :
   (React.element, 'error, 'context) t ->
@@ -658,7 +659,7 @@ val serveFormAction :
   ?skipRoot:bool ->
   ?bootstrapModules:string list ->
   ?nonce:string ->
-  context:'context ->
+  context:(unit -> 'context) ->
   request ->
   formAction ->
   response Lwt.t

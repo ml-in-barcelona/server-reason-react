@@ -412,6 +412,25 @@ let fast_calls_ignore_the_timeout () =
   assert_string cached "done";
   Lwt.return ()
 
+let kept_scope_keeps_locals () =
+  let slot : string React.Cache.Local.t = React.Cache.Local.make () in
+  let calls, run = counting () in
+  let body =
+    React.Cache.Local.with_value slot "ada" (fun () ->
+        React.Cache.request_scope (fun () ->
+            let%lwt _ = run "a" in
+            Lwt.return
+              (React.Cache.keep_request_scope (fun () ->
+                   let%lwt value = run "a" in
+                   Lwt.return (value, React.Cache.Local.get slot)))))
+  in
+  let%lwt body = body in
+  let%lwt value, local = body () in
+  assert_string value "a-1";
+  assert_int !calls 1;
+  Alcotest.(check (option string)) "local" (Some "ada") local;
+  Lwt.return ()
+
 let keys_are_injective () =
   let open React.Cache.Key in
   Alcotest.(check bool) "parts" true (parts [ "a"; "bc" ] <> parts [ "ab"; "c" ]);
@@ -463,6 +482,7 @@ let tests =
       lwt_test "timeout cancels the function" timeout_cancels_the_function;
       lwt_test "request timeout is kept" request_timeout_is_kept;
       lwt_test "fast calls ignore the timeout" fast_calls_ignore_the_timeout;
+      lwt_test "a kept scope keeps the locals" kept_scope_keeps_locals;
       test "keys are injective" keys_are_injective;
       test "make rejects bad settings" make_rejects_bad_settings;
     ] )

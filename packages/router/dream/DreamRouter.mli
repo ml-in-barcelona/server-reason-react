@@ -1,28 +1,30 @@
 (** Dream integration for React Server Components.
 
-    Provides request context (cookies, headers) accessible from server components and server functions via ambient
-    {!Lwt.key} storage, plus streaming helpers for RSC rendering and action dispatch. *)
+    Provides request context (cookies, headers) accessible from server components and server functions via
+    {!React.Cache.Local}, plus streaming helpers for RSC rendering and action dispatch. *)
 
 (** {1 Request data} *)
 
 val request : unit -> Dream.request option
 (** The request being handled. [routes], [createFromRequest] and [streamFunctionResponse] hold it for the whole
     response, including streaming, so route loaders, [~metadata], [~headers], server components and server functions
-    read their own request after any [Lwt] wait, also when requests run concurrently. [None] outside a request. [routes]
-    and [createFromRequest] also open {!Router.Server.requestScope} around the response; a server function runs outside
-    it. *)
+    read their own request after any [Lwt] wait, also when requests run concurrently. [None] outside a request. They
+    also open {!Router.Server.requestScope} around the response, so a server function shares [Request] cache entries for
+    one call. [None] inside a [Process] cache entry too, which other requests share. *)
 
 val get_header : string -> string option
 (** Read a request header from the ambient request.
 
-    Available in server components and server functions. Raises outside a request context.
+    Available in server components and server functions. Raises [Failure] outside a request context and inside a
+    [Process] cache entry.
 
     @param name case-insensitive header name *)
 
 val get_cookie : ?decrypt:bool -> string -> string option
 (** Read a cookie from the ambient request.
 
-    Available in server components and server functions. Raises outside a request context.
+    Available in server components and server functions. Raises [Failure] outside a request context and inside a
+    [Process] cache entry.
 
     @param decrypt whether to decrypt the cookie value (default: false)
     @param name cookie name *)
@@ -40,7 +42,7 @@ val set_cookie :
   unit
 (** Queue a [Set-Cookie] header on the server-function response.
 
-    Raises during render or outside an action context.
+    Raises during render, outside an action context and inside a [Process] cache entry.
 
     @param expires absolute expiration time in Unix seconds
     @param max_age lifetime in seconds
