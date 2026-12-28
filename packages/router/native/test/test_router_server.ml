@@ -1125,12 +1125,12 @@ let server_base_path_validation () =
       Alcotest.(check bool) basePath true rejected)
     [ ""; "app"; "/app/"; "/app?preview"; "/münchen"; "/%61pp" ]
 
-let adapter_server ?interceptLinks ?viewTransitions ?pageCacheMaxAge ?layout () =
+let adapter_server ?interceptLinks ?viewTransitions ?pageCacheMaxAge ?layout ?headers () =
   let page =
     Router.Server.Plan.success
       ~scopes:
         [
-          Router.Server.Plan.Scope.make ?layout
+          Router.Server.Plan.Scope.make ?layout ?headers
             ~metadata:(fun () -> Lwt.return (Router.Metadata.make ~title:"Item" ~description:"D" ()))
             ();
         ]
@@ -1476,6 +1476,63 @@ let collect (response : Router.Server.response) =
              Buffer.add_string chunks chunk;
              Lwt.return_unit));
       Some (Buffer.contents chunks)
+
+let public_snapshots () =
+  let module Snapshot = Router.Server.Snapshot in
+  let create server target =
+    Lwt_main.run
+      (Snapshot.create server ~diagnosticId:(fun _ -> "d") ~document:html_document ~pageCacheCapacity:5 ~target ())
+  in
+  let server = adapter_server () in
+  let target = "/app/item" in
+  let snapshot = Option.get (create server target) in
+  let lookup ?(method_ = "GET") ?(target = target) headers = Snapshot.lookup snapshot ~method_ ~target ~headers in
+  let document = Option.get (lookup [ ("Host", "example.org") ]) in
+  let html = Option.get (collect document) in
+  Alcotest.(check bool) "document" true (contains ~needle:"<main>item</main>" html);
+  Alcotest.(check bool) "capacity" true (contains ~needle:{|"pageCacheCapacity":5|} html);
+  Alcotest.(check bool)
+    "GET only" true
+    (Option.is_none (Snapshot.lookup ~allow:[ "GET" ] snapshot ~method_:"HEAD" ~target ~headers:[]));
+  Alcotest.(check (option string)) "replay" (Some html) (collect (Option.get (lookup [])));
+  let head = Option.get (lookup ~method_:"HEAD" []) in
+  Alcotest.(check bool) "head" true (head.headers = document.headers && Option.is_none head.body);
+  let accept = ("Accept", "application/react.component") in
+  let flight =
+    Option.get
+      (lookup
+         [
+           accept;
+           ("Router-Registry", "2." ^ Router.Server.fingerprint server);
+           ("Router-Navigation-From", "/app");
+           ("Router-Base-Revision", "");
+         ])
+  in
+  Alcotest.(check string) "full" "full" (List.assoc "Router-Response" flight.headers);
+  Alcotest.(check bool) "model" true (contains ~needle:"item" (Option.get (collect flight)));
+  List.iter
+    (fun (name, value) -> Alcotest.(check bool) name true (Option.is_none (lookup [ accept; (name, value) ])))
+    [
+      ("cOoKiE", "viewer=1");
+      ("Authorization", "token");
+      ("Router-Registry", "0.stale");
+      ("Router-Prefetch", "intent");
+      ("X-Tenant", "a");
+      ("accept", "text/html");
+      ("Range", "bytes=0-9");
+    ];
+  Alcotest.(check bool) "post" true (Option.is_none (lookup ~method_:"POST" []));
+  List.iter
+    (fun path ->
+      Alcotest.(check bool) path true (Option.is_none (lookup ~target:path []) && Option.is_none (create server path)))
+    [ "/app/item?"; "/app/item#top"; "/app/go"; "/app/unknown" ];
+  List.iter
+    (fun (name, value) ->
+      let headers () =
+        match Router.Headers.make [ (name, value) ] with Ok h -> Lwt.return h | Error _ -> Alcotest.fail name
+      in
+      Alcotest.(check bool) name true (Option.is_none (create (adapter_server ~headers ()) target)))
+    [ ("Set-Cookie", "viewer=1"); ("Cache-Control", "private"); ("Vary", "Cookie") ]
 
 let count_header name (response : Router.Server.response) =
   List.length (List.filter (fun (key, _) -> String.equal (String.lowercase_ascii key) name) response.headers)
@@ -2332,6 +2389,7 @@ let () =
           test "unsafe redirects are internal errors" unsafe_redirects_are_internal_errors;
           test "render signals change the response" render_signals_change_the_response;
           test "HTML-only documents" html_only_documents;
+          test "public snapshots" public_snapshots;
           test "a failing fallback does not fail the page" failing_fallback_does_not_fail_the_page;
           test "render signals after the shell keep the status" render_signals_after_the_shell_keep_the_status;
           test "a render signal in a search patch answers the boundary"
