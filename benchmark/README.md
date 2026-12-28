@@ -137,6 +137,34 @@ make bench-native-http # Native only
 make bench-js-http    # JavaScript frameworks only
 ```
 
+### Compare Flight modes over HTTP with Ache
+
+From the project root, install the optional [Ache](https://github.com/davesnx/ache)
+packages from a local checkout and start the server:
+
+```bash
+opam install /path/to/ache/ache.opam /path/to/ache/ache-lwt.opam
+opam exec -- dune exec --profile=release benchmark/native/ache_catalog.exe
+```
+
+In another terminal, warm up each endpoint and measure 32 HTTP/1.1 clients
+with `h2load`. Check that every request succeeds.
+
+```bash
+for route in static html rsc/dev rsc/prod flight/dev flight/prod; do
+  url="http://127.0.0.1:3007/$route"
+  curl -fsS -o /dev/null -w "$route: %{size_download} bytes\n" "$url"
+  h2load --h1 -c32 -n128 "$url" >/dev/null
+  h2load --h1 -c32 -n1024 "$url"
+done
+```
+
+All routes use `Ecommerce.Products100`. `/static` serves HTML rendered once
+at startup. `/html` renders the same markup per request. `/rsc` returns HTML
+with embedded Flight data and `/flight` returns only Flight data. The `dev`
+and `prod` suffixes select the Flight environment in the same binary.
+The server buffers responses, so use these results for full response latency.
+
 ## Test Scenarios
 
 | Scenario | Description | Purpose |
