@@ -597,6 +597,7 @@ val serve :
   ?pageCacheCapacity:int ->
   document:(head:React.element -> React.element -> React.element) ->
   ?allow:string list ->
+  ?htmlOnly:bool ->
   ?env:[ `Dev | `Prod ] ->
   ?timeout:float ->
   ?skipRoot:bool ->
@@ -613,7 +614,11 @@ val serve :
     raised by then changes the response. One raised while the not-found boundary renders answers 500. [HEAD] runs the
     router without rendering. Another exception while the HTML shell renders runs the route again with
     [Internal { diagnosticId }], so its nearest [~error] boundary renders with status 500; an exception there
-    propagates. *)
+    propagates.
+
+    Pass [~htmlOnly:true] for a synchronous page without client components. The router renders static markup per
+    request, without Flight or bootstrap modules. Use a [document] without client scripts. Navigation and prefetch
+    requests receive [409 reload-required] before loaders run. Select the same mode for every request to that path. *)
 
 (** {1 Forms posted without JavaScript} *)
 

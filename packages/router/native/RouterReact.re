@@ -187,13 +187,17 @@ let underPath = (location: Types.Navigation.location, destination) =>
 let useBlocker = _shouldBlock => Unblocked;
 
 let outlet = (~id, ~children, ()) =>
-  Outlet.make(~key=id, Outlet.makeProps(~id, ~children, ()));
+  HtmlOnly.enabled()
+    ? children : Outlet.make(~key=id, Outlet.makeProps(~id, ~children, ()));
 
 let suspense = (~fallback, ~children, ()) =>
-  <React.Suspense fallback> children </React.Suspense>;
+  HtmlOnly.enabled()
+    ? children : <React.Suspense fallback> children </React.Suspense>;
 
 let errorBoundary = (~fallback, ~children, ()) =>
-  ErrorBoundary.make(ErrorBoundary.makeProps(~fallback, ~children, ()));
+  HtmlOnly.enabled()
+    ? children
+    : ErrorBoundary.make(ErrorBoundary.makeProps(~fallback, ~children, ()));
 
 module Link = {
   type attributes = {
