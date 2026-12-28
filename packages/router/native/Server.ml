@@ -101,15 +101,17 @@ let document_element server ?pageCacheCapacity ~document (response : (React.elem
       ~layouts:response.layouts
   in
   let head = metadataElement response.resolved.metadata in
-  let root =
-    match
-      Server.clientRoot ?pageCacheCapacity server ~initial ~metadata:head
-        ~children:(scoped_element ~committed:initial response.resolved)
-    with
-    | React.Client_component component -> React.Client_component { component with key = Some "router:root" }
-    | root -> root
-  in
-  document ~head (React.list [ ssr_marker; root ])
+  if HtmlOnly.enabled () then document ~head (scoped_element ~committed:initial response.resolved)
+  else
+    let root =
+      match
+        Server.clientRoot ?pageCacheCapacity server ~initial ~metadata:head
+          ~children:(scoped_element ~committed:initial response.resolved)
+      with
+      | React.Client_component component -> React.Client_component { component with key = Some "router:root" }
+      | root -> root
+    in
+    document ~head (React.list [ ssr_marker; root ])
 
 let full_model (response : (React.element, 'error) ServerEngine.full) =
   let full : React.element Types.NavigationResponse.full =
@@ -392,7 +394,8 @@ let render_html_shell ?env ?timeout ?skipRoot ?bootstrapModules ?nonce (reply : 
     (Lwt.catch
        (fun () ->
          recording (fun () ->
-             ReactServerDOM.render_html ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~abort element))
+             if HtmlOnly.enabled () then Lwt.return (ReactDOM.renderToStaticMarkup element, fun _ -> Lwt.return_unit)
+             else ReactServerDOM.render_html ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~abort element))
        (fun exn -> if fatalException exn then Lwt.fail exn else Lwt.return (Error exn, ref None)))
 
 let render_model_shell ?env ?timeout (reply : reply) model =
@@ -465,26 +468,31 @@ let render_with_signals ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~diagno
             (rerun (RouterRuntime.Error.Internal { diagnosticId = diagnosticId exn }))
             (fun reply -> Lwt.bind (render reply) commit)))
 
-let serve server ~diagnosticId ?revision ?pageCacheCapacity ~document ?(allow = defaultAllow) ?env ?timeout ?skipRoot
-    ?bootstrapModules ?nonce ~context ~method_ ~target ~headers () =
+let serve server ~diagnosticId ?revision ?pageCacheCapacity ~document ?(allow = defaultAllow) ?(htmlOnly = false) ?env
+    ?timeout ?skipRoot ?bootstrapModules ?nonce ~context ~method_ ~target ~headers () =
   match methodReply ~allow method_ with
   | Some reply -> Lwt.return (response reply)
-  | None when String.equal method_ "HEAD" ->
-      Lwt.map response
-        (handle server ~diagnosticId ?revision ?pageCacheCapacity ~document ~allow ~context ~method_ ~target ~headers ())
   | None ->
       let { engine; prefetch } = parseRequest ~target ~headers in
-      requestScope @@ fun () ->
-      let context = context () in
-      let reply_to outcome = reply server ~target ?pageCacheCapacity ~document ~kind:engine.kind outcome in
-      let run ?actionError () =
-        Lwt.map reply_to (Server.run server ~diagnosticId ?revision ?prefetch ?actionError ~context engine)
-      in
-      render_with_signals ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~diagnosticId
-        ~rerun:(fun actionError -> run ~actionError ())
-        ~redirect:(fun ~permanent destination ->
-          reply_to (if permanent then ServerEngine.PermanentRedirect destination else ServerEngine.Redirect destination))
-        (run ())
+      HtmlOnly.with_mode htmlOnly @@ fun () ->
+      if htmlOnly && engine.kind = Navigation then
+        Lwt.return (response (reply server ~target ~document ~kind:Navigation ReloadRequired))
+      else
+        requestScope @@ fun () ->
+        let context = context () in
+        let reply_to outcome = reply server ~target ?pageCacheCapacity ~document ~kind:engine.kind outcome in
+        let run ?actionError () =
+          Lwt.map reply_to (Server.run server ~diagnosticId ?revision ?prefetch ?actionError ~context engine)
+        in
+        if String.equal method_ "HEAD" then
+          Lwt.map (fun (reply : reply) -> response { reply with body = Empty }) (run ())
+        else
+          render_with_signals ?env ?timeout ?skipRoot ?bootstrapModules ?nonce ~diagnosticId
+            ~rerun:(fun actionError -> run ~actionError ())
+            ~redirect:(fun ~permanent destination ->
+              reply_to
+                (if permanent then ServerEngine.PermanentRedirect destination else ServerEngine.Redirect destination))
+            (run ())
 
 let serveFormAction server ~diagnosticId ?revision ~target ?pageCacheCapacity ~document ?env ?timeout ?skipRoot
     ?bootstrapModules ?nonce ~context (request : request) action =

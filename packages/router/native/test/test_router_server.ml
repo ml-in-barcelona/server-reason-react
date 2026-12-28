@@ -1125,12 +1125,12 @@ let server_base_path_validation () =
       Alcotest.(check bool) basePath true rejected)
     [ ""; "app"; "/app/"; "/app?preview"; "/münchen"; "/%61pp" ]
 
-let adapter_server ?interceptLinks ?viewTransitions ?pageCacheMaxAge () =
+let adapter_server ?interceptLinks ?viewTransitions ?pageCacheMaxAge ?layout () =
   let page =
     Router.Server.Plan.success
       ~scopes:
         [
-          Router.Server.Plan.Scope.make
+          Router.Server.Plan.Scope.make ?layout
             ~metadata:(fun () -> Lwt.return (Router.Metadata.make ~title:"Item" ~description:"D" ()))
             ();
         ]
@@ -2048,18 +2048,18 @@ let signal_server () =
     ~applicationStatus:(fun _ -> Router.Status.InternalServerError)
     ()
 
-let serve ?(rsc = false) target =
+let serve ?(rsc = false) ?htmlOnly ?(method_ = "GET") ?(server = signal_server ()) target =
   let headers = if rsc then [ ("Accept", "application/react.component"); ("Router-Navigation-From", "/app") ] else [] in
   let response =
     Lwt_main.run
       (Router.Server.serve
          ~context:(fun () -> ())
-         (signal_server ())
+         server ?htmlOnly
          ~diagnosticId:(fun _ -> "d")
          ~document:(fun ~head children ->
            React.createElement "html" []
              [ React.createElement "head" [] [ head ]; React.createElement "body" [] [ children ] ])
-         ~method_:"GET" ~target ~headers ())
+         ~method_ ~target ~headers ())
   in
   let chunks = ref [] in
   (match response.body with
@@ -2070,6 +2070,32 @@ let serve ?(rsc = false) target =
              chunks := chunk :: !chunks;
              Lwt.return ())));
   (response, String.concat "" (List.rev !chunks))
+
+let html_only_documents () =
+  let layout children =
+    let children = Router.React.outlet ~id:"item" ~children () in
+    let children = Router.React.suspense ~fallback:React.Empty ~children () in
+    React.createElement "section" [] [ children ]
+  in
+  let server = adapter_server ~layout () in
+  let response, body = serve ~server ~htmlOnly:true "/app/item" in
+  Alcotest.(check int) "status" 200 response.status;
+  Alcotest.(check string)
+    "markup"
+    {|<!DOCTYPE html><html><head><title>Item</title><meta name="description" content="D" /></head><body><section><main>item</main></section></body></html>|}
+    body;
+  let head, body = serve ~server ~method_:"HEAD" ~htmlOnly:true "/app/item" in
+  Alcotest.(check int) "head" 200 head.status;
+  Alcotest.(check string) "no body" "" body;
+  let navigation, body = serve ~server ~htmlOnly:true ~rsc:true "/app/item" in
+  Alcotest.(check int) "reload" 409 navigation.status;
+  Alcotest.(check string) "response" "reload-required" (List.assoc "Router-Response" navigation.headers);
+  Alcotest.(check string) "no model" "" body;
+  let missing, body = serve ~htmlOnly:true "/app/missing" in
+  Alcotest.(check int) "missing" 404 missing.status;
+  Alcotest.(check bool) "boundary" true (contains ~needle:"missing note" body);
+  let _, body = serve ~server "/app/item" in
+  Alcotest.(check bool) "default retains Flight" true (contains ~needle:"window.srr_stream" body)
 
 let render_signals_change_the_response () =
   let header (response : Router.Server.response) name = List.assoc_opt name response.headers in
@@ -2305,6 +2331,7 @@ let () =
           test "action error renders after loaders" action_error_renders_after_loaders;
           test "unsafe redirects are internal errors" unsafe_redirects_are_internal_errors;
           test "render signals change the response" render_signals_change_the_response;
+          test "HTML-only documents" html_only_documents;
           test "a failing fallback does not fail the page" failing_fallback_does_not_fail_the_page;
           test "render signals after the shell keep the status" render_signals_after_the_shell_keep_the_status;
           test "a render signal in a search patch answers the boundary"
