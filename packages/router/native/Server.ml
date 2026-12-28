@@ -511,6 +511,90 @@ let run server ~diagnosticId ?revision ?actionError ~context (request : request)
 type ('view, 'error, 'context) t = ('view, 'error, 'context) Server.t
 type ('view, 'error) outcome = ('view, 'error) ServerEngine.outcome
 
+module Snapshot = struct
+  type snapshot = { target : string; document : response; flight : response }
+
+  let capture ~expected (response : response) =
+    match response.body with
+    | Some body when response.status = 200 && List.sort compare response.headers = List.sort compare expected ->
+        let buffer = Buffer.create 4096 in
+        Lwt.map
+          (fun () ->
+            let bytes = Buffer.contents buffer in
+            Some { response with body = Some (fun write -> write bytes) })
+          (body (fun chunk ->
+               Buffer.add_string buffer chunk;
+               Lwt.return_unit))
+    | Some body -> Lwt.map (fun () -> None) (body (fun _ -> Lwt.return_unit))
+    | None -> Lwt.return_none
+
+  let create server ~diagnosticId ~document ?revision ?pageCacheCapacity ?bootstrapModules ~target () =
+    if
+      (not (String.starts_with ~prefix:"/" target))
+      || String.starts_with ~prefix:"//" target
+      || String.exists (function '?' | '#' | '\\' | '\000' .. ' ' | '\127' -> true | _ -> false) target
+    then Lwt.return_none
+    else
+      let revision = Option.map (fun get -> Fun.const (get ())) revision in
+      let render kind headers extra =
+        let expected =
+          ServerEngine.required_headers ~kind ~response_kind:"full" ~protocol_version:(Server.protocolVersion server)
+            ~fingerprint:(Server.fingerprint server)
+          |> RouterRuntime.Headers.toList
+        in
+        Lwt.bind
+          (serve server ~diagnosticId ~document ?revision ?pageCacheCapacity ?bootstrapModules ~env:`Prod
+             ~context:(fun () -> ())
+             ~method_:"GET" ~target ~headers ())
+          (capture ~expected:(extra @ expected))
+      in
+      Lwt.bind (render Document [] []) (function
+        | None -> Lwt.return_none
+        | Some document ->
+            Lwt.map
+              (Option.map (fun flight -> { target; document; flight }))
+              (render Navigation
+                 [ ("Accept", "application/react.component") ]
+                 [ ("X-Content-Type-Options", "nosniff"); ("X-Location", target) ]))
+
+  let lookup ?(allow = defaultAllow) snapshot ~method_ ~target ~headers =
+    let head = String.equal method_ "HEAD" in
+    if not (String.equal target snapshot.target && (head || String.equal method_ "GET") && List.mem method_ allow) then
+      None
+    else
+      let headers = List.map (fun (key, value) -> (String.lowercase_ascii key, value)) headers in
+      let flight = List.assoc_opt "accept" headers = Some "application/react.component" in
+      let allowed = function
+        | "accept", _
+        | "host", _
+        | "connection", _
+        | "accept-encoding", _
+        | "accept-language", _
+        | "user-agent", _
+        | "referer", _
+        | "sec-fetch-dest", _
+        | "sec-fetch-mode", _
+        | "sec-fetch-site", _
+        | "sec-fetch-user", _
+        | "sec-ch-ua", _
+        | "sec-ch-ua-mobile", _
+        | "sec-ch-ua-platform", _
+        | "upgrade-insecure-requests", _
+        | "priority", _ ->
+            true
+        | "router-registry", value -> flight && List.assoc_opt "Router-Registry" snapshot.flight.headers = Some value
+        | ("router-base-revision" | "router-navigation-from"), _ -> flight
+        | _ -> false
+      in
+      if
+        (not (List.for_all allowed headers))
+        || List.length headers <> List.length (List.sort_uniq String.compare (List.map fst headers))
+      then None
+      else
+        let response = if flight then snapshot.flight else snapshot.document in
+        Some (if head then { response with body = None } else response)
+end
+
 let make = Server.make
 let basePath = Server.basePath
 let protocolVersion = Server.protocolVersion

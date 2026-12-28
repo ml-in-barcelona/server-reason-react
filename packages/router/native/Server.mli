@@ -620,6 +620,36 @@ val serve :
     request, without Flight or bootstrap modules. Use a [document] without client scripts. Navigation and prefetch
     requests receive [409 reload-required] before loaders run. Select the same mode for every request to that path. *)
 
+module Snapshot : sig
+  type snapshot
+
+  val create :
+    (React.element, 'error, unit) t ->
+    diagnosticId:(exn -> string) ->
+    document:(head:React.element -> React.element -> React.element) ->
+    ?revision:(unit -> string) ->
+    ?pageCacheCapacity:int ->
+    ?bootstrapModules:string list ->
+    target:string ->
+    unit ->
+    snapshot option Lwt.t
+  (** At startup, render a public path twice: a production document and full Flight navigation. Only use deterministic
+      routes independent of the visitor, host and request, without nonces or private data. Rebuild on deploy or data
+      changes. Returns [None] for queries, fragments, non-200 responses or extra response headers. A late error encoded
+      in a successful stream is replayed with that stream. Validate the rendered pages before deployment. *)
+
+  val lookup :
+    ?allow:string list ->
+    snapshot ->
+    method_:string ->
+    target:string ->
+    headers:(string * string) list ->
+    response option
+  (** Pass the same [allow] as {!serve}, the original target and all request headers. Only exact GET and HEAD requests
+      qualify. Credentials, prefetch, stale registries, duplicate and unrecognized headers bypass the snapshot. On
+      [None], call {!serve}. A navigation hit always returns the full model. *)
+end
+
 (** {1 Forms posted without JavaScript} *)
 
 type formAction =
