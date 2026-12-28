@@ -1,5 +1,6 @@
 (executable
  (name server)
+ (modules server)
  (libraries
   unix
   dream
@@ -11,3 +12,16 @@
   benchmark_scenarios)
  (preprocess
   (pps server-reason-react.ppx lwt_ppx)))
+
+(executable
+ (name ache_catalog)
+ (modules ache_catalog)
+ (optional)
+ (libraries
+  ache
+  ache-lwt
+  unix
+  lwt
+  lwt.unix
+  server-reason-react.reactDom
+  benchmark_scenarios))
